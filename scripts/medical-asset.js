@@ -27,11 +27,124 @@ function inspect(bytes) {
   return { triangles, fits: bytes.length <= maxBytes && triangles <= maxTriangles };
 }
 
+/* Preserve the synchronous assembler API. The child runs the old viewer arithmetic
+   on the same ImageBitmap in pinned Chromium, passing only the embedded image. */
+async function finishFromColour(url) {
+  const image = await createImageBitmap(await (await fetch(url)).blob(),
+    {premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+  const size = 1024, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d', {willReadFrequently: true});
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - b) / (a - b))); return t * t * (3 - 2 * t); };
+  ctx.drawImage(image, 0, 0, size, size);
+  const pixels = ctx.getImageData(0, 0, size, size), d = pixels.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), chroma = max - min;
+    const sat = max ? chroma / max : 0;
+    let hue = 0;
+    if (chroma) hue = max === r ? 60 * (((g - b) / chroma + 6) % 6) : max === g ? 60 * ((b - r) / chroma + 2) : 60 * ((r - g) / chroma + 4);
+    // Brass and copper: orange to yellow, saturated, not in shadow.
+    const brass = smooth(14, 24, hue) * (1 - smooth(58, 70, hue)) * smooth(.22, .45, sat) * smooth(.16, .4, max);
+    // Steel and pewter: grey and bright.
+    const steel = (1 - smooth(.08, .2, sat)) * smooth(.45, .7, max);
+    const metal = Math.max(brass, .7 * steel);
+    d[i] = 255;
+    d[i + 1] = Math.round(255 * (.66 - .34 * metal - .12 * max));
+    d[i + 2] = Math.round(255 * metal);
+  }
+
+  // PNG is lossless. Round first, keeping each channel within two codes.
+  // Centre roughness bins on 2 mod 4 and retain exact metal endpoints.
+  const rows = new Uint8Array(size * (1 + 3 * size));
+  let at = 0;
+  for (let y = 0; y < size; y++) {
+    rows[at++] = 0; // PNG filter None
+    for (let i = y * size * 4; i < (y + 1) * size * 4; i += 4) {
+      rows[at++] = 255;
+      rows[at++] = (d[i + 1] & 252) + 2;
+      rows[at++] = Math.round(d[i + 2] / 5) * 5;
+    }
+  }
+  return rows.toBase64();
+}
+
+function word(value) {
+  const buf = Buffer.alloc(4);
+  buf.writeUInt32BE(value);
+  return buf;
+}
+
+function finishPng(rows) {
+  const {crc32, deflateSync} = require('node:zlib');
+  function chunk(type, data) {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    return Buffer.concat([word(data.length), body, word(crc32(body))]);
+  }
+  const header = Buffer.concat([word(1024), word(1024), Buffer.from([8, 2, 0, 0, 0])]);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows, {level: 9})), chunk('IEND', Buffer.alloc(0))]);
+}
+
+async function bake() {
+  const browser = await require('playwright').chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const rows = await page.evaluate(finishFromColour, fs.readFileSync(0, 'utf8'));
+    process.stdout.write(finishPng(Buffer.from(rows, 'base64')));
+  } finally {
+    await browser.close();
+  }
+}
+if (require.main === module) bake().catch(error => { console.error(error); process.exitCode = 1; });
+
+function padded(bytes, fill = 0) {
+  return Buffer.concat([bytes, Buffer.alloc((-bytes.length) & 3, fill)]);
+}
+
+function withFinish(bytes) {
+  const end = 20 + bytes.readUInt32LE(12);
+  const doc = JSON.parse(bytes.toString('utf8', 20, end));
+  const bin = bytes.subarray(end + 8);
+  const parts = [bin];
+  let offset = bin.length;
+  const baked = new Map();
+  for (const material of doc.materials || []) {
+    const pbr = material.pbrMetallicRoughness;
+    if (!pbr?.baseColorTexture || pbr.metallicRoughnessTexture) continue;
+    const index = pbr.baseColorTexture.index;
+    if (!baked.has(index)) {
+      const texture = doc.textures[index], image = doc.images[texture.source];
+      const view = doc.bufferViews[image.bufferView], start = view.byteOffset || 0;
+      const colour = bin.subarray(start, start + view.byteLength);
+      const png = execFileSync(process.execPath, [__filename], {
+        input: 'data:' + image.mimeType + ';base64,' + colour.toString('base64'), maxBuffer: 8 << 20
+      });
+      const bufferView = doc.bufferViews.push({buffer: 0, byteOffset: offset, byteLength: png.length}) - 1;
+      const source = doc.images.push({mimeType: 'image/png', bufferView}) - 1;
+      baked.set(index, doc.textures.push({source}) - 1);
+      parts.push(padded(png));
+      offset += parts.at(-1).length;
+    }
+    pbr.metallicRoughnessTexture = {...pbr.baseColorTexture, index: baked.get(index)};
+    pbr.metallicFactor = pbr.roughnessFactor = 1;
+  }
+  if (!baked.size) return bytes;
+  doc.buffers[0].byteLength = offset;
+  const json = padded(Buffer.from(JSON.stringify(doc)), 32);
+  const out = Buffer.concat([bytes.subarray(0, 20), json, bytes.subarray(end, end + 8), ...parts]);
+  out.writeUInt32LE(out.length, 8);
+  out.writeUInt32LE(json.length, 12);
+  out.writeUInt32LE(offset, 20 + json.length);
+  if (!inspect(out).fits) throw new Error(`Baked hero exceeds budget: ${out.length} bytes, ${inspect(out).triangles} triangles`);
+  return out;
+}
+
 function loadMedicalAsset(file = bundled) {
   if (!file || (file === bundled && !fs.existsSync(file))) return null;
   const source = fs.readFileSync(file);
   const before = inspect(source);
-  if (before.fits) return source;
+  if (before.fits) return withFinish(source);
   if (path.resolve(file) === bundled) throw new Error('Prepare the bundled medical heart from the R2 source before packaging it.');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'systole-hero-'));
@@ -56,7 +169,7 @@ function loadMedicalAsset(file = bundled) {
     if (!after.fits) throw new Error('The optimized hero exceeds the 3 MiB or 90,000 triangle budget.');
     console.log('Mechanical hero: ' + before.triangles + ' → ' + after.triangles +
       ' triangles, ' + source.length + ' → ' + web.length + ' bytes');
-    return web;
+    return withFinish(web);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

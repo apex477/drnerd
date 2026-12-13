@@ -1,41 +1,6 @@
 import { WebGLRenderer, Scene, Box3, Vector3, PerspectiveCamera, HemisphereLight, DirectionalLight, Group,
   PMREMGenerator, ACESFilmicToneMapping, CanvasTexture, GLTFLoader, RoomEnvironment } from './three-gltf.js';
 
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - b) / (a - b))); return t * t * (3 - 2 * t); };
-
-/* The scan carries one baked colour texture and no metal or gloss, so every
-   surface shades like matte clay. Read the brass, copper and steel back out of
-   that texture by hue, and give those pixels metalness and polish (blue and
-   green of a glTF metal-roughness map). 1024 pixels is enough for gloss, which
-   is soft by nature, and keeps the extra texture at a quarter of the colour's. */
-function finishFromColour(image) {
-  const size = 1024, canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d', {willReadFrequently: true});
-  if (!ctx || !image) return null;
-  ctx.drawImage(image, 0, 0, size, size);
-  const pixels = ctx.getImageData(0, 0, size, size), d = pixels.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b), chroma = max - min;
-    const sat = max ? chroma / max : 0;
-    let hue = 0;
-    if (chroma) hue = max === r ? 60 * (((g - b) / chroma + 6) % 6) : max === g ? 60 * ((b - r) / chroma + 2) : 60 * ((r - g) / chroma + 4);
-    // Brass and copper: orange to yellow, saturated, not in shadow.
-    const brass = smooth(14, 24, hue) * (1 - smooth(58, 70, hue)) * smooth(.22, .45, sat) * smooth(.16, .4, max);
-    // Steel and pewter: grey and bright.
-    const steel = (1 - smooth(.08, .2, sat)) * smooth(.45, .7, max);
-    const metal = Math.max(brass, .7 * steel);
-    d[i] = 255;
-    d[i + 1] = Math.round(255 * (.66 - .34 * metal - .12 * max));
-    d[i + 2] = Math.round(255 * metal);
-  }
-  ctx.putImageData(pixels, 0, 0);
-  const texture = new CanvasTexture(canvas);
-  texture.flipY = false;
-  return texture;
-}
-
 /* Three hands a GLB's embedded image to fetch() as a blob: URL of its own making. WebKit on a file:// page (the single
    file, origin null) refuses that fetch "due to access control checks" (CI: verify-stage2 and verify-resume in WebKit),
    and the heart came up untextured. This plugin decodes each embedded image straight from its bytes, with the options
@@ -68,20 +33,13 @@ function embeddedImages(parser) {
 
 function polish(model, renderer) {
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const finishes = new Map();
   model.traverse(node => {
     for (const material of node.material ? [].concat(node.material) : []) {
       const map = material.map;
       if (map) {
         map.anisotropy = anisotropy;
-        if (!finishes.has(map)) finishes.set(map, finishFromColour(map.image));
-        const finish = finishes.get(map);
-        if (finish) {
-          finish.anisotropy = anisotropy;
-          material.metalnessMap = material.roughnessMap = finish;
-          material.metalness = 1;
-          material.roughness = 1;
-        }
+        if (material.metalnessMap) material.metalnessMap.anisotropy = anisotropy;
+        if (material.roughnessMap) material.roughnessMap.anisotropy = anisotropy;
         // The colour's own light and dark carry the rivets and seams as relief.
         material.bumpMap = map;
         material.bumpScale = .9;

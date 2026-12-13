@@ -82,9 +82,9 @@ Echo Studio); one facing away is hidden. Their points were found as the dial's w
 It is a second viewer with its own WebGL context, given back on close. Still to do: the 2048 px texture for this view
 (H2, on the laptop) and a session on the iPad.
 
-*Blocked (December 2026), H1:* baking the existing finish from the bundled colour in Chromium exceeded the
-GLB transfer budget even with a lossless RGB PNG stripped of its opaque alpha channel. The mesh fits.
-Keep the runtime finish and defer H2 until a bake fits and passes the pixel checks.
+*Done (December 2026), H1:* the build reads the metal and polish from the scan's colour and packs them into the
+model. The viewer uses the embedded finish on Home and in Inspect. `verify-heartasset-pure` compares its pixels
+with the original arithmetic and checks that the viewer no longer reads the colour back.
 
 ## C. The heart ignores the theme
 
@@ -194,7 +194,7 @@ the end.
 | B3 Live gauge needle | Cloud | Angle maps pressure; needle pixels move | opus, high | |
 | B4 Rhythm behaviour table | Cloud | Each rhythm's output asserted | sonnet, medium | PEA |
 | B5 Inspect the engine | Cloud, then iPad | WebKit CI and a session on the iPad | fable, xhigh; opus, high | Yes or no |
-| H1 Bake the metal map at build time | Cloud (bundled GLB); laptop re-run on the R2 master | Runtime loop gone; same pixels within a tolerance | opus, high | |
+| H1 Bake the metal map at build time | Cloud (bundled GLB); laptop re-run on the R2 master | Runtime loop gone; same pixels within a tolerance | opus, high | Done (see B) |
 | H2 Hero and inspect levels of detail | Laptop | Budgets in `scripts/medical-asset.js` | opus, high | |
 | H3 Gears and needle as their own nodes | Laptop (Blender) | Named nodes; four draws at most | opus, high | Yes or no |
 | H4 Live 3D beat on demand | Cloud, then iPad | Battery readings (E5) | opus, high | After E5 |
