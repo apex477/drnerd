@@ -194,7 +194,11 @@ package) and writes `tests/fixtures/text-lengths.json`: per stems, options, comm
 and the 50th, 90th and 99th percentile lengths, and nothing else; it refuses a synthetic build. With that file,
 `scripts/synthetic-export.js` pads each placeholder to a length drawn from those percentiles (deterministic; stress text
 only where its draw has room), and `verify-synthetic-pure` holds both. On the laptop: `node tools/text-lengths.js
-source/<export>.html`, then commit the one file. Until then the synthetic bank is as it was.
+source/<export>.html`, then commit the one file.
+
+*Done (December 2026), F2:* the owner ran it on the export; `tests/fixtures/text-lengths.json` holds the numbers, and
+the synthetic bank's stems, options and commentaries are drawn from them. The plain option placeholder is the bare
+`Synthetic option A`, so the shorter half of the options can reach the bank's lengths.
 
 *Done (December 2026), F3:* the synthetic figures are rhythm strips on ECG paper, rows of a rhythm drawn by
 `src/core/rhythms.js` on its 1 mm and 5 mm grid, and one in four an echo-like sector of speckle, at the sizes the figure

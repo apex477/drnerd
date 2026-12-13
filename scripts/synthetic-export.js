@@ -215,7 +215,9 @@ function padded(text, p, key) {
 
 /* With lengths, a text keeps its stress variant only where its drawn length has room for it, and is otherwise the plain
    placeholder: padding never shortens, so stress text longer than its draw piled up above the median (a median of 63
-   characters where the bank's was 45). It lands among the long texts, where the bank's units and drug names are. */
+   characters where the bank's was 45). It lands among the long texts, where the bank's units and drug names are. The
+   plain option is the bare `Synthetic option A`: the bank's options run to 26 characters at the median, and the
+   placeholder with its id (25 or more) kept the shorter half long (a median of 29). */
 function fit(stressed, plain, p, key) {
   if (!p || !(p.p50 > 0)) return stressed;
   const want = lengthAt(p, share(key));
@@ -239,7 +241,7 @@ function questionText(id, ch, n, ci, opts = {}) {
     /* p, the share of candidates who chose each option, as the export carries
        it: invented, with the keyed option the most chosen, as every keyed
        option in the export is (scripts/answer-keys.js). */
-    o: [...LETTERS].map((L, i) => ({ l: L, t: `Synthetic option ${L} for ${id}${!opts.plain && n % 6 === 5 ? STRESS_OPTIONS[i % STRESS_OPTIONS.length] : ''}`, p: i === ci ? 60 : 10 })),
+    o: [...LETTERS].map((L, i) => ({ l: L, t: opts.plain ? `Synthetic option ${L}` : `Synthetic option ${L} for ${id}${n % 6 === 5 ? STRESS_OPTIONS[i % STRESS_OPTIONS.length] : ''}`, p: i === ci ? 60 : 10 })),
     ci,
     ex: opts.ex !== undefined ? opts.ex : `Synthetic commentary for ${id}. Option ${LETTERS[ci]} is keyed as correct in this invented bank.${!opts.plain && n % 6 === 3 ? STRESS_TABLE : ''}`,
     img: opts.img || 0,
