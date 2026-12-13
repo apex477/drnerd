@@ -1016,6 +1016,50 @@ head('the size cap counts bytes, not characters');
 }
 
 
+head('role-aware AI quotas and authenticated session identity');
+{
+  const rows = new Map();
+  const db = { prepare(sql) {
+    const st = { args: [], bind(...a) { st.args = a; return st; },
+      async run() { return { success: true }; },
+      async first() {
+        const table = sql.includes('apex_daily') ? 'day' : 'minute';
+        const key = JSON.stringify([table, ...st.args]);
+        const n = (rows.get(key) || 0) + 1; rows.set(key, n); return { n };
+      }
+    }; return st;
+  }};
+  const env = { ...ENV, APEX_DB: db, APEX_OWNER_EMAIL: 'owner@example.org',
+    APEX_OWNER_LABEL: 'Example owner', APEX_GUEST_RPM: '10', APEX_GUEST_DAILY: '2',
+    APEX_OWNER_RPM: '10', APEX_OWNER_DAILY: '4' };
+  const route = '/api/apex/gemini/stream?model=gemini-3-flash-preview';
+  const f = stub();
+  const guestCodes = [];
+  for (let i = 0; i < 3; i++) guestCodes.push((await handleApex(post(route), env, f)).status);
+  ok('a guest has exactly two successful generation requests', guestCodes.join() === '200,200,429', guestCodes.join());
+  const ownerToken = await sign(claims({ email: 'Owner@example.org' }));
+  const ownerReq = () => req(route, { method: 'POST', body: body(), headers: { 'cf-access-jwt-assertion': ownerToken } });
+  const ownerCodes = [];
+  for (let i = 0; i < 5; i++) ownerCodes.push((await handleApex(ownerReq(), env, f)).status);
+  ok('owner has a separate higher daily allowance', ownerCodes.join() === '200,200,200,200,429', ownerCodes.join());
+  ok('quota refusals never call the provider', f.calls.length === 6, String(f.calls.length));
+  const unavailable = await handleApex(post(route), { ...env, APEX_DB: undefined }, f);
+  ok('strict quotas fail closed if D1 is unavailable', unavailable.status === 503);
+  const bypass = await handleApex(anonPost(route), { ...env, APEX_ALLOW_UNAUTHENTICATED: 'yes' }, f);
+  ok('configured role mode refuses anonymous override', bypass.status === 403);
+  const session = await worker.fetch(req('/api/apex/session', { headers: { 'cf-access-authenticated-user-email': 'owner@example.org' } }), env);
+  const identity = await session.json();
+  ok('session ignores a spoofed email header', session.status === 200 && identity.email === 'fellow@example.org' && identity.role === 'guest');
+  ok('session cannot be cached', session.headers.get('Cache-Control') === 'private, no-store');
+  const ownerSession = await worker.fetch(req('/api/apex/session', { headers: { 'cf-access-jwt-assertion': ownerToken } }), env);
+  ok('verified owner is identified case-insensitively', (await ownerSession.json()).role === 'owner');
+  const denied = await worker.fetch(new Request('https://systole.pages.dev/api/apex/session'), env);
+  ok('session endpoint refuses anonymous callers', denied.status === 403);
+  const noAssets = { ASSETS: { fetch() { throw new Error('must not reach assets'); } } };
+  ok('static asset writes are refused', (await worker.fetch(post('/index.html'), noAssets)).status === 405);
+  ok('source maps are refused', (await worker.fetch(req('/app.js.map'), noAssets)).status === 404);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
