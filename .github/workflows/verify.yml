@@ -452,7 +452,7 @@ jobs:
           })().catch(err => { console.error('FAIL pinned browser readiness: ' + err.message); process.exit(1); });
           NODE
       - if: ${{ !cancelled() }}
-        name: the baked mechanical heart finish and its pixel tolerance (3 checks)
+        name: the two mechanical heart levels and their baked finishes (7 checks)
         run: node tests/verify-heartasset-pure.js
       - if: ${{ !cancelled() }}
         name: the code-only deploy in a real browser — the loader shows the import screen and never asks the host for content, a refused package changes nothing, a good one launches the app on blob figures, the notes are served from the package, a replacement is whole or not at all, and a normal build is untouched (36 checks)

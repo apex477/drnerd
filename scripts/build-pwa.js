@@ -1141,7 +1141,8 @@ let medicalPaths, medicalViewer, medicalLibrary;
 if (medicalAsset) {
   medicalLibrary = medicalFile(medicalVendor, 'three-gltf-', '.js');
   medicalViewer = fs.readFileSync(path.join(ROOT,'src/ui/medical-viewer.mjs'), 'utf8').replace('./three-gltf.js', './' + medicalLibrary);
-  medicalPaths = { model: medicalFile(medicalAsset, './content/medical-heart-', '.glb'),
+  medicalPaths = { model: medicalFile(medicalAsset.hero, './content/medical-heart-', '.glb'),
+    inspect: medicalFile(medicalAsset.inspect, './content/medical-heart-', '.glb'),
     viewer: medicalFile(medicalViewer, './vendor/medical-viewer-', '.js') };
   fs.mkdirSync(path.join(DIST,'vendor'), { recursive: true });
   fs.writeFileSync(path.join(DIST,'vendor',medicalLibrary), medicalVendor);
@@ -1344,7 +1345,8 @@ fs.copyFileSync(path.join(ROOT, 'docs', 'vendor', 'perfect-freehand', 'LICENSE')
 
 if (medicalPaths) {
   fs.mkdirSync(path.join(DIST,'content'), { recursive: true });
-  fs.writeFileSync(path.join(DIST, medicalPaths.model), medicalAsset);
+  fs.writeFileSync(path.join(DIST, medicalPaths.model), medicalAsset.hero);
+  fs.writeFileSync(path.join(DIST, medicalPaths.inspect), medicalAsset.inspect);
   fs.writeFileSync(path.join(DIST, medicalPaths.viewer), medicalViewer);
   fs.copyFileSync(path.join(ROOT,'docs/vendor/three/LICENSE'), path.join(DIST,'vendor/three-LICENSE.txt'));
 }

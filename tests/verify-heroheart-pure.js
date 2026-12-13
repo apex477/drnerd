@@ -427,7 +427,7 @@ head('the page keeps each name as one line over HERO_ENV (part 7t)');
 head('the split build packages a small local mechanical model');
 {
   const { loadMedicalAsset } = require('../scripts/medical-asset');
-  const bytes = loadMedicalAsset();
+  const bytes = loadMedicalAsset().hero;
   const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
   const primitives = doc.meshes.flatMap(mesh => mesh.primitives);
   const triangles = primitives.reduce((n, p) => n + doc.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
@@ -452,7 +452,8 @@ head('the single file carries the mechanical heart, and the split build strips i
   const viewer = inline && Buffer.from(inline.viewer, 'base64').toString('utf8');
   const MED = fs.readFileSync(path.join(__dirname, '..', 'src/ui/medicalheart.js'), 'utf8');
   ok('the model, the viewer and its library go in on their own line after the anatomical mesh, byte for byte',
-     !!inline && filled.indexOf(m[0]) === filled.indexOf("'QUJD';") + 7 && Buffer.from(inline.glb, 'base64').equals(glb)
+     !!inline && filled.indexOf(m[0]) === filled.indexOf("'QUJD';") + 7 && Buffer.from(inline.glb, 'base64').equals(glb.hero)
+     && Buffer.from(inline.inspect, 'base64').equals(glb.inspect)
      && viewer === fs.readFileSync(path.join(__dirname, '..', 'src/ui/medical-viewer.mjs'), 'utf8')
      && Buffer.from(inline.three, 'base64').equals(fs.readFileSync(path.join(__dirname, '..', 'docs/vendor/three/three-gltf.js'))));
   ok('the viewer still names its library as the page rewrites it', viewer.includes("from './three-gltf.js'")
@@ -476,11 +477,11 @@ head('the single file\'s heart: modules by URL, the model by its bytes');
     Blob: class { constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; } },
     URL: { createObjectURL: b => { made.push(b.type); return 'blob:null/' + made.length; } } };
   sandbox.window = sandbox;
-  sandbox.HERO_MEDICAL_INLINE = { glb: glb.toString('base64'), viewer: Buffer.from("import { X } from './three-gltf.js';").toString('base64'), three: Buffer.from('export const X = 1;').toString('base64') };
+  sandbox.HERO_MEDICAL_INLINE = { glb: glb.hero.toString('base64'), inspect: glb.inspect.toString('base64'), viewer: Buffer.from("import { X } from './three-gltf.js';").toString('base64'), three: Buffer.from('export const X = 1;').toString('base64') };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src/ui/medicalheart.js'), 'utf8'), sandbox);
   const cfg = sandbox.HERO_MEDICAL_ASSET, got = cfg && sandbox.MedicalHeart.urls(cfg);
   ok('the model is handed over as its bytes, byte for byte, with no blob: URL made for it',
-     !!got && got.model instanceof sandbox.Uint8Array && Buffer.from(got.model).equals(glb) && !made.includes('model/gltf-binary'),
+     !!got && got.model instanceof sandbox.Uint8Array && Buffer.from(got.model).equals(glb.hero) && !made.includes('model/gltf-binary'),
      JSON.stringify({ made, model: got && Object.prototype.toString.call(got.model) }));
   ok('and only the two modules get blob: URLs, made once however often the heart is drawn',
      JSON.stringify(made) === JSON.stringify(['text/javascript', 'text/javascript']) && sandbox.MedicalHeart.urls(cfg) === got && made.length === 2,
