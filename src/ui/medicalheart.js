@@ -461,7 +461,7 @@ function inspect(env) {
   });
   if (typeof box.showModal === 'function') box.showModal(); else box.setAttribute('open', '');
   box.querySelector('.inspect-x').focus();
-  Promise.resolve().then(() => urls(config)).then(source => import(source.viewer).then(viewer => viewer.mount(canvas, source.model, {
+  Promise.resolve().then(() => urls(config)).then(source => import(source.viewer).then(viewer => viewer.mount(canvas, config.inline ? bytes(config.inline.inspect) : source.inspect, {
     signal: controller.signal, onVent: () => queue(), onError: () => { st.failed = true; },
     lights: lightsOf({model: canvas, canvas}).lights
   }))).then(dispose => {

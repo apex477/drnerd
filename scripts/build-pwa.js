@@ -1141,12 +1141,59 @@ let medicalPaths, medicalViewer, medicalLibrary;
 if (medicalAsset) {
   medicalLibrary = medicalFile(medicalVendor, 'three-gltf-', '.js');
   medicalViewer = fs.readFileSync(path.join(ROOT,'src/ui/medical-viewer.mjs'), 'utf8').replace('./three-gltf.js', './' + medicalLibrary);
-  medicalPaths = { model: medicalFile(medicalAsset, './content/medical-heart-', '.glb'),
+  medicalPaths = { model: medicalFile(medicalAsset.hero, './content/medical-heart-', '.glb'),
+    inspect: medicalFile(medicalAsset.inspect, './content/medical-heart-', '.glb'),
     viewer: medicalFile(medicalViewer, './vendor/medical-viewer-', '.js') };
   fs.mkdirSync(path.join(DIST,'vendor'), { recursive: true });
   fs.writeFileSync(path.join(DIST,'vendor',medicalLibrary), medicalVendor);
   appCode = 'window.HERO_MEDICAL_ASSET=' + JSON.stringify(medicalPaths) + ';\n' + appCode;
 }
+// Keep the identity out of the cached shell, local storage and public builds.
+function showStudyAttribution() {
+  const mark = document.createElement('div');
+  mark.setAttribute('aria-hidden', 'true');
+  mark.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;pointer-events:none;' +
+    'z-index:2147483646;opacity:.09;overflow:hidden;color:currentColor';
+  const label = document.createElement('span');
+  label.style.cssText = 'transform:rotate(-27deg);font:bold 14px sans-serif;text-align:center;white-space:pre-line';
+  mark.appendChild(label);
+  document.body.appendChild(mark);
+  const footer = 'position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 5px);left:8px;max-width:62vw;' +
+    'font:10px/1.35 sans-serif;pointer-events:none;z-index:90;opacity:.7';
+  const original = mark.style.cssText;
+  let sequence = 0;
+  function clear() {
+    sequence++;
+    label.textContent = '';
+  }
+  async function refresh() {
+    const current = ++sequence;
+    label.textContent = '';
+    try {
+      const res = await fetch('/api/apex/identity', { cache: 'no-store', redirect: 'error' });
+      if (!res.ok) return;
+      const user = await res.json();
+      if (current !== sequence || !user.email || document.hidden) return;
+      mark.style.cssText = user.role ? footer : original;
+      label.style.transform = user.role ? 'none' : 'rotate(-27deg)';
+      label.style.font = user.role ? 'inherit' : 'bold 14px sans-serif';
+      label.textContent = user.role
+        ? user.owner + ' · ' + (user.role === 'owner' ? 'Owner: ' : 'Authorized user: ') + user.email + ' · Private educational use'
+        : user.owner + '\n' + user.email;
+    } catch (_) { /* Offline study stays available. */ }
+  }
+  window.addEventListener('online', refresh);
+  window.addEventListener('offline', clear);
+  window.addEventListener('pagehide', clear);
+  window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clear();
+    else refresh();
+  });
+  refresh();
+}
+if (!PUBLIC) appCode += '\n;(' + showStudyAttribution.toString() + ')();\n';
+
 const shellDigest = crypto.createHash('sha256')
   .update(html).update(appCode).digest('hex').slice(0, 16);
 const BUILD_ID = crypto.createHash('sha256')
@@ -1314,7 +1361,8 @@ fs.copyFileSync(path.join(ROOT, 'docs', 'vendor', 'perfect-freehand', 'LICENSE')
 
 if (medicalPaths) {
   fs.mkdirSync(path.join(DIST,'content'), { recursive: true });
-  fs.writeFileSync(path.join(DIST, medicalPaths.model), medicalAsset);
+  fs.writeFileSync(path.join(DIST, medicalPaths.model), medicalAsset.hero);
+  fs.writeFileSync(path.join(DIST, medicalPaths.inspect), medicalAsset.inspect);
   fs.writeFileSync(path.join(DIST, medicalPaths.viewer), medicalViewer);
   fs.copyFileSync(path.join(ROOT,'docs/vendor/three/LICENSE'), path.join(DIST,'vendor/three-LICENSE.txt'));
 }

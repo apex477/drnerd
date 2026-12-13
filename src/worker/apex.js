@@ -105,20 +105,6 @@ const RATE_TABLE = 'CREATE TABLE IF NOT EXISTS apex_rate (who TEXT NOT NULL, min
 const RATE_COUNT = 'INSERT INTO apex_rate (who, minute, n) VALUES (?1, ?2, 1) ' +
   'ON CONFLICT (who, minute) DO UPDATE SET n = n + 1 RETURNING n';
 const RATE_SWEEP = 'DELETE FROM apex_rate WHERE minute < ?1';
-const DAILY_TABLE = 'CREATE TABLE IF NOT EXISTS apex_daily (who TEXT NOT NULL, day INTEGER NOT NULL, ' +
-  'n INTEGER NOT NULL, PRIMARY KEY (who, day))';
-const DAILY_COUNT = 'INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
-  'ON CONFLICT (who, day) DO UPDATE SET n = n + 1 RETURNING n';
-const DAILY_SWEEP = 'DELETE FROM apex_daily WHERE day < ?1';
-const dailyReady = new WeakSet(), dailySwept = new WeakMap();
-async function overDailyRate(db, key, limit, day) {
-  if (!dailyReady.has(db)) { await db.prepare(DAILY_TABLE).run(); dailyReady.add(db); }
-  if (dailySwept.get(db) !== day) { await db.prepare(DAILY_SWEEP).bind(day - 2).run(); dailySwept.set(db, day); }
-  const row = await db.prepare(DAILY_COUNT).bind(key, day).first();
-  const n = row ? Number(row.n) : NaN;
-  if (!Number.isFinite(n)) throw new Error('the daily counter returned no count');
-  return n > limit;
-}
 function roleFor(email, env) {
   const owner = String(env.APEX_OWNER_EMAIL || '').trim().toLowerCase();
   return owner && String(email || '').trim().toLowerCase() === owner ? 'owner' : 'guest';
@@ -527,7 +513,7 @@ export async function handleSession(request, env, verifyAccess) {
   return json(200, {
     email: access.email,
     role: roleFor(access.email, env),
-    ownerLabel: String(env.APEX_OWNER_LABEL || 'Systole').slice(0, 120),
+    ownerLabel: String(env.APEX_OWNER_LABEL || env.SYSTOLE_ATTRIBUTION || 'Systole').slice(0, 120),
   });
 }
 
@@ -589,17 +575,6 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
     }
     if (over) return fail(429, 'Too many requests in a minute — wait a moment and try again.');
   }
-  if (roleQuotas && op !== 'models' && request.method === 'POST') {
-    const daily = role === 'owner' ? positiveQuota(env.APEX_OWNER_DAILY, 300) : positiveQuota(env.APEX_GUEST_DAILY, 50);
-    try {
-      if (await overDailyRate(env.APEX_DB, who, daily, Math.floor(Date.now() / 86400000))) {
-        return fail(429, 'Daily AI request allowance reached. Try again after midnight UTC.');
-      }
-    } catch (_) {
-      return fail(503, 'The daily usage counter is temporarily unavailable. Try again shortly.');
-    }
-  }
-
   const allowlist = claude ? 'APEX_CLAUDE_MODELS' : 'APEX_MODELS';
   let modelRe;
   try { modelRe = env[allowlist] ? new RegExp(env[allowlist]) : (claude ? /^claude-[a-z0-9.-]+$/ : DEFAULT_MODEL_RE); }
@@ -687,6 +662,24 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
     const method = op === 'stream' ? 'streamGenerateContent?alt=sse' : 'generateContent';
     target = `${GEMINI}/${model}:${method}`;
   }
+  // Count validated generation attempts across isolates. Model listings are free.
+  // One atomic charge per generation, even when both policies apply.
+  if (roleQuotas || env.APEX_DAILY_LIMIT) {
+    const cap = env.APEX_DAILY_LIMIT ? positiveInt(env.APEX_DAILY_LIMIT, 0) : Infinity;
+    const daily = role === 'owner' ? positiveQuota(env.APEX_OWNER_DAILY, 300) : positiveQuota(env.APEX_GUEST_DAILY, 50);
+    const limit = roleQuotas ? Math.min(cap, daily) : cap;
+    if (!identity || !limit || !env.APEX_DB) return fail(503, 'Daily quota unavailable.');
+    try {
+      const db = env.APEX_DB;
+      const day = Math.floor(Date.now() / 86400000);
+      await db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
+      const row = await db.prepare('INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
+        'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
+        'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n')
+        .bind(identity.trim().toLowerCase(), day, limit).first();
+      if (!row) return fail(429, 'Daily study request limit reached. Resets at midnight UTC.');
+    } catch (_) { return fail(503, 'Daily quota unavailable.'); }
+  }
   const upstream = await fetchProvider(doFetch, target, { method: 'POST', headers, body, signal });
 
   /* The stream is passed through, never buffered — collecting it here would
@@ -721,6 +714,7 @@ const SECURITY_HEADERS = {
      guard would have thrown on every build. */
   // eslint-disable-next-line max-len
   'Content-Security-Policy': "base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'; connect-src 'self' blob: https://generativelanguage.googleapis.com; img-src 'self' data: blob:; frame-ancestors 'none'",
+  'Permissions-Policy': 'geolocation=(), payment=(), usb=()',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
 };
@@ -728,6 +722,15 @@ const SECURITY_HEADERS = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/apex/identity') {
+      if (request.method !== 'GET') return fail(405, 'Read only.');
+      const access = await checkAccess(request, env);
+      if (!access.email) return fail(access.status, access.message);
+      const result = json(200, { email: access.email, owner: env.APEX_OWNER_LABEL || env.SYSTOLE_ATTRIBUTION || 'Systole',
+        role: roleQuotasEnabled(env) ? roleFor(access.email, env) : undefined });
+      result.headers.set('Cache-Control', 'private, no-store');
+      return result;
+    }
     if (url.pathname.startsWith('/api/apex/')) {
       try {
         const res = url.pathname === '/api/apex/session'
@@ -744,6 +747,19 @@ export default {
                    : 'Could not reach the provider from the server. Try again.');
       }
     }
+    // Study requests above never edit shared content. Guard all other mutations
+    // before dispatch, including any future shared-content handler.
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      const access = await checkAccess(request, env);
+      const owner = String(env.SYSTOLE_OWNER_EMAIL || '').trim().toLowerCase();
+      if (!owner || !access.email || access.email.trim().toLowerCase() !== owner)
+        return fail(403, 'Only the owner can change shared content.');
+      return fail(405, 'No shared editing endpoint is enabled.');
+    }
+    let path;
+    try { path = decodeURIComponent(url.pathname); } catch (_) { return fail(400, 'Invalid path.'); }
+    if (/(?:\.map$|(?:^|\/)(?:\.env(?:\.[^/]*)?|\.git|_worker\.js)(?:\/|$))/i.test(path))
+      return fail(404, 'Not found.');
     /* EVERYTHING ELSE IS THE SITE. In advanced mode this Worker owns every
        request to the project, so forgetting this line does not break the API —
        it 404s the entire app.
@@ -752,12 +768,6 @@ export default {
        file: Pages honours _headers only when no _worker.js is present, and
        this one owns every request, so _headers would be silently ignored and
        the policy would look shipped while doing nothing. */
-    // Static educational assets are read-only for every user. No arbitrary
-    // shared-data write route is exposed; any future such route must verify owner.
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return fail(405, 'Static content is read-only.');
-    }
-    if (/\.map$/i.test(url.pathname)) return fail(404, 'Not found.');
     const res = await env.ASSETS.fetch(request);
     /* new Response(body, res) copies status and headers and gives back a
        MUTABLE header set; the one on the ASSETS response is immutable, so

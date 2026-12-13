@@ -79,12 +79,16 @@ nearer (to 2.5 times), the arrows turn it from the keyboard, and it draws only w
 stand on the gauge (left ventricular pressure, the Wiggers cycle), the exhaust (stroke volume and output, the
 pressure–volume loop), the large gear (the conduction system, the Rhythm Lab) and the aortic arch (the great vessels,
 Echo Studio); one facing away is hidden. Their points were found as the dial's was, the gauge's within .007 of B3's.
-It is a second viewer with its own WebGL context, given back on close. Still to do: the 2048 px texture for this view
-(H2, on the laptop) and a session on the iPad.
+It is a second viewer with its own WebGL context, given back on close. A session on the iPad remains.
 
 *Done (December 2026), H1:* the build reads the metal and polish from the scan's colour and packs them into the
 model. The viewer uses the embedded finish on Home and in Inspect. `verify-heartasset-pure` compares its pixels
 with the original arithmetic and checks that the viewer no longer reads the colour back.
+
+*Done (December 2026), H2:* Home draws the smaller colour. Only opening Inspect loads the larger one.
+The split build keeps it out of the shell and the service worker's install list. The single file carries both
+models and decodes the larger one on demand. `verify-heartasset-pure` holds the budgets in `scripts/medical-asset.js`,
+and the Home and split-build checks watch the requests and the decoded colours.
 
 ## C. The heart ignores the theme
 
@@ -195,7 +199,7 @@ the end.
 | B4 Rhythm behaviour table | Cloud | Each rhythm's output asserted | sonnet, medium | PEA |
 | B5 Inspect the engine | Cloud, then iPad | WebKit CI and a session on the iPad | fable, xhigh; opus, high | Yes or no |
 | H1 Bake the metal map at build time | Cloud (bundled GLB); laptop re-run on the R2 master | Runtime loop gone; same pixels within a tolerance | opus, high | Done (see B) |
-| H2 Hero and inspect levels of detail | Laptop | Budgets in `scripts/medical-asset.js` | opus, high | |
+| H2 Hero and inspect levels of detail | Cloud, from the bundled colour | Budgets in `scripts/medical-asset.js` | opus, high | Done (see B) |
 | H3 Gears and needle as their own nodes | Laptop (Blender) | Named nodes; four draws at most | opus, high | Yes or no |
 | H4 Live 3D beat on demand | Cloud, then iPad | Battery readings (E5) | opus, high | After E5 |
 | D2 Foundry | Cloud | `verify-ink` and the palette checks | sonnet, medium | Yes or no |

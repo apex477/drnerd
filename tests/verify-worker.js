@@ -231,6 +231,34 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
     const show = r => `${r.status}, Google called ${r.google}x${r.said ? ', ' + r.said.slice(0, 90) : ''}`;
     const GOOD = await sign(claims());
 
+    {
+      const config = { ...NORATE, SYSTOLE_OWNER_EMAIL: 'owner@example.org', SYSTOLE_ATTRIBUTION: 'Example' };
+      const call = (path, method, headers) => worker.fetch(new Request('https://systole.pages.dev' + path,
+        { method, headers }), config);
+      const id = await call('/api/apex/identity', 'GET', jwt(GOOD));
+      ok('identity is verified and never cached', id.headers.get('cache-control').includes('no-store') &&
+        (await id.json()).email === claims().email);
+      ok('identity rejects unsigned email', (await call('/api/apex/identity', 'GET', TYPED)).status === 403);
+      ok('learner cannot mutate shared data', (await call('/shared', 'PUT', jwt(GOOD))).status === 403);
+      const ownerToken = await sign(claims({ email: 'owner@example.org' }));
+      ok('owner passes role check without enabling a write API', (await call('/shared', 'PUT', jwt(ownerToken))).status === 405);
+      ok('source maps are blocked', (await call('/app.js.map', 'GET', {})).status === 404);
+      const { DatabaseSync } = require('node:sqlite');
+      const sql = new DatabaseSync(':memory:');
+      const db = { prepare(q) {
+        const stmt = sql.prepare(q);
+        return { run: () => stmt.run(), bind: (...args) => ({ first: () => stmt.get(...args) }) };
+      } };
+      const f = stub();
+      const generate = token => handleApex(new Request(PATH, { method: 'POST', body: body(), headers: jwt(token) }),
+        { ...config, APEX_DAILY_LIMIT: '1', APEX_DB: db }, f);
+      ok('quota counts once per signed identity', (await generate(GOOD)).status === 200 &&
+        (await generate(GOOD)).status === 429 && (await generate(ownerToken)).status === 200 && f.calls.length === 2);
+      sql.exec('UPDATE apex_daily SET day = day - 1');
+      ok('new day restores quota', (await generate(GOOD)).status === 200);
+      sql.close();
+      ok('unavailable quota blocks generation', (await generate(GOOD)).status === 503);
+    }
     const forged = await send(TYPED);
     ok('a typed cf-access-authenticated-user-email with no token is refused', forged.status === 403 && forged.google === 0, show(forged));
     ok('and the refusal says the request carries no Access token', /no Cloudflare Access token/.test(forged.said), show(forged));
@@ -1018,17 +1046,13 @@ head('the size cap counts bytes, not characters');
 
 head('role-aware AI quotas and authenticated session identity');
 {
-  const rows = new Map();
-  const db = { prepare(sql) {
-    const st = { args: [], bind(...a) { st.args = a; return st; },
-      async run() { return { success: true }; },
-      async first() {
-        const table = sql.includes('apex_daily') ? 'day' : 'minute';
-        const key = JSON.stringify([table, ...st.args]);
-        const n = (rows.get(key) || 0) + 1; rows.set(key, n); return { n };
-      }
-    }; return st;
-  }};
+  const sql = new (require('node:sqlite').DatabaseSync)(':memory:');
+  const db = { prepare(query) {
+    const stmt = sql.prepare(query);
+    return { run: () => stmt.run(), bind: (...args) => ({
+      first: () => stmt.get(...args), run: () => stmt.run(...args)
+    }) };
+  } };
   const env = { ...ENV, APEX_DB: db, APEX_OWNER_EMAIL: 'owner@example.org',
     APEX_OWNER_LABEL: 'Example owner', APEX_GUEST_RPM: '10', APEX_GUEST_DAILY: '2',
     APEX_OWNER_RPM: '10', APEX_OWNER_DAILY: '4' };
@@ -1043,10 +1067,21 @@ head('role-aware AI quotas and authenticated session identity');
   for (let i = 0; i < 5; i++) ownerCodes.push((await handleApex(ownerReq(), env, f)).status);
   ok('owner has a separate higher daily allowance', ownerCodes.join() === '200,200,200,200,429', ownerCodes.join());
   ok('quota refusals never call the provider', f.calls.length === 6, String(f.calls.length));
+  sql.exec('DELETE FROM apex_daily');
+  const capped = { ...env, APEX_DAILY_LIMIT: '2' };
+  const codes = [];
+  for (let i = 0; i < 3; i++) codes.push((await handleApex(ownerReq(), capped, f)).status);
+  ok('combined policies charge once and respect the lower cap', codes.join() === '200,200,429', codes.join());
+  sql.close();
   const unavailable = await handleApex(post(route), { ...env, APEX_DB: undefined }, f);
   ok('strict quotas fail closed if D1 is unavailable', unavailable.status === 503);
   const bypass = await handleApex(anonPost(route), { ...env, APEX_ALLOW_UNAUTHENTICATED: 'yes' }, f);
   ok('configured role mode refuses anonymous override', bypass.status === 403);
+  const attribution = await worker.fetch(req('/api/apex/identity'), env);
+  const profile = await attribution.json();
+  ok('private study attribution receives the verified role and label without caching',
+    profile.role === 'guest' && profile.owner === env.APEX_OWNER_LABEL && profile.email === 'fellow@example.org' &&
+    attribution.headers.get('Cache-Control') === 'private, no-store');
   const session = await worker.fetch(req('/api/apex/session', { headers: { 'cf-access-authenticated-user-email': 'owner@example.org' } }), env);
   const identity = await session.json();
   ok('session ignores a spoofed email header', session.status === 200 && identity.email === 'fellow@example.org' && identity.role === 'guest');
@@ -1056,7 +1091,7 @@ head('role-aware AI quotas and authenticated session identity');
   const denied = await worker.fetch(new Request('https://systole.pages.dev/api/apex/session'), env);
   ok('session endpoint refuses anonymous callers', denied.status === 403);
   const noAssets = { ASSETS: { fetch() { throw new Error('must not reach assets'); } } };
-  ok('static asset writes are refused', (await worker.fetch(post('/index.html'), noAssets)).status === 405);
+  ok('static asset writes are refused', (await worker.fetch(post('/index.html'), noAssets)).status === 403);
   ok('source maps are refused', (await worker.fetch(req('/app.js.map'), noAssets)).status === 404);
 }
 
