@@ -82,6 +82,8 @@ try {
   /* ── 2 ── */
   head('the bank is in the shape the app reads, and invented');
   const { bank, imgs } = Syn.syntheticBank();
+  const daily = require('../src/app/dailyq.js').DailyQ.eligible(bank);
+  ok('the default synthetic bank supplies the daily card with at least twenty questions', daily.length >= 20, daily.length + ' eligible');
   const shell = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
   const chColors = Object.keys(JSON.parse(/const CH_COLORS=(\{[^}]*\});/.exec(shell)[1]));
   const LET = 'ABCDE';
@@ -189,14 +191,16 @@ try {
        ret < 0 ? 'no return on SYNTHETIC in writeStats' : '');
   }
   /* ── F2: real lengths, no real text (docs/DESIGN-PLAN.md) ── tools/text-lengths.js writes how long the bank's texts
-     are and nothing else; the synthetic bank draws its lengths from that. Held here with invented percentiles. */
+     are and nothing else; the synthetic bank draws its lengths from that. Held here with invented percentiles for
+     stems and commentaries, and the bank's own for options (26 / 46 / 77, as measured), where the placeholder's own
+     length is nearest the bank's. */
   {
     const TL = require('../tools/text-lengths.js');
     const m = TL.measure(Syn.syntheticBank(20, null).bank);
     const numbersOnly = Object.keys(m).join() === TL.FIELDS.join() && Object.values(m).every(f =>
       Object.keys(f).join() === 'n,p50,p90,p99' && Object.values(f).every(Number.isInteger));
     ok('F2: the measure holds counts and percentile lengths only, never text', numbersOnly, JSON.stringify(m).slice(0, 160));
-    const L = { stem: { p50: 420, p90: 900, p99: 1600 }, option: { p50: 45, p90: 120, p99: 260 }, explanation: { p50: 1500, p90: 3200, p99: 5200 } };
+    const L = { stem: { p50: 420, p90: 900, p99: 1600 }, option: { p50: 26, p90: 46, p99: 77 }, explanation: { p50: 1500, p90: 3200, p99: 5200 } };
     const drawn = Syn.syntheticBank(60, L).bank, back = TL.measure(drawn), off = [];
     for (const f of ['stem', 'option', 'explanation']) for (const k of ['p50', 'p90', 'p99'])
       if (Math.abs(back[f][k] - L[f][k]) > .1 * L[f][k]) off.push(`${f} ${k} ${back[f][k]} for ${L[f][k]}`);
