@@ -632,6 +632,21 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
     const method = op === 'stream' ? 'streamGenerateContent?alt=sse' : 'generateContent';
     target = `${GEMINI}/${model}:${method}`;
   }
+  // Count validated generation attempts across isolates. Model listings are free.
+  if (env.APEX_DAILY_LIMIT) {
+    const limit = positiveInt(env.APEX_DAILY_LIMIT, 0);
+    if (!identity || !limit || !env.APEX_DB) return fail(503, 'Daily quota unavailable.');
+    try {
+      const db = env.APEX_DB;
+      const day = Math.floor(Date.now() / 86400000);
+      await db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
+      const row = await db.prepare('INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
+        'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
+        'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n')
+        .bind(identity.trim().toLowerCase(), day, limit).first();
+      if (!row) return fail(429, 'Daily study request limit reached. Resets at midnight UTC.');
+    } catch (_) { return fail(503, 'Daily quota unavailable.'); }
+  }
   const upstream = await fetchProvider(doFetch, target, { method: 'POST', headers, body, signal });
 
   /* The stream is passed through, never buffered — collecting it here would
@@ -666,6 +681,7 @@ const SECURITY_HEADERS = {
      guard would have thrown on every build. */
   // eslint-disable-next-line max-len
   'Content-Security-Policy': "base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'; connect-src 'self' blob: https://generativelanguage.googleapis.com; img-src 'self' data: blob:; frame-ancestors 'none'",
+  'Permissions-Policy': 'geolocation=(), payment=(), usb=()',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
 };
@@ -673,6 +689,14 @@ const SECURITY_HEADERS = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/apex/identity') {
+      if (request.method !== 'GET') return fail(405, 'Read only.');
+      const access = await checkAccess(request, env);
+      if (!access.email) return fail(access.status, access.message);
+      const result = json(200, { email: access.email, owner: env.SYSTOLE_ATTRIBUTION || 'Systole' });
+      result.headers.set('Cache-Control', 'private, no-store');
+      return result;
+    }
     if (url.pathname.startsWith('/api/apex/')) {
       try {
         return await handleApex(request, env);
@@ -683,6 +707,19 @@ export default {
                    : 'Could not reach the provider from the server. Try again.');
       }
     }
+    // Study requests above never edit shared content. Guard all other mutations
+    // before dispatch, including any future shared-content handler.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+      const access = await checkAccess(request, env);
+      const owner = String(env.SYSTOLE_OWNER_EMAIL || '').trim().toLowerCase();
+      if (!owner || !access.email || access.email.trim().toLowerCase() !== owner)
+        return fail(403, 'Only the owner can change shared content.');
+      return fail(405, 'No shared editing endpoint is enabled.');
+    }
+    let path;
+    try { path = decodeURIComponent(url.pathname); } catch (_) { return fail(400, 'Invalid path.'); }
+    if (/(?:\.map$|(?:^|\/)(?:\.env(?:\.[^/]*)?|\.git|_worker\.js)(?:\/|$))/i.test(path))
+      return fail(404, 'Not found.');
     /* EVERYTHING ELSE IS THE SITE. In advanced mode this Worker owns every
        request to the project, so forgetting this line does not break the API —
        it 404s the entire app.
