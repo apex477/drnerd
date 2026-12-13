@@ -90,6 +90,20 @@ The split build keeps it out of the shell and the service worker's install list.
 models and decodes the larger one on demand. `verify-heartasset-pure` holds the budgets in `scripts/medical-asset.js`,
 and the Home and split-build checks watch the requests and the decoded colours.
 
+*Done (December 2026), H3, in the cloud:* the bundled GLB is cut, not the R2 master: `tools/heart-parts.py` (Blender, or
+the bpy module) takes the large gear out of the scan's one fused surface by geometry (its cylinder, in front of the
+atrium), caps the hole in dark, lays an enamel face and seven ticks over the painted dial, and adds a needle; Gear and
+Needle are pivots on the gear's axis and the dial's normal, each with one mesh, all on the one material and texture.
+`tools/heart-parts.mjs` quantizes it and carries the credit over, within the mesh and transfer budgets. The viewer
+rests the needle at 0 mmHg and Inspect opens it where the hero's gauge last stood; the hero keeps its overlay. The lever
+across the gear's rim is fused to it and turns with it. Turning them live is H4.
+
+*Done (December 2026), H4, in the cloud, off by default:* Settings' Home heart Motion has "Beating, live 3D". While the
+heart moves, the model is drawn at most 30 times a second: the needle (H3) at the ventricle's pressure, the gear a tooth
+on through each R-R, so it runs in PEA and stands in asystole, and a frame whose pose has not changed is not drawn. The 2D
+gauge steps aside; the CSS beat and the steam are as before. Whether it should ever be on by default is E5's question,
+answered by the iPad's battery readings.
+
 ## C. The heart ignores the theme
 
 Its key, rim and fill lights, exposure and warm stage are constants (`medical-viewer.mjs`; the stage rule in
@@ -175,6 +189,13 @@ every screen opens on a first-run profile.
 below the header; with `--history` it first plays six weeks of study through the page's own FSRS, review log and practice
 records (`tests/_study-history.js`), so Brain, Progress and the due chips draw real shapes, and stops if the page took none.
 
+*F2, the laptop's half, ready to run (December 2026):* `tools/text-lengths.js` reads the export (or a bank folder or
+package) and writes `tests/fixtures/text-lengths.json`: per stems, options, commentaries and chapter names, the count
+and the 50th, 90th and 99th percentile lengths, and nothing else; it refuses a synthetic build. With that file,
+`scripts/synthetic-export.js` pads each placeholder to a length drawn from those percentiles (deterministic; stress text
+only where its draw has room), and `verify-synthetic-pure` holds both. On the laptop: `node tools/text-lengths.js
+source/<export>.html`, then commit the one file. Until then the synthetic bank is as it was.
+
 *Done (December 2026), F3:* the synthetic figures are rhythm strips on ECG paper, rows of a rhythm drawn by
 `src/core/rhythms.js` on its 1 mm and 5 mm grid, and one in four an echo-like sector of speckle, at the sizes the figure
 suites need; deterministic, no one's figure.
@@ -200,8 +221,8 @@ the end.
 | B5 Inspect the engine | Cloud, then iPad | WebKit CI and a session on the iPad | fable, xhigh; opus, high | Yes or no |
 | H1 Bake the metal map at build time | Cloud (bundled GLB); laptop re-run on the R2 master | Runtime loop gone; same pixels within a tolerance | opus, high | Done (see B) |
 | H2 Hero and inspect levels of detail | Cloud, from the bundled colour | Budgets in `scripts/medical-asset.js` | opus, high | Done (see B) |
-| H3 Gears and needle as their own nodes | Laptop (Blender) | Named nodes; four draws at most | opus, high | Yes or no |
-| H4 Live 3D beat on demand | Cloud, then iPad | Battery readings (E5) | opus, high | After E5 |
+| H3 Gears and needle as their own nodes | Cloud (Blender's bpy) | Named nodes; four draws at most | opus, high | Done (see B) |
+| H4 Live 3D beat on demand | Cloud, then iPad | Battery readings (E5) | opus, high | Done, off by default; E5 decides more |
 | D2 Foundry | Cloud | `verify-ink` and the palette checks | sonnet, medium | Yes or no |
 | D3 Picker with previews | Cloud | Accessibility and tap suites | opus, high | |
 | D4 Auto pairs | Cloud | The pre-paint map holds each pair | opus, high | Yes or no |
@@ -225,8 +246,8 @@ the end.
 |---|---|---|
 | H1 Bake the metal map at build time | Cloud: the bundled GLB is CC BY and in the repository, so the bake needs no R2 | Codex, CX-1 PR 1 (`docs/CODEX-TASKS.md`) |
 | H2 Hero 1024 px and Inspect 2048 px levels | Cloud, from the bundled 2048 px colour | Codex, CX-1 PR 2, after PR 1 |
-| H3 Gears and needle as their own nodes | Laptop, Blender | Owner: yes or no first |
-| H4 Live 3D beat on demand | Cloud, then iPad | After E5's battery readings |
+| H3 Gears and needle as their own nodes | Cloud, Blender's bpy | Done (owner said yes) |
+| H4 Live 3D beat on demand | Cloud, then iPad | Done behind a setting; E5's readings decide any default |
 | B5 Inspect the engine on a real iPad | iPad | Owner, one session |
 | F2 Real lengths, laptop half | Laptop, private export, numbers only | Owner's laptop session |
 

@@ -3,6 +3,17 @@
 
 let view = null;
 const STEAM_MS = 820;
+/* The live heart (docs/DESIGN-PLAN.md, H4): Settings' Motion, "Beating, live 3D". Off unless chosen; the iPad's battery
+   readings (E5) decide whether it should ever be more. While it is on and the heart moves, the model is drawn at most 30
+   times a second, with the needle at the ventricle's pressure and the gear a tooth further on each R wave; a frame whose
+   pose has not changed is not drawn. */
+const LIVE_MS = 1000 / 30 - 2, TOOTH = 2 * Math.PI / 20;
+let live = false;
+try { live = root.localStorage?.getItem('systole.heartLive') === '1'; } catch (_) {}
+function setLive(on) {
+  live = !!on;
+  try { if (live) localStorage.setItem('systole.heartLive', '1'); else localStorage.removeItem('systole.heartLive'); } catch (_) {}
+}
 
 /* The single file carries the model, the viewer and its library as base64
    (scripts/medical-asset.js); the split build sets HERO_MEDICAL_ASSET to files.
@@ -73,6 +84,17 @@ function clearMotion(v) {
   if (v.dialInk) v.gctx.clearRect(0, 0, v.gauge.width, v.gauge.height);
   v.dialInk = false;
   v.ink = false;
+  // The monitor's clock can start again with a new rhythm: the live frame's last time belongs to the old one.
+  v.liveAt = -Infinity;
+}
+
+/* Live turned off: the model is drawn once more at rest, the needle at 0 mmHg and the gear where it stopped, from draw(),
+   so in an animation frame and on screen. Paused, hidden or scrolled away, a live heart is simply left as it was. */
+function rest(v) {
+  if (!v.liveDrawn) return;
+  v.liveDrawn = false;
+  v.dispose?.frame?.({needle: needle(0), gear: v.gear});
+  v.pose = null;
 }
 
 /* The heart on the cardiac cycle (docs/DESIGN-PLAN.md, B1 and B2). The hero's trace gives the R waves; Physio
@@ -142,6 +164,7 @@ function sample(kind, time, voltage) {
     const rr = time - v.lastPulse;
     if (rr > 170 && rr < 2500) v.rr = rr;
     v.lastPulse = time;
+    v.gearBase = (v.gearBase || 0) - TOOTH;
   }
   v.previous = amplitude;
 }
@@ -175,10 +198,13 @@ function draw(time) {
   }
   /* The gauge has a canvas of its own, over the steam: it is drawn every frame the heart moves, the steam only while a
      puff is in the air. */
-  if (v.gctx && v.dial) {
+  const live3d = live && !!v.dispose?.frame && !!v.parts?.includes('Needle');
+  if (live3d) liveFrame(v, time);
+  else if (v.liveDrawn) rest(v);
+  if (v.gctx && v.dial && (!live3d || v.dialInk)) {
     const g = v.gauge;
     v.gctx.clearRect(0, 0, g.width, g.height);
-    v.dialInk = drawDial(v, v.gctx, g.width, g.height, v.mmHg, v.pump);
+    v.dialInk = live3d ? false : drawDial(v, v.gctx, g.width, g.height, v.mmHg, v.pump);
   }
   if (!v.ctx || !v.sprite || !v.vent) return;
   const {canvas, ctx, vent, smoke} = v;
@@ -197,6 +223,23 @@ function draw(time) {
     ctx.drawImage(v.sprite, x - size / 2, y - size / 2, size, size);
   }
   ctx.globalAlpha = 1;
+}
+
+/* One live frame, at most every LIVE_MS. The gear is the conduction system: it turns a tooth through each R-R, so it runs in
+   PEA too, quivers in VF and stands in asystole. */
+/* Whether a live frame is due: one at most every LIVE_MS, so every second frame at 60 Hz and every fourth at 120 Hz. */
+function liveDue(lastAt, time) { return !(time - lastAt < LIVE_MS); }
+function liveFrame(v, time) {
+  if (!liveDue(v.liveAt ?? -Infinity, time)) return;
+  const conducting = v.rhythm !== 'asystole' && v.rhythm !== 'vfib' && time - v.lastPulse < 2500;
+  v.gear = (v.gearBase || 0) + (conducting ? -TOOTH * (Math.min(1, (time - v.lastPulse) / (v.rr || 800)) - 1)
+    : v.rhythm === 'vfib' ? .03 * Math.sin(time / 37) : 0);
+  const deg = needle(v.mmHg), last = v.pose;
+  if (last && Math.abs(last.deg - deg) < .2 && Math.abs(last.gear - v.gear) < .002) return;
+  v.liveAt = time;
+  v.pose = {deg, gear: v.gear};
+  v.liveDrawn = true;
+  v.dispose.frame({needle: deg, gear: v.gear});
 }
 
 function syncMotion(v) {
@@ -268,6 +311,7 @@ function load(v) {
   }))).then(dispose => {
     if (view !== v || v.failed) { dispose(); return; }
     v.dispose = dispose;
+    v.parts = dispose.parts ? dispose.parts().names : [];
     v.ready = true;
     v.refresh();
   }).catch(failed);
@@ -463,7 +507,9 @@ function inspect(env) {
   box.querySelector('.inspect-x').focus();
   Promise.resolve().then(() => urls(config)).then(source => import(source.viewer).then(viewer => viewer.mount(canvas, config.inline ? bytes(config.inline.inspect) : source.inspect, {
     signal: controller.signal, onVent: () => queue(), onError: () => { st.failed = true; },
-    lights: lightsOf({model: canvas, canvas}).lights
+    lights: lightsOf({model: canvas, canvas}).lights,
+    // The gauge's needle where the hero's last stood (H3: the needle is a part of the model now).
+    needle: Number.isFinite(view?.needleDeg) ? view.needleDeg : needle(0)
   }))).then(dispose => {
     if (inspector !== st) { dispose(); return; }
     st.dispose = dispose;
@@ -475,11 +521,14 @@ function inspect(env) {
   return st;
 }
 
-root.MedicalHeart = { sync, sample, draw, urls, cycle, needle, ejects, inspect, failed: panel => !!view?.failed && view.panel === panel,
-  // The inspector's state, for its suite: open, drawn, how many draws, where the parts stand, the one whose card is open.
+root.MedicalHeart = { sync, sample, draw, urls, cycle, needle, ejects, inspect, setLive, live: () => live, liveDue, failed: panel => !!view?.failed && view.panel === panel,
+  /* The inspector's state, for its suite: open, drawn, how many draws, where the parts stand, the one whose card is open,
+     and the model's own parts and the draw calls of its last frame. */
   inspected: () => inspector ? {ready: inspector.ready, failed: inspector.failed, draws: inspector.draws, at: Object.assign({}, inspector.at),
-    parts: inspector.parts, open: inspector.open} : null,
+    parts: inspector.parts, open: inspector.open, model: inspector.dispose?.parts ? inspector.dispose.parts() : null} : null,
   silhouette: () => view?.ready ? silhouette(view) : null,
+  // The hero model's parts and the draw calls one of its frames takes (medical-viewer.mjs, dispose.parts).
+  model: () => view?.ready && view.dispose?.parts ? view.dispose.parts() : null,
   // What the gauge last drew: whether it drew, and the needle's angle (verify-homepager).
   gauge: () => view?.ready ? {drawn: !!view.dialInk, deg: view.needleDeg} : null };
 })(typeof window === 'undefined' ? this : window);

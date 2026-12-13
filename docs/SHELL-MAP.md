@@ -1689,7 +1689,7 @@ Each `src:` or `app:` slot in the script, in order: the names it gives the scrip
 - **`homePagerScroll()`** — *a call into HomeScreen.pagerScroll* · modules `HomeScreen.pagerScroll` · constants `HOME_PAGE_ENV`
 - **`homePagerSync()`** — *a call into HomeScreen.pagerSync* · modules `HomeScreen.pagerSync` · constants `HOME_PAGE_ENV`
 - **`homeMark()`** — *a call into HomeScreen.mark* · modules `HomeScreen.mark` · constants `HOME_PAGE_ENV`
-- **`HOME_MOTION_ENV`** const, table · reads `S` `HOME_STATE.reading` `atlas3D` `atlasPaused` `figPs` `heroHeart3d` `heroMon` `heroRotateTimer` `homePage` `pearlTrace` · writes `heroRotateTimer` · DOM `document` `matchMedia` `window` · modules `MedicalHeart` `Wallpaper` · calls `apexIsFull` `homeWallpaper` `mountHeroHeart3d` `prefersSteampunk` `startHeroRotation` `syncHomeMotion` `themeIsDark` · through its calls: storage
+- **`HOME_MOTION_ENV`** const, table · reads `S` `HOME_STATE.reading` `atlas3D` `atlasPaused` `figPs` `heroHeart3d` `heroMon` `heroRotateTimer` `homePage` `pearlTrace` · writes `heroRotateTimer` · DOM `document` `matchMedia` `window` · modules `MedicalHeart` `Wallpaper` · calls `apexIsFull` `homeWallpaper` `mountHeroHeart3d` `prefersSteampunk` `startHeroRotation` `syncHomeMotion` `themeIsDark`
 - **`syncHomeMotion()`** — *a call into HomeScreen.syncMotion* · modules `HomeScreen.syncMotion` · constants `HOME_MOTION_ENV`
 - **`homeFillBrain()`** — *a call into HomeScreen.fillBrain* · modules `HomeScreen.fillBrain` · constants `HOME_PAGE_ENV`
 - **`homeGo(i)`** — *a call into HomeScreen.go* · modules `HomeScreen.go` · constants `HOME_PAGE_ENV`

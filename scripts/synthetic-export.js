@@ -180,16 +180,68 @@ const STRESS_STEM = ' Invented values: BP 92/58 mmHg, HR 128 bpm, SpO₂ 91% on 
 const STRESS_TABLE = '\n\nInvented values, for layout only:\nMeasure\tBefore\tAfter\n'
   + 'LVEF (%)\t35 ± 5\t48 ± 4\nmean ΔP (mmHg)\t46\t≤ 10\nNT-proBNP (pg/mL)\t4,850\t1,120\nβ-blocker dose (mg)\t2.5\t10';
 
+/* Real lengths, no real text (docs/DESIGN-PLAN.md, F2): tests/fixtures/text-lengths.json, written on the owner's laptop
+   by tools/text-lengths.js, holds the bank's 50th, 90th and 99th percentile lengths of stems, options and commentaries,
+   and nothing else. With it, each placeholder is padded with invented filler to a length drawn from those percentiles,
+   the same length for the same id every time (deterministic, as the rest of this file is): half of them up to the
+   median, from a third of it, then the 90th and the 99th at their shares. A text already longer is left as it is.
+   Without it, the placeholders are as they were. Chapter names are the app's own (CH_COLORS) and are not padded. */
+const LENGTHS_FILE = path.join(__dirname, '..', 'tests', 'fixtures', 'text-lengths.json');
+function readLengths() {
+  try { return JSON.parse(fs.readFileSync(LENGTHS_FILE, 'utf8')); } catch (_) { return null; }
+}
+function share(key) {           // a fixed number in [0, 1) from a string (FNV-1a)
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h / 4294967296;
+}
+function lengthAt(p, u) {
+  const pts = [[0, Math.round(p.p50 / 3)], [.5, p.p50], [.9, p.p90], [.99, p.p99], [1, p.p99]];
+  for (let i = 1; i < pts.length; i++) if (u <= pts[i][0]) {
+    const [u0, l0] = pts[i - 1], [u1, l1] = pts[i];
+    return Math.round(l0 + (l1 - l0) * (u - u0) / (u1 - u0 || 1));
+  }
+  return p.p99;
+}
+const FILLER = ' Invented filler, for length only.';
+function padded(text, p, key) {
+  if (!p || !(p.p50 > 0)) return text;
+  const want = lengthAt(p, share(key)), have = [...text].length;
+  if (have >= want) return text;
+  let out = text;
+  while ([...out].length < want) out += FILLER;
+  return [...out].slice(0, want).join('');
+}
+
+/* With lengths, a text keeps its stress variant only where its drawn length has room for it, and is otherwise the plain
+   placeholder: padding never shortens, so stress text longer than its draw piled up above the median (a median of 63
+   characters where the bank's was 45). It lands among the long texts, where the bank's units and drug names are. */
+function fit(stressed, plain, p, key) {
+  if (!p || !(p.p50 > 0)) return stressed;
+  const want = lengthAt(p, share(key));
+  return padded([...stressed].length <= want ? stressed : plain, p, key);
+}
 function question(id, ch, n, ci, opts = {}) {
+  const L = opts.lengths;
+  const q = questionText(id, ch, n, ci, opts);
+  if (!L) return q;
+  const plain = questionText(id, ch, n, ci, { ...opts, plain: true });
+  q.s = fit(q.s, plain.s, L.stem, id + ':s');
+  q.o = q.o.map((o, i) => ({ ...o, t: fit(o.t, plain.o[i].t, L.option, id + ':o:' + o.l) }));
+  if (opts.ex === undefined) q.ex = fit(q.ex, plain.ex, L.explanation, id + ':ex');
+  return q;
+}
+
+function questionText(id, ch, n, ci, opts = {}) {
   return {
     id, ch, n,
-    s: `Synthetic stem ${id}: an invented patient with ${TOPICS[n % TOPICS.length]} presents with an invented finding.${n % 6 === 3 ? STRESS_STEM : ''} Which invented next step is best?`,
+    s: `Synthetic stem ${id}: an invented patient with ${TOPICS[n % TOPICS.length]} presents with an invented finding.${!opts.plain && n % 6 === 3 ? STRESS_STEM : ''} Which invented next step is best?`,
     /* p, the share of candidates who chose each option, as the export carries
        it: invented, with the keyed option the most chosen, as every keyed
        option in the export is (scripts/answer-keys.js). */
-    o: [...LETTERS].map((L, i) => ({ l: L, t: `Synthetic option ${L} for ${id}${n % 6 === 5 ? STRESS_OPTIONS[i % STRESS_OPTIONS.length] : ''}`, p: i === ci ? 60 : 10 })),
+    o: [...LETTERS].map((L, i) => ({ l: L, t: `Synthetic option ${L} for ${id}${!opts.plain && n % 6 === 5 ? STRESS_OPTIONS[i % STRESS_OPTIONS.length] : ''}`, p: i === ci ? 60 : 10 })),
     ci,
-    ex: opts.ex !== undefined ? opts.ex : `Synthetic commentary for ${id}. Option ${LETTERS[ci]} is keyed as correct in this invented bank.${n % 6 === 3 ? STRESS_TABLE : ''}`,
+    ex: opts.ex !== undefined ? opts.ex : `Synthetic commentary for ${id}. Option ${LETTERS[ci]} is keyed as correct in this invented bank.${!opts.plain && n % 6 === 3 ? STRESS_TABLE : ''}`,
     img: opts.img || 0,
   };
 }
@@ -197,7 +249,7 @@ function question(id, ch, n, ci, opts = {}) {
 /* Ids run PREFIX_1 upward, as the bank's do, so a suite naming ARR_2 finds a
    question. The ids answer-keys.js and content-flags.js correct take the
    shape those expect, wherever they fall. Every other question has a figure. */
-function syntheticBank(perChapter = 20) {
+function syntheticBank(perChapter = 20, lengths = readLengths()) {
   const need = new Map();
   for (const c of CORRECTIONS) need.set(c.id, Object.assign(need.get(c.id) || {}, { was: c.was }));
   for (const f of FLAGS) need.set(f.id, Object.assign(need.get(f.id) || {}, { wantEx: f.wantEx, wantFigs: f.wantFigs }));
@@ -212,7 +264,7 @@ function syntheticBank(perChapter = 20) {
     /* A flagged question carries the figures content-flags.js records. */
     const img = want.wantFigs != null ? want.wantFigs : n % 2 === 0 ? 1 : 0;
     bank.push(question(id, ch, n, want.was ? LETTERS.indexOf(want.was) : (n - 1) % LETTERS.length,
-                       { img, ex: want.wantEx }));
+                       { img, ex: want.wantEx, lengths }));
     if (img) imgs[id] = Array.from({ length: img }, () => dataUrl(figurePng(++seed)));
   };
   for (const [ch, p] of CHAPTERS) {
@@ -349,4 +401,4 @@ if (require.main === module) {
   console.log(`synthetic refs   → ${path.join(dir, 'refs')}  (${refs.files.length} files, ${refs.images.length} figures)`);
 }
 
-module.exports = { syntheticBank, syntheticExport, syntheticRefs, writeBankFolder, figurePng, isSyntheticBuild, MARK, CHAPTERS };
+module.exports = { syntheticBank, syntheticExport, syntheticRefs, writeBankFolder, figurePng, isSyntheticBuild, MARK, CHAPTERS, LENGTHS_FILE };
