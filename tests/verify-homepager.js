@@ -15,7 +15,8 @@
  */
 'use strict';
 const path = require('path');
-const { launch, isEngineNoise } = require('./_engine');
+const fs = require('fs');
+const { launch, isEngineNoise, engineName } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
 const { booted, quiet, settled, watchTransitions } = require('./_render.js');
 
@@ -276,9 +277,78 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     /* Inspect the engine (docs/DESIGN-PLAN.md, B5), opened from Settings' Home heart: the heart's tap pauses it, so its
        menu is not reachable over the mechanical heart. The inspector reports its draws, where each part stands and
        which card is open (MedicalHeart.inspected); every claim below is read from the page as well where it can be. */
+    /* H4 (docs/DESIGN-PLAN.md): Settings' "Beating, live 3D" draws the model while it moves, at most 30 times a second,
+       with the needle (a part of the model since H3) at the pressure and the gear a tooth on with each R wave; the 2D
+       gauge steps aside. Frames are the viewer's own count (MedicalHeart.model().frames): a frame not drawn is not counted.
+       Where software GL draws the page under 30 frames a second, the bound below cannot fail: the throttle itself is held
+       in verify-heroheart-pure (liveDue, at 60 and 120 Hz).
+       Two seconds and twenty animation frames, whichever ends later, as above. */
+    /* H1 (docs/DESIGN-PLAN.md): the finish baked into the GLB is tools/heart-finish.js's arithmetic over the 2048 px colour
+       drawn at the map's size, as the viewer computed it at every mount before. Recomputed here from the same colour, it
+       matches within a mean of 1/255 a channel and 3/255 at any pixel. Chromium only: the bake was drawn in Chromium, and
+       another engine resamples the colour with its own filter. */
+    if (loaded && engineName() === 'chromium') {
+      head('the baked finish (H1)');
+      const glb = fs.readFileSync(path.join(__dirname, '../assets/medical-heart/heart.glb'));
+      const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12))), bin = glb.subarray(20 + glb.readUInt32LE(12) + 8);
+      const mr = json.materials[0].pbrMetallicRoughness.metallicRoughnessTexture, view = json.bufferViews[json.images[json.textures[mr.index].source].bufferView];
+      const map = bin.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength).toString('base64');
+      const colour = fs.readFileSync(path.join(__dirname, '../assets/medical-heart/heart-2048.jpg')).toString('base64');
+      // The page decodes and draws, as the viewer's loader does; the arithmetic runs here, from the one copy of it.
+      const { finish, SIZE } = require('../tools/heart-finish.js');
+      const drawn = await page.evaluate(async ({ map, colour, size }) => {
+        const decode = async (b64, type) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+          return createImageBitmap(new Blob([u], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
+        const read = (image) => { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true });
+          x.drawImage(image, 0, 0, size, size); const d = x.getImageData(0, 0, size, size).data; let s = '';
+          for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000)); return btoa(s); };
+        return { colour: read(await decode(colour, 'image/jpeg')), map: read(await decode(map, 'image/png')) };
+      }, { map, colour, size: SIZE });
+      const want = finish(new Uint8ClampedArray(Buffer.from(drawn.colour, 'base64'))), got = Buffer.from(drawn.map, 'base64');
+      let sum = 0, max = 0, n = 0;
+      for (let i = 0; i < got.length; i += 4) for (const k of [1, 2]) { const e = Math.abs(got[i + k] - want[i + k]); sum += e; n++; if (e > max) max = e; }
+      const baked = { size: SIZE, pixels: got.length / 4, mean: +(sum / n).toFixed(3), max };
+      ok('H1: the baked finish is the finish arithmetic over the colour, within 1/255 on average and 3/255 at any pixel',
+         baked.pixels === SIZE * SIZE && baked.mean <= 1 && baked.max <= 3, JSON.stringify(baked));
+    }
+    if (loaded) {
+      head('the live heart (H4)');
+      // A precondition, as for B4 above: Home's rhythm rotation is held, so each window is the rhythm under test.
+      await page.evaluate(() => { clearInterval(heroRotateTimer); heroRotateTimer = -1; });
+      const liveWindow = rhythm => page.evaluate(async k => {
+        if (k) heroMon.setRhythm(k);
+        await new Promise(r => setTimeout(r, 1500));
+        const m0 = MedicalHeart.model(), t0 = performance.now(), degs = [], gears = new Set(); let frames = 0, inked = 0;
+        const end = t0 + 2000;
+        while (performance.now() < end || frames < 20) {
+          await new Promise(r => requestAnimationFrame(r)); frames++;
+          const m = MedicalHeart.model(); degs.push(m.needle); gears.add(m.gear.toFixed(3));
+          if (MedicalHeart.gauge().drawn) inked++;
+        }
+        const m1 = MedicalHeart.model(), secs = (performance.now() - t0) / 1000;
+        return { drawn: m1.frames - m0.frames, perSecond: +((m1.frames - m0.frames) / secs).toFixed(1), swing: +(Math.max(...degs) - Math.min(...degs)).toFixed(1),
+          gears: gears.size, inked, needle: m1.needle };
+      }, rhythm);
+      const before = await page.evaluate(() => ({ live: MedicalHeart.live(), frames: MedicalHeart.model().frames }));
+      await page.evaluate(() => setHeartMotion('live'));
+      const sinus = await liveWindow('sinus');
+      ok('live 3D: the model is drawn while it beats, at most 30 times a second, and the 2D gauge steps aside',
+         before.live === false && sinus.drawn >= 5 && sinus.perSecond <= 30.5 && sinus.inked === 0, JSON.stringify({ before, sinus }));
+      ok('live 3D: the model\'s own needle turns with the pressure, and its gear turns with the beats',
+         sinus.swing > 60 && sinus.gears > 5, JSON.stringify(sinus));
+      const pea = await liveWindow('pea'), asys = await liveWindow('asystole');
+      ok('live 3D: in PEA the gear still turns and the needle rests; in asystole nothing moves, so nothing is drawn',
+         pea.gears > 5 && pea.swing < 1 && asys.drawn === 0 && asys.gears === 1, JSON.stringify({ pea, asys }));
+      await page.evaluate(() => setHeartMotion('on'));
+      const after = await liveWindow('sinus');
+      ok('Beating again: the model is not drawn per frame, its needle rests at 0 mmHg, and the 2D gauge draws',
+         after.drawn === 0 && after.needle === -120 && after.inked >= 20 && (await page.evaluate(() => MedicalHeart.live())) === false, JSON.stringify(after));
+      await page.evaluate(() => { heroRotateTimer = null; heroMon.setRhythm('sinus'); syncHomeMotion(); });
+    }
     if (loaded) {
       head('Inspect the engine');
       const insp = () => page.evaluate(() => MedicalHeart.inspected());
+      const decodedBefore = await page.evaluate(() => MedicalHeart.inspectDecoded());
       await page.evaluate(() => openSettings());
       await page.locator('#generalSettings [data-action="inspectEngine"]').click();
       await page.waitForFunction(() => { const s = MedicalHeart.inspected(); return s && (s.ready || s.failed); }, null, { timeout: 60000 }).catch(() => {});
@@ -294,6 +364,11 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
          opened.box && !opened.settings && opened.full && opened.ready === true && opened.draws === 1, JSON.stringify(opened));
       ok('the gauge, the exhaust, the gears and the pipes each have a hotspot a finger can take, on its part',
          opened.spots.length === 4 && opened.spots.every(p => p.shown && p.off <= 1.5), JSON.stringify(opened.spots));
+      /* H2: Inspect draws the 2048 px colour, the hero the 1024 px one in its GLB; the single file decodes the large copy
+         only now, Inspect being open (it was not, read before Inspect opened: decodedBefore). */
+      const level = await page.evaluate(() => ({ inspect: MedicalHeart.inspected().model?.colour, hero: MedicalHeart.model()?.colour, decoded: MedicalHeart.inspectDecoded() }));
+      ok('H2: Inspect draws the 2048 px colour, decoded only when it opened; the hero draws the 1024 px one',
+         decodedBefore === false && level.decoded === true && level.inspect === 2048 && level.hero === 1024, JSON.stringify({ decodedBefore, ...level }));
       // H3: the GLB's gear and needle are pivots the viewer found, and the frame drew the model in four calls at most.
       const model = (await insp()).model;
       ok('the model carries its gear and needle as parts, and its frame took four draw calls at most',

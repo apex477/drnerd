@@ -6,8 +6,17 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const bundled = path.resolve(__dirname, '../assets/medical-heart/heart.glb');
+/* Inspect the engine's colour, the scan's 2048 px JPEG as it was (docs/DESIGN-PLAN.md, H2): the hero's GLB carries the
+   same colour at 1024 px, and only Inspect loads this one. tools/heart-texture.mjs writes both. */
+const bundledInspect = path.resolve(__dirname, '../assets/medical-heart/heart-2048.jpg');
 const maxBytes = 3 * 1024 * 1024;
 const maxTriangles = 90000;
+/* The levels' own budgets (H2), each the size measured when they were made plus at most 5%: the hero's colour and its
+   finish map, in pixels a side and bytes, and Inspect's colour. */
+const LEVELS = {
+  hero: {colour: {px: 1024, bytes: 317800}, finish: {px: 512, bytes: 418000}},
+  inspect: {colour: {px: 2048, bytes: 852200}},
+};
 
 function inspect(bytes) {
   if (bytes.length < 20 || bytes.toString('ascii', 0, 4) !== 'glTF' ||
@@ -24,13 +33,30 @@ function inspect(bytes) {
       else if (primitive.mode === 5 || primitive.mode === 6) triangles += Math.max(0, count - 2);
     }
   }
-  return { triangles, fits: bytes.length <= maxBytes && triangles <= maxTriangles };
+  const material = (doc.materials || [])[0] || {};
+  const baked = !!material.pbrMetallicRoughness?.metallicRoughnessTexture;
+  return { triangles, baked, fits: bytes.length <= maxBytes && triangles <= maxTriangles };
+}
+
+/* The finish is baked into the model (H1): the viewer no longer reads it out of the colour, so a model without it would
+   shine like clay. An R2 original is prepared as the bundled one was before it is packaged. */
+function requireBaked(info) {
+  if (!info.baked) throw new Error('The mechanical heart has no baked metal-roughness map: prepare it with tools/heart-parts.py, ' +
+    'tools/heart-parts.mjs and tools/heart-texture.mjs (docs/BUILD.md) before packaging it.');
+}
+
+/* Inspect's 2048 px colour, beside the bundled model only: a model passed in SYSTOLE_HERO_GLB brings no second level,
+   and Inspect then draws with the hero's colour. */
+function loadInspectColour(file = bundled) {
+  if (!file || path.resolve(file) !== bundled || !fs.existsSync(bundledInspect)) return null;
+  return fs.readFileSync(bundledInspect);
 }
 
 function loadMedicalAsset(file = bundled) {
   if (!file || (file === bundled && !fs.existsSync(file))) return null;
   const source = fs.readFileSync(file);
   const before = inspect(source);
+  requireBaked(before);
   if (before.fits) return source;
   if (path.resolve(file) === bundled) throw new Error('Prepare the bundled medical heart from the R2 source before packaging it.');
 
@@ -71,13 +97,16 @@ const libraryFile = path.resolve(__dirname, '../docs/vendor/three/three-gltf.js'
 const MESH_LINE = /\nwindow\.HEART3D_MESH_B64='[A-Za-z0-9+\/=]*';/g;
 const INLINE_LINE = /\nwindow\.HERO_MEDICAL_INLINE=\{[^\n]*\};(?=\n)/g;
 
-function inlineMedicalHeart(html, glb) {
+function inlineMedicalHeart(html, glb, inspect = null) {
   if (!glb) return html;
   const anchors = html.match(MESH_LINE) || [];
   if (anchors.length !== 1) throw new Error(`the mechanical heart goes after the anatomical mesh, found ${anchors.length} times, not once`);
   if ((html.match(INLINE_LINE) || []).length) throw new Error('the single file already carries the mechanical heart');
   const b64 = f => fs.readFileSync(f).toString('base64');
-  const line = '\nwindow.HERO_MEDICAL_INLINE=' + JSON.stringify({glb: glb.toString('base64'), viewer: b64(viewerFile), three: b64(libraryFile)}) + ';';
+  const carried = {glb: glb.toString('base64'), viewer: b64(viewerFile), three: b64(libraryFile)};
+  // Inspect's colour rides along, decoded only when Inspect opens (src/ui/medicalheart.js, inspectColour).
+  if (inspect) carried.inspect = inspect.toString('base64');
+  const line = '\nwindow.HERO_MEDICAL_INLINE=' + JSON.stringify(carried) + ';';
   return html.replace(MESH_LINE, m => m + line);
 }
 
@@ -87,4 +116,4 @@ function stripInlineMedicalHeart(code) {
   return code.replace(INLINE_LINE, '');
 }
 
-module.exports = { loadMedicalAsset, inlineMedicalHeart, stripInlineMedicalHeart };
+module.exports = { loadMedicalAsset, loadInspectColour, inlineMedicalHeart, stripInlineMedicalHeart, LEVELS };

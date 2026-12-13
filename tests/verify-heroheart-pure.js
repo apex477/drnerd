@@ -442,12 +442,47 @@ head('the split build packages a small local mechanical model');
      pivot('Gear') && pivot('Needle') && named('Body')?.mesh !== undefined
      && new Set(['Body', 'GearMesh', 'NeedleMesh'].map(n => named(n)?.mesh)).size === 3,
      doc.nodes.map(n => n.name).join(' '));
-  ok('every part draws from the one material and its one texture',
-     doc.materials.length === 1 && doc.textures.length === 1 && primitives.every(p => p.material === 0), `${doc.materials.length} materials`);
+  ok('every part draws from the one material, its one colour and that colour\'s finish',
+     doc.materials.length === 1 && doc.textures.length <= 2 && primitives.every(p => p.material === 0), `${doc.materials.length} materials, ${doc.textures.length} textures`);
+  /* H1 and H2 (docs/DESIGN-PLAN.md; tools/heart-texture.mjs): the hero's GLB carries the credited colour at its own level
+     and the finish baked from it as the metal-roughness map, both factors 1, as the viewer set them when it made the map
+     itself; Inspect's 2048 px colour is a file beside it. Sizes read from the images' own headers. */
+  const { LEVELS, loadInspectColour } = require('../scripts/medical-asset');
+  const bin = bytes.subarray(20 + bytes.readUInt32LE(12) + 8);
+  const image = i => { const im = doc.images[i], v = doc.bufferViews[im.bufferView]; return {type: im.mimeType, data: bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength)}; };
+  const side = ({type, data}) => {
+    if (type === 'image/png') return [data.readUInt32BE(16), data.readUInt32BE(20)];
+    for (let i = 2; i + 9 < data.length;) {               // JPEG: the first start-of-frame marker holds the size
+      const m = data[i + 1], len = data.readUInt16BE(i + 2);
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [data.readUInt16BE(i + 7), data.readUInt16BE(i + 5)];
+      i += 2 + len;
+    }
+    return null;
+  };
+  const material = doc.materials[0], pbr = material.pbrMetallicRoughness || {};
+  const colourImg = Number.isInteger(pbr.baseColorTexture?.index) ? image(doc.textures[pbr.baseColorTexture.index].source) : null;
+  const finishImg = Number.isInteger(pbr.metallicRoughnessTexture?.index) ? image(doc.textures[pbr.metallicRoughnessTexture.index].source) : null;
   ok('the GLB embeds the credited artist’s texture and has no external decoder requirement',
-     doc.images.length === 1 && doc.images[0].mimeType === 'image/jpeg' && Number.isInteger(doc.images[0].bufferView)
+     doc.images.every(im => Number.isInteger(im.bufferView)) && colourImg?.type === 'image/jpeg'
      && doc.asset.extras.author.includes('Brian Trepanier') && doc.asset.extras.license.includes('CC-BY-4.0')
      && (doc.extensionsRequired || []).every(ext => ext === 'KHR_mesh_quantization'));
+  const L = LEVELS.hero, c = colourImg && side(colourImg), f = finishImg && side(finishImg);
+  ok('H1: the finish is baked into the model as a lossless metal-roughness map, both factors 1 (glTF\'s default when unwritten)',
+     finishImg?.type === 'image/png' && (pbr.metallicFactor ?? 1) === 1 && (pbr.roughnessFactor ?? 1) === 1
+     && !!f && f[0] === L.finish.px && f[1] === L.finish.px && finishImg.data.length <= L.finish.bytes,
+     JSON.stringify({type: finishImg?.type, side: f, bytes: finishImg?.data.length, metal: pbr.metallicFactor, rough: pbr.roughnessFactor}));
+  const inspectJpg = loadInspectColour(), ic = inspectJpg && side({type: 'image/jpeg', data: inspectJpg});
+  ok('H2: the hero carries its colour at 1024 px, and Inspect\'s 2048 px colour is a file of its own, within their budgets',
+     !!c && c[0] === L.colour.px && c[1] === L.colour.px && colourImg.data.length <= L.colour.bytes
+     && !!ic && ic[0] === LEVELS.inspect.colour.px && ic[1] === LEVELS.inspect.colour.px && inspectJpg.length <= LEVELS.inspect.colour.bytes
+     && loadInspectColour('') === null,
+     JSON.stringify({hero: c, heroBytes: colourImg?.data.length, inspect: ic, inspectBytes: inspectJpg?.length}));
+  /* And the viewer no longer reads the colour's pixels to make the finish (H1). Read with comments blanked
+     (tests/_source.js): the comments may name what is gone. */
+  const { blankComments } = require('./_source');
+  const viewerCode = blankComments(fs.readFileSync(path.join(__dirname, '../src/ui/medical-viewer.mjs'), 'utf8'));
+  ok('H1: the viewer reads no pixel: no getImageData, no finish made at mount',
+     !/getImageData|finishFromColour/.test(viewerCode), (viewerCode.match(/getImageData|finishFromColour/g) || []).join(' '));
   ok('the anatomical-only split build omits the mechanical asset', loadMedicalAsset('') === null);
 }
 
@@ -528,6 +563,16 @@ head('the mechanical heart beats on the cardiac cycle: the pump is the ventricle
     ok('the needle\'s scale: 0 mmHg at -120 degrees, 75 straight up, 150 at +120, held to the dial\'s ends',
        typeof needle === 'function' && needle(0) === -120 && needle(75) === 0 && needle(150) === 120 && needle(300) === 120 && needle(-5) === -120,
        typeof needle === 'function' ? [0, 75, 150, 300, -5].map(needle).join(', ') : 'no needle()');
+    /* H4: the live heart's throttle. Over ten seconds of animation frames at 60 and at 120 Hz, a frame drawn whenever one
+       is due: the mean time between drawn frames is a thirtieth of a second at least (30 a second at most), and not much
+       more (every second frame at 60 Hz, every fourth at 120). The browser suite cannot see this where software GL runs
+       the page under 30 frames a second, so it is held here. */
+    const due = box.MedicalHeart.liveDue, gap = hz => { const at = []; let last = -Infinity;
+      for (let i = 0; i < 10 * hz; i++) { const t = i * 1000 / hz; if (due(last, t)) { last = t; at.push(t); } }
+      return (at[at.length - 1] - at[0]) / (at.length - 1); };
+    const g60 = typeof due === 'function' ? gap(60) : 0, g120 = typeof due === 'function' ? gap(120) : 0;
+    ok('the live heart draws at most 30 frames a second, at 60 Hz and at 120 Hz',
+       [g60, g120].every(g => g >= 1000 / 30 - 1e-6 && g <= 1000 / 28), `a frame every ${g60.toFixed(2)} ms at 60 Hz, ${g120.toFixed(2)} ms at 120 Hz`);
     const peak = Math.max(...beat.map(c => c.pressure)), fastPeak = Math.max(...fast.map(c => c.pressure));
     ok('the gauge peaks at the ventricle\'s systolic pressure and starts each beat near its end-diastolic one',
        Math.abs(peak - d.lvSys) < 2 && Math.abs(beat[0].pressure - d.lvEdp) < 3, `peak ${peak.toFixed(1)} of ${d.lvSys}; at R ${beat[0].pressure.toFixed(1)} of ${d.lvEdp}`);

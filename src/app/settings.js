@@ -57,7 +57,7 @@ function syncSettingsControls(env){
   const gr=box.querySelector('[name="apexGrounded"]'); if(gr) gr.value=env.AI_GROUNDED()?'grounded':'open';
   const op=box.querySelector('[name="apexOpens"]'); if(op) op.value=env.apexOpensFull()?'full':'side';
   const hm=box.querySelector('[name="heartModel"]'); if(hm) hm.value=env.prefersSteampunk()?'steampunk':'anatomical';
-  const mo=box.querySelector('[name="heartMotion"]'); if(mo) mo.value=env.atlasPaused()?'paused':'on';
+  const mo=box.querySelector('[name="heartMotion"]'); if(mo) mo.value=env.atlasPaused()?'paused':(window.MedicalHeart?.live?.()?'live':'on');
   const hw=box.querySelector('[name="homeWallpaper"]'); if(hw) hw.value=env.homeWallpaper();
 }
 
@@ -71,7 +71,8 @@ function setHomeWallpaper(v,env){
   env.syncHomeMotion();env.syncSettingsControls();
 }
 
-function setHeartMotion(v,env){ if((v==='paused')!==env.atlasPaused()) env.toggleAtlasMotion(); env.syncSettingsControls(); }
+/* "Beating, live 3D" (docs/DESIGN-PLAN.md, H4) is beating with the mechanical heart drawn live; any other choice turns it off. */
+function setHeartMotion(v,env){ window.MedicalHeart?.setLive?.(v==='live'); if((v==='paused')!==env.atlasPaused()) env.toggleAtlasMotion(); env.syncSettingsControls(); }
 
 function buildStamp(){
   const w=document.createTreeWalker(document.head||document.documentElement,NodeFilter.SHOW_COMMENT);
@@ -193,9 +194,10 @@ function openSettings(env,section='reading'){
       <button type="button" class="btn" data-action="resetDisplaySettings">Reset display settings</button></section>
     <section aria-labelledby="heartSettingsHeading"><h3 id="heartSettingsHeading" tabindex="-1"><span class="set-ico" aria-hidden="true">${icon('set-heart')}</span>Home heart</h3><p class="set-lede">The heart that beats on Home, and whether it moves. A tap on the heart pauses it too.</p>
       ${window.HERO_MEDICAL_ASSET?`<label>Heart model<select name="heartModel" data-action="setHeartModel"><option value="steampunk">Mechanical (steampunk)</option><option value="anatomical">Anatomical</option></select></label>`:''}
-      <label>Motion<select name="heartMotion" data-action="setHeartMotion"><option value="on">Beating</option><option value="paused">Paused</option></select></label>
+      <label>Motion<select name="heartMotion" data-action="setHeartMotion"><option value="on">Beating</option>${window.HERO_MEDICAL_ASSET?'<option value="live">Beating, live 3D</option>':''}<option value="paused">Paused</option></select></label>
       <label>Home wallpaper<select name="homeWallpaper" data-action="setHomeWallpaper"><option value="none">None</option><option value="dusk">Dusk landscape</option><option value="aurora">Aurora night</option><option value="fireflies">Fireflies</option></select></label>
       <p>A live scene behind Home's cards, at up to 30 frames a second, and still while motion is paused. The dusk sky follows your clock. While one is on, the cards are solid, so no words sit on it.</p>
+      ${window.HERO_MEDICAL_ASSET?'<p>Live 3D draws the mechanical heart up to 30 times a second while it beats: the gauge reads the ventricle’s pressure and the gears turn with each beat. It uses more battery.</p>':''}
       <p>With Reduce Motion on in iPadOS, the heart stays still whatever is chosen here.</p>
       ${window.HERO_MEDICAL_ASSET?`<button type="button" class="btn" data-action="inspectEngine" aria-haspopup="dialog">Inspect the engine</button>`:''}
       ${window.HERO_MEDICAL_ASSET?`<p class="set-credit">The mechanical heart is <a href="https://sketchfab.com/3d-models/heart-of-the-problem-medical-ed0017ddb16b41dc87b8746e1759d2d1" target="_blank" rel="noopener noreferrer">Heart of the Problem – medical</a> by Brian Trepanier, licensed CC BY 4.0; its mesh is simplified, and the pump and steam are added.</p>`:''}</section>

@@ -87,6 +87,20 @@ Needle are pivots on the gear's axis and the dial's normal, each with one mesh, 
 rests the needle at 0 mmHg and Inspect opens it where the hero's gauge last stood; the hero keeps its overlay. The lever
 across the gear's rim is fused to it and turns with it. Turning them live is H4.
 
+*Done (December 2026), H1 and H2, in the cloud:* the finish is baked, not made at each mount: `tools/heart-texture.mjs`
+runs `tools/heart-finish.js` (the viewer's arithmetic, moved) over the colour in Chromium and writes the map into the GLB
+as its metal-roughness texture, a PNG at 512 px rather than 1024: lossless was needed (as a JPEG the metal channel moved far
+beyond the tolerance) and at 1024 the PNG broke the 3 MiB budget. The viewer reads no pixel. The hero's GLB carries the
+colour at 1024 px; Inspect alone loads the 2048 px JPEG, the original bytes, as `content/medical-heart-*.jpg` in the
+split build (not precached) or decoded from the single file when it opens. The build only packages: it needs no
+browser, so CX-1's bake-in-the-build became a tool run once, and the packager refuses a model without the map.
+
+*Done (December 2026), H4, in the cloud, off by default:* Settings' Home heart Motion has "Beating, live 3D". While the
+heart moves, the model is drawn at most 30 times a second: the needle (H3) at the ventricle's pressure, the gear a tooth
+on through each R-R, so it runs in PEA and stands in asystole, and a frame whose pose has not changed is not drawn. The 2D
+gauge steps aside; the CSS beat and the steam are as before. Whether it should ever be on by default is E5's question,
+answered by the iPad's battery readings.
+
 ## C. The heart ignores the theme
 
 Its key, rim and fill lights, exposure and warm stage are constants (`medical-viewer.mjs`; the stage rule in
