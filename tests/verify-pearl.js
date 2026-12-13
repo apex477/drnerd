@@ -661,6 +661,11 @@ const pearlMeasured = () => { const c = document.getElementById('pearlCard'); re
       /* Eight whose note has a figure and eight whose note has none: the pearl is words alone either way (December 2026),
          so both are held to the text's rules. */
       const all = pearlAll(), pick = all.filter(p => p.figKey).slice(0, 8).concat(all.filter(p => !p.figKey).slice(0, 8));
+      // Keep the dense portrait case independent of the note library's ordering.
+      if (innerWidth === 744 && innerHeight === 1000) {
+        pick.push({ id: 'dense-layout', title: 'Comparing observations', concept: 'Comparing observations',
+          text: 'A synthetic observation can be compared with the previous observation. '.repeat(5) });
+      }
       for (const p of pick) {
         pearlCurrent = p; render();
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
