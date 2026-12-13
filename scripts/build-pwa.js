@@ -1147,6 +1147,36 @@ if (medicalAsset) {
   fs.writeFileSync(path.join(DIST,'vendor',medicalLibrary), medicalVendor);
   appCode = 'window.HERO_MEDICAL_ASSET=' + JSON.stringify(medicalPaths) + ';\n' + appCode;
 }
+// Keep the identity out of the cached shell, local storage and public builds.
+function showStudyAttribution() {
+  const mark = document.createElement('div');
+  mark.setAttribute('aria-hidden', 'true');
+  mark.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;pointer-events:none;' +
+    'z-index:2147483646;opacity:.09;overflow:hidden;color:currentColor';
+  const label = document.createElement('span');
+  label.style.cssText = 'transform:rotate(-27deg);font:bold 14px sans-serif;text-align:center;white-space:pre-line';
+  mark.appendChild(label);
+  document.body.appendChild(mark);
+  let sequence = 0;
+  async function refresh() {
+    const current = ++sequence;
+    label.textContent = '';
+    try {
+      const res = await fetch('/api/apex/identity', { cache: 'no-store', redirect: 'error' });
+      if (!res.ok) return;
+      const user = await res.json();
+      if (current === sequence && user.email) label.textContent = user.owner + '\n' + user.email;
+    } catch (_) { /* Offline study stays available. */ }
+  }
+  window.addEventListener('online', refresh);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { sequence++; label.textContent = ''; }
+    else refresh();
+  });
+  refresh();
+}
+if (!PUBLIC) appCode += '\n;(' + showStudyAttribution.toString() + ')();\n';
+
 const shellDigest = crypto.createHash('sha256')
   .update(html).update(appCode).digest('hex').slice(0, 16);
 const BUILD_ID = crypto.createHash('sha256')
