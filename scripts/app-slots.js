@@ -104,6 +104,9 @@ const isMetadata = rel => rel.split(/[\\/]/).some(seg => seg.startsWith('.')) ||
    repository-relative paths, so a slot names the file it came from — with
    forward slashes whatever the machine, because the names are written into the
    committed shell and a shell cut on Windows has to assemble on Linux. */
+// The public host serves app/legal separately. Its files never fill shell slots.
+const skipPiece = rel => isMetadata(rel) || /^legal[\\/]/.test(rel);
+
 function repoSources(root = ROOT) {
   const srcs = {}, assets = {}, apps = {};
   const rel = f => path.relative(root, f).split(path.sep).join('/');
@@ -114,9 +117,9 @@ function repoSources(root = ROOT) {
   for (const f of walk(path.join(root, 'assets'), p => !p.endsWith('.md') && fs.statSync(p).size >= 512))
     assets[rel(f)] = fs.readFileSync(f).toString('base64');
   /* The pieces carved out of the shell: every file under app/ but the shell
-     and what a workstation leaves there (isMetadata). */
+     itself, standalone legal pages and workstation metadata. */
   const shellFile = path.join(root, 'app', 'systole.html');
-  for (const f of walk(path.join(root, 'app'), p => p !== shellFile && !isMetadata(path.relative(path.join(root, 'app'), p))))
+  for (const f of walk(path.join(root, 'app'), p => p !== shellFile && !skipPiece(path.relative(path.join(root, 'app'), p))))
     apps[rel(f)] = fs.readFileSync(f, 'utf8');
   return { srcs, assets, apps };
 }
@@ -258,4 +261,4 @@ function leakScan(shell, payloads) {
            offsets: { questionText: q.slice(0, 10), refText: r.slice(0, 10), base64Runs: runs.slice(0, 10) } };
 }
 
-module.exports = { PAYLOADS, TOKEN_RE, KIND_DIR, countAll, isMetadata, token, cut, assemble, repoSources, repoResolver, leakScan };
+module.exports = { PAYLOADS, TOKEN_RE, KIND_DIR, countAll, isMetadata, skipPiece, token, cut, assemble, repoSources, repoResolver, leakScan };
