@@ -1,5 +1,8 @@
 # Systole design plan: the brass heart, themes, layout and fixtures
 
+> **Status, 13 December 2026** (master at `fc14923`): sections A to E are done in the cloud, F2 has its cloud half
+> (#688). What is left is in section H below. The rest of this document is the plan as written on 9 December.
+
 > Proposed plan, 9 December 2026. Surveyed on the synthetic build of `faacbdd` in Chromium at iPad and phone sizes;
 > rechecked against master at `6627900` before it was committed. File and line references will drift: re-read the
 > code before acting on one. Each task names a model and effort, as `docs/ROADMAP-NOTES.md` section 7 does.
@@ -187,7 +190,7 @@ the end.
 | B3 Live gauge needle | Cloud | Angle maps pressure; needle pixels move | opus, high | |
 | B4 Rhythm behaviour table | Cloud | Each rhythm's output asserted | sonnet, medium | PEA |
 | B5 Inspect the engine | Cloud, then iPad | WebKit CI and a session on the iPad | fable, xhigh; opus, high | Yes or no |
-| H1 Bake the metal map at build time | Laptop (R2) | Runtime loop gone; same pixels within a tolerance | opus, high | |
+| H1 Bake the metal map at build time | Cloud (bundled GLB); laptop re-run on the R2 master | Runtime loop gone; same pixels within a tolerance | opus, high | |
 | H2 Hero and inspect levels of detail | Laptop | Budgets in `scripts/medical-asset.js` | opus, high | |
 | H3 Gears and needle as their own nodes | Laptop (Blender) | Named nodes; four draws at most | opus, high | Yes or no |
 | H4 Live 3D beat on demand | Cloud, then iPad | Battery readings (E5) | opus, high | After E5 |
@@ -207,6 +210,19 @@ the end.
 5. Foundry, a seventeenth theme.
 6. Auto pairs.
 7. Contrast on pixels: `verify-contrast` was removed at the owner's request; D1 and D2 lean on pure checks.
+
+## H. What is left, and who does it (13 December 2026)
+
+| Item | Where | Who |
+|---|---|---|
+| H1 Bake the metal map at build time | Cloud: the bundled GLB is CC BY and in the repository, so the bake needs no R2 | Codex, CX-1 PR 1 (`docs/CODEX-TASKS.md`) |
+| H2 Hero 1024 px and Inspect 2048 px levels | Cloud, from the bundled 2048 px colour | Codex, CX-1 PR 2, after PR 1 |
+| H3 Gears and needle as their own nodes | Laptop, Blender | Owner: yes or no first |
+| H4 Live 3D beat on demand | Cloud, then iPad | After E5's battery readings |
+| B5 Inspect the engine on a real iPad | iPad | Owner, one session |
+| F2 Real lengths, laptop half | Laptop, private export, numbers only | Owner's laptop session |
+
+The re-run of H1's bake against the R2 master happens on the laptop at the next private build; nothing else here needs it.
 
 The mechanical heart is "Heart of the Problem – medical" by Brian Trepanier, CC BY 4.0
 (`assets/medical-heart/ATTRIBUTION.md`).
