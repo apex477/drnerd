@@ -944,6 +944,23 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   const misfit=every.filter(x=>!x.shown||x.opts<2||x.needs>x.room+1||x.short);
   ok('1024x768: every question the day can pick shows all its options without scrolling its card, each a finger tall',
      every.length>=20&&misfit.length===0,JSON.stringify({questions:every.length,misfit:misfit.length,worst:misfit.slice(0,3)}));
+  // Exercise the stem and option limits together even on banks with only short choices.
+  const longCard = await page.evaluate(() => {
+    const sample = { id: 'layout-probe', ci: 0, s: 'clinical observation '.repeat(11).trim(),
+      o: [...'ABCDE'].map(l => ({ l, t: 'example option '.repeat(4) + 'example' })) };
+    const [item] = DailyQ.eligible([sample]);
+    if (!item) return null;
+    const card = document.getElementById('dailyQ');
+    card.outerHTML = DailyQ.html(item, {}, todayISO(), { e, icon, hasPeers });
+    const body = document.querySelector('#dailyQ .dq-body');
+    const heights = [...body.querySelectorAll('.dq-opt')].map(el => el.getBoundingClientRect().height);
+    const result = { room: body.clientHeight, needs: body.scrollHeight, heights };
+    dailyPaint();
+    return result;
+  });
+  ok('1024x768: a long eligible stem and five wrapped options fit together',
+     longCard && longCard.room > 0 && longCard.needs <= longCard.room + 1 &&
+     longCard.heights.length === 5 && longCard.heights.every(h => h >= 44), JSON.stringify(longCard));
   /* The first day (the owner's choice, December 2026): the welcome took its row from the pearl and the question, and the
      question's options scrolled in a card 109px short at 1024x768. Beside a pearl the welcome now takes the question's
      place, and Got it brings the question in, the keyboard on its first option. Nothing is squeezed and nothing scrolls. */

@@ -418,7 +418,13 @@ const sse = text => [
         if (!sh.classList.contains('ai-open')) toggleAI();
         buildAI();
         await window.__settle('#ai');
-        fire('explain this'); await wait(1700);
+        fire('explain this');
+        if (!aiBusy) throw new Error('Apex did not start the layout turn');
+        const deadline = performance.now() + 30000;
+        while (aiBusy) {
+          if (performance.now() >= deadline) throw new Error('Apex layout turn still busy after 30 seconds');
+          await wait(50);
+        }
         lastHits = note ? [{ kind: 'r', id: note.id, title: note.title }] : [];
         lastHitsKey = '_general';
         buildAI(); await window.__settle('#ai'); await wait(120);
@@ -538,7 +544,13 @@ const sse = text => [
       if (!sh.classList.contains('ai-open')) toggleAI();
       buildAI();
       T.min = false; buildRail();
-      await new Promise(r => setTimeout(r, 380));
+      // Portrait changes the panel's height. Width alone can be stable throughout.
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      for (const id of ['ai', 'rail']) {
+        await Promise.all(document.getElementById(id).getAnimations()
+          .filter(a => Number.isFinite(a.effect && a.effect.getTiming().iterations))
+          .map(a => a.finished.catch(() => {})));
+      }
       const rr = document.getElementById('rail').getBoundingClientRect();
       const ar = document.getElementById('ai').getBoundingClientRect();
       const nav = document.querySelector('#navbar .nav').getBoundingClientRect();

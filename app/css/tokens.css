@@ -426,6 +426,7 @@ html[data-theme="light"][data-palette="nord"]{
    fell under 4.5:1 there; the inks are Aurora's, lightened to clear it. */
 html[data-theme="dark"][data-palette="nordnight"]{
   --bg:#242933;--card:#2E3440;--white:#3B4252;
+  --chapter-valvular:#9462F5;
   --border:#4C566A;--border2:#3B4252;--border3:#616E88;
   --text:#ECEFF4;--muted:#D8DEE9;--dim:#C0C8D6;
   --accent:#5E81AC;--accent-2:#88C0D0;--teal:var(--accent);--teal2:var(--accent-2);--teal-ink:#9FD0DE;

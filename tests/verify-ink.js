@@ -229,7 +229,14 @@ const TOOLS = () => {
       return probes.map(([name, sel]) => { const el = document.querySelector(sel); if (!el) return { name, missing: sel };
         let a = 1; for (let n = el; n && n.nodeType === 1; n = n.parentElement) a *= parseFloat(getComputedStyle(n).opacity);
         const c = T.parse(getComputedStyle(el).color), g = T.ground(el), seen = [0, 1, 2].map(i => c[i] * c[3] * a + g[i] * (1 - c[3] * a));
-        return { name, ratio: Math.round(T.contrast(seen, g) * 100) / 100 }; }); }, probes);
+        let ratio = T.contrast(seen, g);
+        // The first search result varies by bank. Check every chapter ink on the same chip.
+        if (sel === '.hit-ch') {
+          for (const token of Object.values(CH_COLORS)) {
+            ratio = Math.min(ratio, T.contrast(T.colour(chInk(token)), g));
+          }
+        }
+        return { name, ratio: Math.round(ratio * 100) / 100 }; }); }, probes);
     const screens = [
       /* The chapter's badge over the question became the master Apex Brain (November 2026): the Apex button says the
          place, and the session at the head of Apex's panel, opened, the chapter and what was answered. The button's ink
