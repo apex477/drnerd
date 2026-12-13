@@ -188,6 +188,31 @@ try {
     ok('writeStats returns on a synthetic build before it writes', ret >= 0 && write > ret,
        ret < 0 ? 'no return on SYNTHETIC in writeStats' : '');
   }
+  /* ── F2: real lengths, no real text (docs/DESIGN-PLAN.md) ── tools/text-lengths.js writes how long the bank's texts
+     are and nothing else; the synthetic bank draws its lengths from that. Held here with invented percentiles. */
+  {
+    const TL = require('../tools/text-lengths.js');
+    const m = TL.measure(Syn.syntheticBank(20, null).bank);
+    const numbersOnly = Object.keys(m).join() === TL.FIELDS.join() && Object.values(m).every(f =>
+      Object.keys(f).join() === 'n,p50,p90,p99' && Object.values(f).every(Number.isInteger));
+    ok('F2: the measure holds counts and percentile lengths only, never text', numbersOnly, JSON.stringify(m).slice(0, 160));
+    const L = { stem: { p50: 420, p90: 900, p99: 1600 }, option: { p50: 45, p90: 120, p99: 260 }, explanation: { p50: 1500, p90: 3200, p99: 5200 } };
+    const drawn = Syn.syntheticBank(60, L).bank, back = TL.measure(drawn), off = [];
+    for (const f of ['stem', 'option', 'explanation']) for (const k of ['p50', 'p90', 'p99'])
+      if (Math.abs(back[f][k] - L[f][k]) > .1 * L[f][k]) off.push(`${f} ${k} ${back[f][k]} for ${L[f][k]}`);
+    ok('F2: a bank drawn from given percentiles measures back to them, within a tenth', off.length === 0,
+       off.join('; ') || ['stem', 'option', 'explanation'].map(f => `${f} ${back[f].p50}/${back[f].p90}/${back[f].p99}`).join(', '));
+    const flaggedEx = new Set(FLAGS.filter(f => f.wantEx !== undefined).map(f => f.id));
+    const unmarked = drawn.filter(q => !/^Synthetic stem /.test(q.s) || q.o.some(o => !/^Synthetic option /.test(o.t))
+      || (!flaggedEx.has(q.id) && !/^Synthetic commentary /.test(q.ex)));
+    ok('F2: and every padded text is still placeholder text', unmarked.length === 0, unmarked.map(q => q.id).join(', '));
+    ok('F2: the same percentiles draw the same bank', JSON.stringify(drawn) === JSON.stringify(Syn.syntheticBank(60, L).bank));
+    const synth = path.join(TMP, 'synthetic-for-lengths.html');
+    fs.writeFileSync(synth, Syn.syntheticExport());
+    const refused = spawnSync(process.execPath, [path.join(ROOT, 'tools/text-lengths.js'), synth, '--out', path.join(TMP, 'tl.json')], { encoding: 'utf8' });
+    ok('F2: text-lengths refuses a synthetic build, writing nothing', refused.status === 1 && /synthetic build/.test(refused.stderr) && !fs.existsSync(path.join(TMP, 'tl.json')),
+       `status ${refused.status}`);
+  }
 } finally {
   fs.rmSync(TMP, { recursive: true, force: true });
 }

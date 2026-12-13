@@ -189,6 +189,13 @@ every screen opens on a first-run profile.
 below the header; with `--history` it first plays six weeks of study through the page's own FSRS, review log and practice
 records (`tests/_study-history.js`), so Brain, Progress and the due chips draw real shapes, and stops if the page took none.
 
+*F2, the laptop's half, ready to run (December 2026):* `tools/text-lengths.js` reads the export (or a bank folder or
+package) and writes `tests/fixtures/text-lengths.json`: per stems, options, commentaries and chapter names, the count
+and the 50th, 90th and 99th percentile lengths, and nothing else; it refuses a synthetic build. With that file,
+`scripts/synthetic-export.js` pads each placeholder to a length drawn from those percentiles (deterministic; stress text
+only where its draw has room), and `verify-synthetic-pure` holds both. On the laptop: `node tools/text-lengths.js
+source/<export>.html`, then commit the one file. Until then the synthetic bank is as it was.
+
 *Done (December 2026), F3:* the synthetic figures are rhythm strips on ECG paper, rows of a rhythm drawn by
 `src/core/rhythms.js` on its 1 mm and 5 mm grid, and one in four an echo-like sector of speckle, at the sizes the figure
 suites need; deterministic, no one's figure.
