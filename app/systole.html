@@ -324,7 +324,7 @@ const PROGRESS_ENV={storage:()=>localStorage,store:()=>Store,seen:()=>SEEN,
   get noted(){ return newerNoted; },set noted(v){ newerNoted=v; },
   halted:()=>reloadingForRestore||(typeof Store!=='undefined'&&Store.isRestoring&&Store.isRestoring()),
   toast:m=>toast(m),warn:()=>warnStorage(),get warned(){ return storageWarned; },set warned(v){ storageWarned=v; },later:(f,ms)=>setTimeout(f,ms),applyTheme:()=>applyTheme(),themeRenderers:()=>notifyThemeRenderers()};
-function save(){ Progress.save(S,PROGRESS_ENV); }
+function save(){ return Progress.save(S,PROGRESS_ENV); }
 function load(){ return Progress.load(PROGRESS_ENV); }
 /* Any store written: said when it fails, and seen only when it lands, is src/core/progress.js's Progress.write. */
 function saveJSON(k,v){ return Progress.write(k,v,PROGRESS_ENV); }
@@ -511,8 +511,8 @@ function requestBackupPassphrase(encrypt,trigger){ return StatsScreen.passphrase
    here, lent through BACKUP_STATE, and so do the passphrase dialog above and the check below. */
 const BACKUP_STATE={get busy(){ return backupBusy; },set busy(v){ backupBusy=v; },set pending(v){ pendingBackupSave=v; },
   get ink(){ return INK; },set ink(v){ INK=v; },get notes(){ return NOTES; },set notes(v){ NOTES=v; },get refs(){ return REF; },set refs(v){ REF=v; },
-  get log(){ return LOG; },set log(v){ LOG=v; },set chats(v){ CHATS=v; },get foreign(){ return FOREIGN; },set foreign(v){ FOREIGN=v; }};
-const BACKUP_ENV={backup:()=>BACKUP_STATE,state:()=>S,passphrase:(enc,trigger)=>requestBackupPassphrase(enc,trigger),storeReady:()=>storeReadyOrNull(),
+  get log(){ return LOG; },set log(v){ LOG=v; },get chats(){ return CHATS; },set chats(v){ CHATS=v; },get foreign(){ return FOREIGN; },set foreign(v){ FOREIGN=v; }};
+const BACKUP_ENV={progressEnv:()=>PROGRESS_ENV,backup:()=>BACKUP_STATE,state:()=>S,passphrase:(enc,trigger)=>requestBackupPassphrase(enc,trigger),storeReady:()=>storeReadyOrNull(),
   toast:m=>toast(m),render:()=>render(),flushLog:()=>flushLog(),flushInk:()=>flushInk(),refAssets:()=>RefAssets,memory:()=>Memory,store:()=>Store,
   crypto:()=>BackupCrypto,load:(k,d)=>loadJSON(k,d),usable:raw=>usableStats(raw),validate:d=>validateAnnotationBackup(d),saveInk:()=>saveInkNow(),
   saveJSON:(k,v)=>saveJSON(k,v),invalidate:()=>invalidateIndex(),applyTheme:()=>applyTheme(),noteKey:()=>NOTE_KEY,logKey:()=>LOG_KEY,

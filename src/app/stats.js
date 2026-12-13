@@ -129,16 +129,16 @@
      exportBackup(encrypted, trigger, doc, env)   unless a backup is being written or restored: busy; for an
                           encrypted one, a new passphrase, or nothing on a cancel; storage asked, the log and
                           ink flushed, the notes' images gathered; the file written and downloaded under today's
-                          name, its address let go after four seconds; with every image there it waits to be
+                          name, its address let go after four seconds; with images and matching counters it waits to be
                           confirmed; Progress drawn again, and the reader told. Anything failing says so. Not
                           busy at the end. Resolves true when a file was offered, else false.
      importBackup(trigger, doc, env)              unless one is: a JSON file offered; once read, busy; an
                           encrypted one opened with its passphrase; the page's check; storage asked; the images,
                           ink, notes, references, log, conversations, record and what Apex keeps restored and
-                          written, each into the page's own variable as well as storage; storage flushed, waiting
+                          written, then published after storage confirms; on error attempt rollback, waiting
                           no longer than the page's wait; the reader told what was and was not kept. Not busy at
                           the end.
-   env (BACKUP_ENV): backup() the page's BACKUP_STATE, whose busy, pending, ink, notes, refs, log, chats and foreign
+   env (BACKUP_ENV): progressEnv() the storage and schema state for rollback; backup() the page's BACKUP_STATE, whose busy, pending, ink, notes, refs, log, chats and foreign
    are its backupBusy, pendingBackupSave, INK, NOTES, REF, LOG, CHATS and FOREIGN; state() its S; passphrase(),
    storeReady(), toast(), render(), flushLog(), flushInk(), load(), usable(), validate(), saveInk(), saveJSON(),
    invalidate(), applyTheme() and today() its requestBackupPassphrase(), storeReadyOrNull(), toast(), render(),
@@ -391,9 +391,24 @@ function survey(env){
 function confirmBackup(env){
   const pending=env.pending();
   if(!pending)return;
+  try{
+    if(env.storage().getItem(RESTORE_KEY)){
+      env.setPending(null);
+      env.render();
+      env.toast('Restore incomplete. Keep and reimport the original backup.');
+      return;
+    }
+  }catch(_){env.toast('Cannot check restore status. Keep the file and retry.');return;}
   const S=env.state();
+  const before={sinceBackup:S.sinceBackup,lastBackup:S.lastBackup};
   S.sinceBackup=Math.max(0,(S.sinceBackup||0)-pending.reviews);
-  S.lastBackup=pending.at;env.save();env.setPending(null);
+  S.lastBackup=pending.at;
+  if(!env.save()){
+    Object.assign(S,before);
+    env.toast('Could not save the confirmation. Keep the file and retry when storage is available.');
+    return;
+  }
+  env.setPending(null);
   env.render();env.toast('Saved backup confirmed. Keep the file somewhere safe.');
 }
 function reset(env){
@@ -424,7 +439,21 @@ function storageOK(env){
   try{ const k='__t'+env.now(); const ls=env.storage(); ls.setItem(k,'1'); ls.removeItem(k); return true; }
   catch(_){ return false; }
 }
-function storageNow(env){ return storageLine(env.persisted(),env.state().lastBackup,env.now()); }
+// A tab can close between the synchronous writes and the IndexedDB flush.
+// Keep only the names of sections still needing a confirmed restore.
+const RESTORE_KEY='accsap12.restorePending';
+const RESTORE_SECTIONS=['refs','stats','mem','ink','notes','log','chat'];
+function storageNow(env){
+  try{
+    if(env.storage().getItem(RESTORE_KEY))
+      return 'Restore incomplete. Keep your original backup and import it again before confirming a new backup.';
+  }catch(_){ /* The storage status below still applies. */ }
+  return storageLine(env.persisted(),env.state().lastBackup,env.now());
+}
+function restoreMarker(storage,sections){
+  if(sections.length)storage.setItem(RESTORE_KEY,sections.join(','));
+  else storage.removeItem(RESTORE_KEY);
+}
 
 /* The figures card, as the page wrote it: offlineSurvey(), offlineDownload(), offlineStop() and offlinePaint().
    env.offline() is the page's OFFLINE_STATE, whose job is the page's offlineJob, read afresh at every use: the
@@ -558,10 +587,14 @@ async function exportBackup(encrypted, trigger, doc, env){
     env.flushLog();
     env.flushInk();
     const {assets,missing}=await env.refAssets().backup(B.refs.map(r=>r.body));
+    const chat=env.load('accsap12.chat',{}),stats=env.usable(env.load('accsap12.v2',{}));
+    const state=env.state();
+    const stale=['sessionTotal','sessionCorrect','sinceBackup','lastBackup'].some(k=>
+      (state[k]||0)!==(stats[k]||0));
     const text=JSON.stringify({v:6,ink:B.ink,notes:B.notes,assets,
       refs:B.refs,
       log:B.log,
-      chat:env.load('accsap12.chat',{}),stats:env.usable(env.load('accsap12.v2',{})),
+      chat,stats,
       mem:env.memory().all()});
     const prepared={at:env.now(),reviews:env.state().sinceBackup||0};
     const output=encrypted?JSON.stringify(await env.crypto().encrypt(text,passphrase)):text;
@@ -570,15 +603,93 @@ async function exportBackup(encrypted, trigger, doc, env){
     a.href=env.url().createObjectURL(blob);
     a.download=(encrypted?'systole-encrypted-backup-':'accsap12-annotations-')+env.today()+'.json';
     a.click(); env.later(()=>env.url().revokeObjectURL(a.href),4000);
-    B.pending=missing.length?null:prepared;
+    let interrupted=true;
+    try{ interrupted=!!env.progressEnv().storage().getItem(RESTORE_KEY); }catch(_){}
+    B.pending=missing.length||stale||interrupted?null:prepared;
     // Home mounts Brain's Progress panel even while another pager page is active.
     const screen=env.state().screen;
     if(screen==='stats'||screen==='home')env.render();
-    if(!missing.length)env.toast('Download requested. After checking the saved file, confirm it in Progress → Your data.');
-    if(missing.length) env.toast('Backup exported without '+missing.length+' image'+(missing.length>1?'s':'')+' your notes cite: '+(missing.length>1?'they are':'it is')+' not on this device.');
+    if(interrupted)env.toast('Restore unconfirmed. This export may be incomplete. Keep your original backup.');
+    else if(stale)env.toast('Exported progress differs from this session.'+(missing.length?' Images are also missing.':'')+
+      ' Keep your original backup and retry after checking storage.');
+    else if(!missing.length)env.toast('Download requested. After checking the saved file, confirm it in Progress → Your data.');
+    else if(missing.length) env.toast('Backup exported without '+missing.length+' image'+(missing.length>1?'s':'')+' your notes cite: '+(missing.length>1?'they are':'it is')+' not on this device.');
     return true;
   }catch(_){ env.toast('Backup could not be exported.'); return false; }
   finally{B.busy=false;}
+}
+/* Keep the old page visible until storage confirms the replacement. Check
+   synchronous writes first so a full local store never starts an IDB import.
+   Undo in reverse order on failure; a second storage failure can prevent undo. */
+async function restoreRecords(d,progress,env){
+  const B=env.backup(),S=env.state(),undo=[];
+  const flush=()=>Promise.race([env.store().flush(),new Promise(resolve=>env.later(()=>resolve(false),env.wait()))]);
+  function local(key,value){
+    const context=env.progressEnv(),storage=context.storage(),before=storage.getItem(key);
+    const seen=context.seen(),previous=seen[key],version=context.version;
+    if(!env.saveJSON(key,value))throw new Error('Storage refused');
+    undo.push(()=>{
+      if(before===null)storage.removeItem(key);
+      else storage.setItem(key,before);
+      if(key in seen)seen[key]=previous;
+      if(key==='accsap12.v2')context.version=version;
+    });
+  }
+  function managed(key,value,previous){
+    undo.push(()=>env.saveJSON(key,previous));
+    if(env.saveJSON(key,value)===false)throw new Error('Storage refused');
+  }
+  let storage,prior=[],marked=false,remaining=[];
+  try{
+    storage=env.progressEnv().storage();
+    const pending=(storage.getItem(RESTORE_KEY)||'').split(',');
+    prior=RESTORE_SECTIONS.filter(k=>pending.includes(k));
+    const replacing=RESTORE_SECTIONS.filter(k=>d[k]!=null);
+    remaining=prior.filter(k=>!replacing.includes(k));
+    restoreMarker(storage,[...remaining,...replacing]);
+    marked=true;
+    env.flushInk();env.flushLog();
+    if(d.refs)local('accsap12.ref',d.refs);
+    if(d.stats){
+      const record=d.stats.flagged!=null||!S.flagged.size?d.stats:Object.assign({},d.stats,{flagged:[...S.flagged]});
+      local('accsap12.v2',record);
+    }
+    if(d.mem){
+      const memory=env.memory(),previous=memory.all();
+      undo.push(()=>memory.replaceAll(previous));
+      if(memory.replaceAll(d.mem)===false)throw new Error('Memory refused');
+    }
+    if(d.ink)managed('accsap12.ink',d.ink,B.ink);
+    if(d.notes)managed(env.noteKey(),d.notes,B.notes);
+    if(Array.isArray(d.log))managed(env.logKey(),d.log,B.log);
+    if(d.chat)managed('accsap12.chat',d.chat,B.chats);
+    if(!await flush())throw new Error('Flush failed');
+    restoreMarker(storage,remaining);
+  }catch(_){
+    let recovered=true;
+    for(const revert of undo.reverse()){
+      try{ if(revert()===false)recovered=false; }catch(_){ recovered=false; }
+    }
+    try{ if(undo.length&&!await flush())recovered=false; }catch(_){ recovered=false; }
+    if(marked&&recovered){
+      try{ restoreMarker(storage,prior); }catch(_){ recovered=false; }
+    }
+    env.toast('Restore stopped because storage did not confirm every change. '+
+      (recovered?'':'Some records may have changed. ')+'Keep the original backup and retry.');
+    return;
+  }
+  if(d.ink)B.ink=d.ink;
+  if(d.notes)B.notes=d.notes;
+  if(d.refs){B.refs=d.refs;env.invalidate();}
+  if(Array.isArray(d.log))B.log=d.log;
+  if(d.chat)B.chats=d.chat;
+  if(d.stats){
+    Object.assign(S,progress);
+    B.foreign={};
+    for(const k of Object.keys(d.stats))if(!env.schemaKeys().includes(k))B.foreign[k]=d.stats[k];
+    env.applyTheme();
+  }
+  env.toast(remaining.length?'Some sections still need recovery. Reimport the original backup.':'Annotations restored.');
 }
 function importBackup(trigger, doc, env){
   const B=env.backup();
@@ -605,30 +716,13 @@ function importBackup(trigger, doc, env){
         }
         const progress=env.validate(d);
         if(!(await env.storeReady())){ env.toast('Storage is not responding, so nothing was restored. Reload and try again.'); return; }
-        const assetsStored=d.assets==null||await env.refAssets().restoreBackup(d.assets);
-        const writes=[];
-        if(d.ink)  { B.ink=d.ink; writes.push(env.saveInk()); }
-        if(d.notes){ B.notes=d.notes; writes.push(env.saveJSON(env.noteKey(),B.notes)); }
-        if(d.refs){ B.refs=d.refs; writes.push(env.saveJSON('accsap12.ref',B.refs));
-          env.invalidate(); }
-        if(d.log&&Array.isArray(d.log)){ B.log=d.log; writes.push(env.saveJSON(env.logKey(),B.log)); }
-        /* Every other line here updates the live variable as well as the
-           store; this one only wrote, so a restored backup's conversations
-           did not appear until the app was next launched. */
-        if(d.chat){ B.chats=d.chat; writes.push(env.saveJSON('accsap12.chat',d.chat)); }
-        if(d.stats){
-          const S=env.state();
-          Object.assign(S,progress);
-          B.foreign={}; for(const k of Object.keys(d.stats)) if(!env.schemaKeys().includes(k)) B.foreign[k]=d.stats[k];
-          /* The record kept is the backup's, as it is. A backup with no flagged list says nothing of the flags made since, and a
-             reload must not lose them, so they go into it; with none made there is nothing to add. */
-          writes.push(env.saveJSON('accsap12.v2',d.stats.flagged!=null||!S.flagged.size?d.stats:Object.assign({},d.stats,{flagged:[...S.flagged]})));
-          env.applyTheme();
+        B.pending=null;
+        if(d.assets!=null&&!await env.refAssets().restoreBackup(d.assets)){
+          env.toast('Images could not be saved. Keep the original backup and retry. No records were replaced.');
+          env.render();return;
         }
-        if(d.mem) writes.push(env.memory().replaceAll(d.mem));
-        const writesStored=await Promise.race([env.store().flush(),new Promise(resolve=>env.later(()=>resolve(false),env.wait()))]);
-        env.toast(!writesStored||writes.includes(false)?'Annotations restored for this visit, but storage did not confirm every change. Keep the backup and retry before closing.'
-          :assetsStored?'Annotations restored.':'Annotations restored for this visit, but the images could not be saved. Export a backup before closing.'); env.render();
+        await restoreRecords(d,progress,env);
+        env.render();
       }catch(e){ env.toast('That file could not be read.'); }
       finally{B.busy=false;}
     };

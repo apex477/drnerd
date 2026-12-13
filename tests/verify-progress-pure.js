@@ -89,7 +89,7 @@ head('save() writes the whole record at once');
   const pg = page();
   let during = null;
   /* What the storage holds the moment save() hands back: a write made later would not be there yet. */
-  P.save(S, pg.env); during = pg.data['accsap12.v2'];
+  ok('a confirmed save returns true',P.save(S, pg.env)===true); during = pg.data['accsap12.v2'];
   const sets = pg.calls.filter(c => c[0] === 'set');
   ok('one setItem, under the record\'s key, made before save() returns', sets.length === 1 && sets[0][1] === 'accsap12.v2' && typeof during === 'string', show(pg.calls));
   const written = during ? JSON.parse(during) : {};
@@ -104,7 +104,7 @@ head('save() writes the whole record at once');
   const S = P.state(copy(GOOD));
   const pg = page({}, { full: true });
   pg.book.seen['accsap12.v2'] = 'before';
-  P.save(S, pg.env);
+  ok('a refused save returns false',P.save(S, pg.env)===false);
   ok('a write the storage refuses is said once, and not taken as seen', pg.warned() === 1 && pg.book.seen['accsap12.v2'] === 'before', 'warned ' + pg.warned());
 }
 
@@ -247,7 +247,7 @@ head('the page\'s side');
   const once = t => code.split(t).length - 1 === 1;
   const lines = [
     'function saveJSON(k,v){ return Progress.write(k,v,PROGRESS_ENV); }',
-    'function save(){ Progress.save(S,PROGRESS_ENV); }',
+    'function save(){ return Progress.save(S,PROGRESS_ENV); }',
     'function load(){ return Progress.load(PROGRESS_ENV); }',
     'function adoptProgress(text){ return Progress.adopt(S,text,PROGRESS_ENV); }',
     'const KEY=Progress.KEY, DATA_SCHEMA_VERSION=Progress.SCHEMA_VERSION, SCHEMA_KEYS=Progress.SCHEMA_KEYS, NEWER_DATA_NOTE=Progress.NEWER_NOTE;',
