@@ -7,7 +7,7 @@
  *
  *   node tests/verify-bankstore.js [ignored]
  *
- * Needs a browser, not a build: the loader is lifted out of
+ * Builds a synthetic public app for the host checks. For the storage checks the loader is lifted out of
  * scripts/build-pwa.js as text — the same bytes the build writes into
  * index.html — with its placeholders filled the way the build fills them, and
  * served from a routed origin next to a stand-in app.js. The package is made
@@ -27,6 +27,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { booted } = require('./_render.js');
 const { launch, engineName } = require('./_engine.js');
 const { onDeath, watch } = require('./_deathnote.js');
 const { pack } = require('../tools/pack-content.js');
@@ -82,6 +83,76 @@ function makePackage(tmp, name, questions, figs, extras) {
    killed the suite said only "did not report", never which claim broke. */
 const settle = (pg, fn, arg) => pg.waitForFunction(fn, arg === undefined ? null : arg, { timeout: 15000 }).catch(() => null);
 
+/* Exercise the real public upload, including the response policy Pages reads.
+   Keep both builds under a unique checkout-local directory, away from the
+   owner's build/public. The assembler's original synthetic page is private. */
+async function checkHost(browser) {
+  const { buildPublic, verifyOutput } = require('../scripts/build-public.js');
+  const build = path.join(ROOT, 'build');
+  fs.mkdirSync(build, { recursive: true });
+  const scratch = fs.mkdtempSync(path.join(build, 'bankstore-'));
+  const pages = ['privacy', 'terms', 'disclaimer'];
+  const links = '#generalSettings a[href^="legal/"]';
+  try {
+    for (const mode of ['keep', 'hide']) {
+      const out = path.join(scratch, mode);
+      const original = buildPublic(out, ['--byline', mode]);
+      const dist = path.join(out, 'dist');
+      if (mode === 'keep') {
+        ok('public output contains each legal page', pages.every(name =>
+          fs.existsSync(path.join(dist, 'legal', name + '.html'))));
+      }
+      verifyOutput(dist);
+      const policy = fs.readFileSync(path.join(dist, '_headers'), 'utf8')
+        .match(/^\s*Content-Security-Policy: (.+)$/m)[1];
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      await pg.route('https://host.test/**', route => {
+        const url = new URL(route.request().url());
+        const file = path.join(dist, url.pathname === '/' ? 'index.html' : url.pathname);
+        if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return route.fulfill({ status: 404 });
+        return route.fulfill({ path: file, headers: { 'Content-Security-Policy': policy } });
+      });
+      await pg.goto('https://host.test/');
+      await pg.setInputFiles('#bankFile', path.join(out, 'public-sample-content.zip'));
+      await booted(pg);
+      const sub = await pg.evaluate(() => document.querySelector('.nav-sub')?.textContent || '');
+      ok('header byline ' + mode, mode === 'keep'
+        ? sub.includes('Dr Fahad Khan') && sub.includes('FCPS Cardiology')
+        : sub.includes('home') && !/Fahad Khan|FCPS Cardiology/.test(sub));
+      if (mode === 'keep') {
+        await pg.evaluate(() => openSettings());
+        const found = await pg.locator(links).evaluateAll(nodes => nodes
+          .filter(a => a.getClientRects().length && a.textContent.trim())
+          .map(a => a.getAttribute('href')));
+        ok('public Settings links to each legal page', found.length === pages.length &&
+          pages.every(name => found.includes('legal/' + name + '.html')));
+        const privateFile = path.join(out, 'private.html');
+        fs.writeFileSync(privateFile, original);
+        await pg.goto(require('url').pathToFileURL(privateFile).href);
+        await booted(pg);
+        await pg.evaluate(() => openSettings());
+        ok('private Settings has no legal links', await pg.locator('#generalSettings').isVisible() &&
+          await pg.locator(links).count() === 0);
+        await pg.addInitScript(() => {
+          window.violations = [];
+          document.addEventListener('securitypolicyviolation', e => window.violations.push(e.violatedDirective));
+        });
+        for (const name of pages) {
+          const response = await pg.goto('https://host.test/legal/' + name + '.html');
+          const clean = await pg.evaluate(() => !!document.querySelector('main h1') &&
+            document.styleSheets[0]?.cssRules.length > 0 && !document.scripts.length && window.violations.length === 0);
+          ok(name + ' loads under _headers without CSP violations', response.ok() &&
+            response.headers()['content-security-policy'] === policy && clean);
+        }
+      }
+      await ctx.close();
+    }
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 (async () => {
   const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'bankstore-'));
   const GOOD = makePackage(TMP, 'good', [
@@ -108,6 +179,8 @@ const settle = (pg, fn, arg) => pg.waitForFunction(fn, arg === undefined ? null 
   const events = [], errors = [];
   onDeath(() => ({ section, checks: passed + failed, errors, events: events.length ? events.join(', ') : 'none' }));
   const browser = await launch();
+  section = 'public host';
+  await checkHost(browser);
   const contentHits = [];
   async function open(noContent, content, init) {
     const ctx = await browser.newContext();

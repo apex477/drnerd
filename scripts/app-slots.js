@@ -100,13 +100,13 @@ function walk(dir, keep) {
    or a freeze would refuse for a file no one committed. rel is relative to app/. */
 const isMetadata = rel => rel.split(/[\\/]/).some(seg => seg.startsWith('.')) || /^(Thumbs\.db|desktop\.ini)$/i.test(path.basename(rel));
 
+// The public host serves app/legal separately. Its files never fill shell slots.
+const skipPiece = rel => isMetadata(rel) || /^legal[\\/]/.test(rel);
+
 /* What the repository offers to slot, as { name: text }. Names are
    repository-relative paths, so a slot names the file it came from — with
    forward slashes whatever the machine, because the names are written into the
    committed shell and a shell cut on Windows has to assemble on Linux. */
-// The public host serves app/legal separately. Its files never fill shell slots.
-const skipPiece = rel => isMetadata(rel) || /^legal[\\/]/.test(rel);
-
 function repoSources(root = ROOT) {
   const srcs = {}, assets = {}, apps = {};
   const rel = f => path.relative(root, f).split(path.sep).join('/');
