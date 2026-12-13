@@ -1165,7 +1165,7 @@ function showStudyAttribution() {
       const res = await fetch('/api/apex/identity', { cache: 'no-store', redirect: 'error' });
       if (!res.ok) return;
       const user = await res.json();
-      if (current === sequence && user.email) label.textContent = user.owner + '\\n' + user.email;
+      if (current === sequence && user.email) label.textContent = user.owner + '\n' + user.email;
     } catch (_) { /* Offline study stays available. */ }
   }
   window.addEventListener('online', refresh);
