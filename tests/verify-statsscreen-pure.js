@@ -433,7 +433,7 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
     let pending = more.pending == null ? null : more.pending;
     const env = {
       state: () => { log.push('state'); return S; }, render: () => log.push('render:' + S.screen), top: () => log.push('top'),
-      save: () => { log.push('save'); saved.push(J(Object.assign({}, S, { missed: S.missed && typeof S.missed.size === 'number' ? [...S.missed] : S.missed }))); },
+      save: () => { log.push('save'); saved.push(J(Object.assign({}, S, { missed: S.missed && typeof S.missed.size === 'number' ? [...S.missed] : S.missed }))); return !more.refuse; },
       toast: m => log.push('toast:' + m), home: () => log.push('home'),
       pending: () => { log.push('pending'); return pending; }, setPending: v => { log.push('setPending:' + J(v)); pending = v; },
       unsummarise: () => log.push('unsummarise'), clearMock: () => log.push('clearMock'),
@@ -457,6 +457,10 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
     ok('survey: where the figures cannot be kept, it does not ask whether a download runs, and does nothing', J(w.log) === J(['capable']) && w.timers.length === 0, J(w.log)); }
 
   /* confirmBackup */
+  { const S = { sinceBackup: 10, lastBackup: 1 }, w = make(S, { pending: { at: 9, reviews: 5 }, refuse:true });
+    W.confirmBackup(w.env);
+    ok('confirmation write failure retains the reminder and a retry without claiming success',
+       S.sinceBackup===10 && S.lastBackup===1 && w.pending()?.reviews===5 && !w.log.includes('toast:Saved backup confirmed. Keep the file somewhere safe.'), J(w.log)); }
   { const S = { sinceBackup: 10, lastBackup: 1 }; const w = make(S); W.confirmBackup(w.env);
     ok('confirmBackup: with no backup waiting, it reads nothing else and changes nothing', J(w.log) === J(['pending']) && J(S) === J({ sinceBackup: 10, lastBackup: 1 }), J(w.log)); }
   { const S = { sinceBackup: 10, lastBackup: 1 }; const w = make(S, { pending: { at: 500, reviews: 3 } }); W.confirmBackup(w.env);
@@ -817,7 +821,7 @@ const figures = (async () => {
     const doc = { createElement: tag => { const el = { tag, click: () => { log.push('click ' + tag); if (el.onchange && o.files !== undefined) { el.files = o.files; el.onchange(); } } }; made.push(el); return el; } };
     let reader = null;
     const env = {
-      backup: () => B, state: () => S,
+      backup: () => B, state: () => S, progressEnv:()=>({seen:()=>({}),storage:()=>({getItem:()=>null,removeItem:k=>log.push("undo "+k)})}),
       passphrase: (enc, trig) => { log.push('passphrase ' + enc + ' ' + (trig && trig.id)); log.push('busy ' + st.busy); return Promise.resolve('pass' in o ? o.pass : 'secret'); },
       storeReady: () => { log.push('storeReady'); return Promise.resolve('ready' in o ? o.ready : {}); },
       toast: m => log.push('toast ' + m), render: () => log.push('render'), flushLog: () => log.push('flushLog'), flushInk: () => log.push('flushInk'),
@@ -827,7 +831,7 @@ const figures = (async () => {
       store: () => ({ flush: () => { log.push('flush'); return o.flush === 'never' ? new Promise(() => {}) : Promise.resolve('flush' in o ? o.flush : true); } }),
       crypto: () => ({ encrypt: (t, p) => { log.push('encrypt ' + p); return Promise.resolve({ sealed: t.length }); }, isEncrypted: d => !!(d && d.sealed),
         decrypt: (d, p) => { log.push('decrypt ' + p); return o.decrypt === 'reject' ? Promise.reject(new Error('x')) : Promise.resolve(o.decrypt || '{"v":6,"ink":{"z":1}}'); } }),
-      load: (k, d) => { log.push('load ' + k); return k === 'accsap12.chat' ? { chat: 1 } : { raw: 1 }; }, usable: raw => { log.push('usable ' + J(raw)); return { usable: 1 }; },
+      load: (k, d) => { log.push('load ' + k); return k === 'accsap12.chat' ? { chat: 1 } : { raw: 1 }; }, usable: raw => { log.push('usable ' + J(raw)); return { usable: 1, sinceBackup: o.stale?1:S.sinceBackup }; },
       validate: d => { log.push('validate'); if (o.invalid) throw new Error('bad'); return { progress: 1 }; },
       saveInk: () => { log.push('saveInk'); return 'inkW'; }, saveJSON: (k, v) => { log.push('saveJSON ' + k + ' ' + J(v)); return o.writeFails === k ? false : 'w'; },
       invalidate: () => log.push('invalidate'), applyTheme: () => log.push('applyTheme'), noteKey: () => 'NK', logKey: () => 'LK', schemaKeys: () => ['chStats', 'flagged'],
@@ -848,7 +852,7 @@ const figures = (async () => {
     ok('a plain export: storage asked, the log and ink flushed, the notes\' images gathered from every reference\'s body, then written out',
        got === true && J(w.log.slice(0, 5)) === J(['set busy', 'storeReady', 'flushLog', 'flushInk', 'assets.backup ["b1","b2"]']), J(w.log.slice(0, 6)));
     ok('the file holds version 6, the ink, the notes, the images, the references, the log, the conversations, the usable record and what Apex keeps, in that order',
-       text === J({ v: 6, ink: { q: [1] }, notes: { q: ['n'] }, assets: { a: 1 }, refs: [{ body: 'b1' }, { body: 'b2' }], log: [{ q: 'x' }], chat: { chat: 1 }, stats: { usable: 1 }, mem: ['m'] }), text);
+       text === J({ v: 6, ink: { q: [1] }, notes: { q: ['n'] }, assets: { a: 1 }, refs: [{ body: 'b1' }, { body: 'b2' }], log: [{ q: 'x' }], chat: { chat: 1 }, stats: { usable: 1, sinceBackup: 4 }, mem: ['m'] }), text);
     ok('the record comes from storage through the page\'s usableStats()', w.log.includes('load accsap12.v2') && w.log.includes('usable {"raw":1}') && w.log.indexOf('load accsap12.chat') < w.log.indexOf('load accsap12.v2'), '');
     const a = w.made.find(el => el.tag === 'a') || {};
     ok('as JSON, under today\'s name, by a link clicked once, its address let go four seconds later',
@@ -884,6 +888,8 @@ const figures = (async () => {
     ok('anything failing on the way: it says the backup could not be exported, nothing waits, not busy',
        got === false && w.log.includes('toast Backup could not be exported.') && w.st.pending === 'untouched' && w.st.busy === false && w.made.length === 0, J(w.log)); }
 
+  { const w=page2({stale:true}); await M.exportBackup(false,trig,w.doc,w.env);
+    ok('an emergency export with stale progress cannot be confirmed', w.st.pending===null && w.log.some(l=>l.includes('differs from this session')),J(w.log)); }
   head('import');
   { const w = page2({ busy: true }); M.importBackup(trig, w.doc, w.env);
     ok('while a backup is being written or restored, import offers no file', w.made.length === 0 && J(w.log) === J([]), J(w.log)); }
@@ -898,9 +904,13 @@ const figures = (async () => {
   const FULL = { v: 6, ink: { k: [2] }, notes: { k: ['m'] }, refs: [{ body: 'r' }], log: [{ q: 'y' }], chat: { t: 1 }, stats: { chStats: {}, flagged: ['f1'], extra: 5, other: 'o' }, mem: ['mm'], assets: { u: 1 } };
   { const w = await load({}, J(FULL));
     const order = w.log.filter(l => !l.startsWith('set ') && l !== 'reader' && l !== 'readAsText f.json' && l !== 'click input');
-    ok('a whole backup: checked, storage asked, the images restored, then each part written in the page\'s order, the theme applied, Apex\'s memory replaced and storage flushed',
-       J(order.slice(0, 13)) === J(['validate', 'storeReady', 'assets.restore {"u":1}', 'saveInk', 'saveJSON NK {"k":["m"]}', 'saveJSON accsap12.ref [{"body":"r"}]', 'invalidate',
-         'saveJSON LK [{"q":"y"}]', 'saveJSON accsap12.chat {"t":1}', 'saveJSON accsap12.v2 {"chStats":{},"flagged":["f1"],"extra":5,"other":"o"}', 'applyTheme', 'mem.replace ["mm"]', 'flush']), J(order));
+    ok('restore checks storage and images first, commits local records before managed writes and publishes after flush',
+       J(order.slice(0, 15)) === J(['validate','storeReady','assets.restore {"u":1}','flushInk','flushLog',
+         'saveJSON accsap12.ref [{"body":"r"}]', 'saveJSON accsap12.v2 {"chStats":{},"flagged":["f1"],"extra":5,"other":"o"}',
+         'mem.all','mem.replace ["mm"]','saveJSON accsap12.ink {"k":[2]}','saveJSON NK {"k":["m"]}',
+         'saveJSON LK [{"q":"y"}]','saveJSON accsap12.chat {"t":1}','flush','later 15000']) &&
+         order.indexOf('invalidate')>order.indexOf('flush') && order.indexOf('applyTheme')>order.indexOf('flush'),J(order));
+    ok('restore invalidates confirmation of an older export',w.st.pending===null,J(w.log));
     ok('the page\'s ink, notes, references, log and conversations are the backup\'s', J(w.st.ink) === J(FULL.ink) && J(w.st.notes) === J(FULL.notes) && J(w.st.refs) === J(FULL.refs) && J(w.st.log) === J(FULL.log) && J(w.st.chats) === J(FULL.chat), '');
     ok('the record\'s progress goes into the state, and what the schema does not know is kept aside, the old set replaced', w.S.progress === 1 && J(w.st.foreign) === J({ extra: 5, other: 'o' }), J(w.st.foreign));
     ok('it says the annotations are restored, draws again, and is no longer busy', J(w.log.slice(-3)) === J(['toast Annotations restored.', 'render', 'set busy']) && w.st.busy === false, J(w.log.slice(-3)));
@@ -915,14 +925,16 @@ const figures = (async () => {
     ok('with no flags made, the record is kept as it is', w.log.includes('saveJSON accsap12.v2 {"chStats":{}}'), J(w.log.filter(l => l.includes('v2')))); }
   { const w = await load({}, J({ log: { not: 'a list' }, assets: null }));
     ok('a log that is not a list is not written, and with no images nothing is restored', !w.log.some(l => l.startsWith('saveJSON LK')) && !w.log.some(l => l.startsWith('assets.restore')) && w.log.includes('toast Annotations restored.'), J(w.log)); }
-  { const w = await load({ writeFails: 'NK' }, J({ notes: { a: 1 } }));
-    ok('a write that fails: restored for this visit, and keep the backup', w.log.includes('toast Annotations restored for this visit, but storage did not confirm every change. Keep the backup and retry before closing.'), J(w.log.filter(l => l.startsWith('toast')))); }
-  { const w = await load({ flush: false }, J({ notes: { a: 1 } }));
-    ok('storage that does not confirm the flush: the same', w.log.includes('toast Annotations restored for this visit, but storage did not confirm every change. Keep the backup and retry before closing.'), ''); }
-  { const w = await load({ flush: 'never', runLater: true }, J({ notes: { a: 1 } }));
-    ok('storage that never answers: after the page\'s wait, the same', w.log.includes('later 15000') && w.log.includes('toast Annotations restored for this visit, but storage did not confirm every change. Keep the backup and retry before closing.'), J(w.log.slice(-4))); }
-  { const w = await load({ restored: false }, J({ assets: { u: 1 } }));
-    ok('images that could not be saved: restored for this visit, export before closing', w.log.includes('toast Annotations restored for this visit, but the images could not be saved. Export a backup before closing.'), J(w.log.filter(l => l.startsWith('toast')))); }
+  for(const opts of [{writeFails:'NK'},{flush:false},{flush:'never',runLater:true},{writeFails:'accsap12.v2'}]){
+    const w=await load(opts,J(FULL));
+    ok('failed restore retains the previous page and rolls back references '+J(opts),
+       w.log.includes('undo accsap12.ref') && w.st.notes.q[0]==='n' && w.st.refs[0].body==='b1' &&
+       w.S.progress===undefined && w.log.some(l=>l.includes('storage did not confirm')) &&
+       (!opts.runLater||w.log.includes('later 15000')),J(w.log));
+  }
+  { const w=await load({restored:false},J(FULL));
+    ok('unconfirmed images stop the restore before record writes', !w.log.some(l=>l.startsWith('saveJSON')) &&
+      w.log.some(l=>l.includes('Images could not be saved')),J(w.log)); }
   { const w = await load({}, 'not json');
     ok('a file that is not JSON: it could not be read, nothing written, not busy', w.log.includes('toast That file could not be read.') && !w.log.includes('validate') && w.st.busy === false, J(w.log)); }
   { const w = await load({ invalid: true }, J(FULL));

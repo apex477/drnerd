@@ -226,10 +226,21 @@ async function missingData(page, key) {
 
     await progress(targetPage);
     section = 'restore with local storage failure';
+    // If the target is identical to the backup a partial restore is invisible.
+    await targetPage.evaluate(async () => {
+      S.sessionTotal=12; S.sinceBackup=9; save();
+      NOTES.synthetic=[{text:'Device only'}]; saveJSON(NOTE_KEY, NOTES);
+      REF=REF.filter(r=>r.id!=='synthetic-e7'); saveJSON('accsap12.ref',REF);
+      await Store.flush();
+    });
+    const intact = () => targetPage.evaluate(() =>
+      S.sessionTotal===12 && S.sinceBackup===9 && NOTES.synthetic?.[0]?.text==='Device only' &&
+      !REF.some(r=>r.id==='synthetic-e7') && !pendingBackupSave);
     for (const key of ['accsap12.ref', 'accsap12.v2', 'accsap12.mem']) {
       await selectFile(targetPage, first.text);
       await targetPage.evaluate(refusedKey => {
         const setItem = Storage.prototype.setItem;
+        pendingBackupSave={at:1,reviews:1};
         window.restoreWriteRefused = false;
         Storage.prototype.setItem = function (key, value) {
           if (key !== refusedKey) return setItem.call(this, key, value);
@@ -241,9 +252,11 @@ async function missingData(page, key) {
       const refused = await targetPage.evaluate(() => window.restoreWriteRefused);
       ok('restore reports an unconfirmed save when local storage refuses ' + key,
         refused && partial.includes('storage did not confirm every change'), partial);
+      ok('failed restore keeps live records and cancels old confirmation: '+key, await intact());
       await targetPage.reload();
       await booted(targetPage);
       await hydrate(targetPage);
+      ok('failed restore keeps device records after reload: '+key, await intact());
       await progress(targetPage);
     }
 

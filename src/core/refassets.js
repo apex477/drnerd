@@ -225,7 +225,13 @@ function validateBackup(assets) {
 }
 async function restoreBackup(assets) {
   const entries = validateBackup(assets); // validate every asset before any write
+  if (!entries.length) return true;
   await ready();
+  // A timed-out boot must not lock every subsequent restore into memory.
+  if (openState.state === 'gave up') {
+    opened = null;
+    await ready();
+  }
   const stored = await Promise.all(entries.map(([key, value]) => write(key, value)));
   return stored.every(ok => ok !== false);
 }
