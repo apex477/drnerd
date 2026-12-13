@@ -595,7 +595,7 @@ const restore = `(text) => new Promise((resolve, reject) => {
     HTMLAnchorElement.prototype.click=function(){};
     RefAssets.backup=async()=>({assets:{},missing:[]});
     try{
-      S.sinceBackup=150;S.lastBackup=123;S.screen='stats';
+      S.sinceBackup=150;S.lastBackup=123;S.screen='stats';save();
       const exported=await exportMarkup();
       const unchanged=S.sinceBackup===150&&S.lastBackup===123;
       S.sinceBackup+=7;

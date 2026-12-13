@@ -251,6 +251,12 @@ head('moved from the page in E1, part 7p: the figures a turn\'s notes carry, and
     const b = await within(H.backup([`![](refimg://${k})`]));
     ok('and a backup completes with it', b !== HUNG && !!b.assets && b.assets[k] === H.get(k));
 
+    const options = {openHangs:true}, retry = load(makeWeb(options));
+    await retry.ready();
+    options.openHangs=false;
+    ok('restore retries a timed-out image store and waits for durable writes',
+       await within(retry.restoreBackup(assets))===true && retry.openInfo().state==='open' && retry.has(key));
+
     const lateWeb = makeWeb({ openAfter: 150 });
     const L = load(lateWeb);
     await L.ready();
