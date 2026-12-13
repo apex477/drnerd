@@ -79,6 +79,14 @@ Echo Studio); one facing away is hidden. Their points were found as the dial's w
 It is a second viewer with its own WebGL context, given back on close. Still to do: the 2048 px texture for this view
 (H2, on the laptop) and a session on the iPad.
 
+*Done (December 2026), H3, in the cloud:* the bundled GLB is cut, not the R2 master: `tools/heart-parts.py` (Blender, or
+the bpy module) takes the large gear out of the scan's one fused surface by geometry (its cylinder, in front of the
+atrium), caps the hole in dark, lays an enamel face and seven ticks over the painted dial, and adds a needle; Gear and
+Needle are pivots on the gear's axis and the dial's normal, each with one mesh, all on the one material and texture.
+`tools/heart-parts.mjs` quantizes it and carries the credit over, within the mesh and transfer budgets. The viewer
+rests the needle at 0 mmHg and Inspect opens it where the hero's gauge last stood; the hero keeps its overlay. The lever
+across the gear's rim is fused to it and turns with it. Turning them live is H4.
+
 ## C. The heart ignores the theme
 
 Its key, rim and fill lights, exposure and warm stage are constants (`medical-viewer.mjs`; the stage rule in

@@ -431,9 +431,19 @@ head('the split build packages a small local mechanical model');
   const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
   const primitives = doc.meshes.flatMap(mesh => mesh.primitives);
   const triangles = primitives.reduce((n, p) => n + doc.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
-  ok('the home model needs one draw primitive and stays within the mobile mesh and transfer budgets',
-     primitives.length === 1 && triangles > 0 && triangles <= 90000 && bytes.length <= 3 * 1024 * 1024,
-     `${triangles} triangles, ${bytes.length} bytes`);
+  ok('the home model stays within the mobile mesh and transfer budgets, in four draws at most',
+     primitives.length >= 1 && primitives.length <= 4 && triangles > 0 && triangles <= 90000 && bytes.length <= 3 * 1024 * 1024,
+     `${primitives.length} primitives, ${triangles} triangles, ${bytes.length} bytes`);
+  /* H3 (docs/DESIGN-PLAN.md; tools/heart-parts.py): the gear and the needle are parts of their own, each a pivot holding no
+     mesh with one child that does, and every part draws from the scan's one material, so the texture stays one. */
+  const named = n => doc.nodes.find(node => node.name === n);
+  const pivot = n => { const p = named(n); return !!p && p.mesh === undefined && (p.children || []).length === 1 && doc.nodes[p.children[0]].mesh !== undefined; };
+  ok('the gear and the needle are named pivots, each turning one mesh of its own, beside the body',
+     pivot('Gear') && pivot('Needle') && named('Body')?.mesh !== undefined
+     && new Set(['Body', 'GearMesh', 'NeedleMesh'].map(n => named(n)?.mesh)).size === 3,
+     doc.nodes.map(n => n.name).join(' '));
+  ok('every part draws from the one material and its one texture',
+     doc.materials.length === 1 && doc.textures.length === 1 && primitives.every(p => p.material === 0), `${doc.materials.length} materials`);
   ok('the GLB embeds the credited artist’s texture and has no external decoder requirement',
      doc.images.length === 1 && doc.images[0].mimeType === 'image/jpeg' && Number.isInteger(doc.images[0].bufferView)
      && doc.asset.extras.author.includes('Brian Trepanier') && doc.asset.extras.license.includes('CC-BY-4.0')

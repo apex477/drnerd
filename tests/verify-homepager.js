@@ -191,8 +191,12 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
         } finally { delete gl.drawElements; delete gl.drawArrays; }
       }, change);
       await page.evaluate(() => setTheme('midnight'));
+      /* One draw is one frame of the model: a call for each of its parts (H3: the body, the gear and the needle), as the
+         viewer counted its own last frame. */
+      const frame = await page.evaluate(() => MedicalHeart.model()?.calls);
       const idle = await draws(null), relit = await draws('nocturne'), same = await draws(null);
-      ok('a theme change lights the heart again with one draw, and thirty frames without one draw nothing', idle === 0 && relit === 1 && same === 0, JSON.stringify({ idle, relit, same }));
+      ok('a theme change lights the heart again with one draw, and thirty frames without one draw nothing',
+         frame >= 1 && frame <= 4 && idle === 0 && relit === frame && same === 0, JSON.stringify({ frame, idle, relit, same }));
       /* And the light is the theme's: with the page's own grounds blacked out and motion still, the heart drawn in
          Nocturne is not the heart drawn in Midnight, and Midnight again is the same pixels as before. */
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -290,6 +294,10 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
          opened.box && !opened.settings && opened.full && opened.ready === true && opened.draws === 1, JSON.stringify(opened));
       ok('the gauge, the exhaust, the gears and the pipes each have a hotspot a finger can take, on its part',
          opened.spots.length === 4 && opened.spots.every(p => p.shown && p.off <= 1.5), JSON.stringify(opened.spots));
+      // H3: the GLB's gear and needle are pivots the viewer found, and the frame drew the model in four calls at most.
+      const model = (await insp()).model;
+      ok('the model carries its gear and needle as parts, and its frame took four draw calls at most',
+         !!model && JSON.stringify(model.names) === '["Gear","Needle"]' && model.calls >= 1 && model.calls <= 4, JSON.stringify(model));
       await page.waitForTimeout(1200);
       const idle = await insp();
       ok('left alone it draws nothing more: no frame loop', idle && idle.draws === opened.draws, `${opened.draws} → ${idle && idle.draws}`);

@@ -463,7 +463,9 @@ function inspect(env) {
   box.querySelector('.inspect-x').focus();
   Promise.resolve().then(() => urls(config)).then(source => import(source.viewer).then(viewer => viewer.mount(canvas, source.model, {
     signal: controller.signal, onVent: () => queue(), onError: () => { st.failed = true; },
-    lights: lightsOf({model: canvas, canvas}).lights
+    lights: lightsOf({model: canvas, canvas}).lights,
+    // The gauge's needle where the hero's last stood (H3: the needle is a part of the model now).
+    needle: Number.isFinite(view?.needleDeg) ? view.needleDeg : needle(0)
   }))).then(dispose => {
     if (inspector !== st) { dispose(); return; }
     st.dispose = dispose;
@@ -476,10 +478,13 @@ function inspect(env) {
 }
 
 root.MedicalHeart = { sync, sample, draw, urls, cycle, needle, ejects, inspect, failed: panel => !!view?.failed && view.panel === panel,
-  // The inspector's state, for its suite: open, drawn, how many draws, where the parts stand, the one whose card is open.
+  /* The inspector's state, for its suite: open, drawn, how many draws, where the parts stand, the one whose card is open,
+     and the model's own parts and the draw calls of its last frame. */
   inspected: () => inspector ? {ready: inspector.ready, failed: inspector.failed, draws: inspector.draws, at: Object.assign({}, inspector.at),
-    parts: inspector.parts, open: inspector.open} : null,
+    parts: inspector.parts, open: inspector.open, model: inspector.dispose?.parts ? inspector.dispose.parts() : null} : null,
   silhouette: () => view?.ready ? silhouette(view) : null,
+  // The hero model's parts and the draw calls one of its frames takes (medical-viewer.mjs, dispose.parts).
+  model: () => view?.ready && view.dispose?.parts ? view.dispose.parts() : null,
   // What the gauge last drew: whether it drew, and the needle's angle (verify-homepager).
   gauge: () => view?.ready ? {drawn: !!view.dialInk, deg: view.needleDeg} : null };
 })(typeof window === 'undefined' ? this : window);
