@@ -228,7 +228,11 @@ function question(id, ch, n, ci, opts = {}) {
   const q = questionText(id, ch, n, ci, opts);
   if (!L) return q;
   const plain = questionText(id, ch, n, ci, { ...opts, plain: true });
-  q.s = fit(q.s, plain.s, L.stem, id + ':s');
+  // The percentiles say nothing about the shortest stems. A third of the
+  // measured median already exceeds the daily card's 240 characters.
+  // Keep the lowest fifth of figure-free draws short for the Home layout checks.
+  const stemKey = id + ':s';
+  q.s = !q.img && share(stemKey) < .2 ? plain.s : fit(q.s, plain.s, L.stem, stemKey);
   q.o = q.o.map((o, i) => ({ ...o, t: fit(o.t, plain.o[i].t, L.option, id + ':o:' + o.l) }));
   if (opts.ex === undefined) q.ex = fit(q.ex, plain.ex, L.explanation, id + ':ex');
   return q;

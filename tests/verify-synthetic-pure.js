@@ -82,6 +82,8 @@ try {
   /* ── 2 ── */
   head('the bank is in the shape the app reads, and invented');
   const { bank, imgs } = Syn.syntheticBank();
+  const daily = require('../src/app/dailyq.js').DailyQ.eligible(bank);
+  ok('the default synthetic bank supplies the daily card with at least twenty questions', daily.length >= 20, daily.length + ' eligible');
   const shell = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
   const chColors = Object.keys(JSON.parse(/const CH_COLORS=(\{[^}]*\});/.exec(shell)[1]));
   const LET = 'ABCDE';
