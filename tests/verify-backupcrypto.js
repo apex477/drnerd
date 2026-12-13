@@ -260,6 +260,25 @@ async function missingData(page, key) {
       await progress(targetPage);
     }
 
+    section = 'interrupted restore';
+    await selectFile(targetPage,first.text);
+    await targetPage.evaluate(()=>{
+      Store.flush=()=>new Promise(()=>{window.restorePaused=true;});
+    });
+    await submitPassphrase(targetPage,passphrase);
+    await targetPage.waitForFunction(()=>window.restorePaused);
+    await targetPage.reload();
+    await booted(targetPage);
+    await hydrate(targetPage);
+    await progress(targetPage);
+    ok('a reload before flush leaves a visible warning without copying private data',
+      await targetPage.evaluate(()=>storageLine().includes('Restore incomplete') &&
+        localStorage.getItem('accsap12.restorePending')==='refs,stats,mem,ink,notes,log,chat'));
+    await selectFile(targetPage,first.text);
+    ok('retrying the original file clears the warning after storage confirms',
+      await unlock(targetPage,passphrase)==='Annotations restored.' &&
+      await targetPage.evaluate(()=>!localStorage.getItem('accsap12.restorePending')));
+
     section = 'legacy passphrase dialog';
     await targetPage.evaluate(() => { HTMLDialogElement.prototype.showModal = undefined; });
     await exportButton(targetPage).click();

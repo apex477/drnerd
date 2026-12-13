@@ -391,6 +391,14 @@ function survey(env){
 function confirmBackup(env){
   const pending=env.pending();
   if(!pending)return;
+  try{
+    if(env.storage().getItem(RESTORE_KEY)){
+      env.setPending(null);
+      env.render();
+      env.toast('Restore incomplete. Keep and reimport the original backup.');
+      return;
+    }
+  }catch(_){env.toast('Cannot check restore status. Keep the file and retry.');return;}
   const S=env.state();
   const before={sinceBackup:S.sinceBackup,lastBackup:S.lastBackup};
   S.sinceBackup=Math.max(0,(S.sinceBackup||0)-pending.reviews);
@@ -431,7 +439,21 @@ function storageOK(env){
   try{ const k='__t'+env.now(); const ls=env.storage(); ls.setItem(k,'1'); ls.removeItem(k); return true; }
   catch(_){ return false; }
 }
-function storageNow(env){ return storageLine(env.persisted(),env.state().lastBackup,env.now()); }
+// A tab can close between the synchronous writes and the IndexedDB flush.
+// Keep only the names of sections still needing a confirmed restore.
+const RESTORE_KEY='accsap12.restorePending';
+const RESTORE_SECTIONS=['refs','stats','mem','ink','notes','log','chat'];
+function storageNow(env){
+  try{
+    if(env.storage().getItem(RESTORE_KEY))
+      return 'Restore incomplete. Keep your original backup and import it again before confirming a new backup.';
+  }catch(_){ /* The storage status below still applies. */ }
+  return storageLine(env.persisted(),env.state().lastBackup,env.now());
+}
+function restoreMarker(storage,sections){
+  if(sections.length)storage.setItem(RESTORE_KEY,sections.join(','));
+  else storage.removeItem(RESTORE_KEY);
+}
 
 /* The figures card, as the page wrote it: offlineSurvey(), offlineDownload(), offlineStop() and offlinePaint().
    env.offline() is the page's OFFLINE_STATE, whose job is the page's offlineJob, read afresh at every use: the
@@ -581,11 +603,14 @@ async function exportBackup(encrypted, trigger, doc, env){
     a.href=env.url().createObjectURL(blob);
     a.download=(encrypted?'systole-encrypted-backup-':'accsap12-annotations-')+env.today()+'.json';
     a.click(); env.later(()=>env.url().revokeObjectURL(a.href),4000);
-    B.pending=missing.length||stale?null:prepared;
+    let interrupted=true;
+    try{ interrupted=!!env.progressEnv().storage().getItem(RESTORE_KEY); }catch(_){}
+    B.pending=missing.length||stale||interrupted?null:prepared;
     // Home mounts Brain's Progress panel even while another pager page is active.
     const screen=env.state().screen;
     if(screen==='stats'||screen==='home')env.render();
-    if(stale)env.toast('Exported progress differs from this session.'+(missing.length?' Images are also missing.':'')+
+    if(interrupted)env.toast('Restore unconfirmed. This export may be incomplete. Keep your original backup.');
+    else if(stale)env.toast('Exported progress differs from this session.'+(missing.length?' Images are also missing.':'')+
       ' Keep your original backup and retry after checking storage.');
     else if(!missing.length)env.toast('Download requested. After checking the saved file, confirm it in Progress → Your data.');
     else if(missing.length) env.toast('Backup exported without '+missing.length+' image'+(missing.length>1?'s':'')+' your notes cite: '+(missing.length>1?'they are':'it is')+' not on this device.');
@@ -614,7 +639,15 @@ async function restoreRecords(d,progress,env){
     undo.push(()=>env.saveJSON(key,previous));
     if(env.saveJSON(key,value)===false)throw new Error('Storage refused');
   }
+  let storage,prior=[],marked=false,remaining=[];
   try{
+    storage=env.progressEnv().storage();
+    const pending=(storage.getItem(RESTORE_KEY)||'').split(',');
+    prior=RESTORE_SECTIONS.filter(k=>pending.includes(k));
+    const replacing=RESTORE_SECTIONS.filter(k=>d[k]!=null);
+    remaining=prior.filter(k=>!replacing.includes(k));
+    restoreMarker(storage,[...remaining,...replacing]);
+    marked=true;
     env.flushInk();env.flushLog();
     if(d.refs)local('accsap12.ref',d.refs);
     if(d.stats){
@@ -631,12 +664,16 @@ async function restoreRecords(d,progress,env){
     if(Array.isArray(d.log))managed(env.logKey(),d.log,B.log);
     if(d.chat)managed('accsap12.chat',d.chat,B.chats);
     if(!await flush())throw new Error('Flush failed');
+    restoreMarker(storage,remaining);
   }catch(_){
     let recovered=true;
     for(const revert of undo.reverse()){
       try{ if(revert()===false)recovered=false; }catch(_){ recovered=false; }
     }
     try{ if(undo.length&&!await flush())recovered=false; }catch(_){ recovered=false; }
+    if(marked&&recovered){
+      try{ restoreMarker(storage,prior); }catch(_){ recovered=false; }
+    }
     env.toast('Restore stopped because storage did not confirm every change. '+
       (recovered?'':'Some records may have changed. ')+'Keep the original backup and retry.');
     return;
@@ -652,7 +689,7 @@ async function restoreRecords(d,progress,env){
     for(const k of Object.keys(d.stats))if(!env.schemaKeys().includes(k))B.foreign[k]=d.stats[k];
     env.applyTheme();
   }
-  env.toast('Annotations restored.');
+  env.toast(remaining.length?'Some sections still need recovery. Reimport the original backup.':'Annotations restored.');
 }
 function importBackup(trigger, doc, env){
   const B=env.backup();

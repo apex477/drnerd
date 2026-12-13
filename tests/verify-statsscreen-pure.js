@@ -435,6 +435,7 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
       state: () => { log.push('state'); return S; }, render: () => log.push('render:' + S.screen), top: () => log.push('top'),
       save: () => { log.push('save'); saved.push(J(Object.assign({}, S, { missed: S.missed && typeof S.missed.size === 'number' ? [...S.missed] : S.missed }))); return !more.refuse; },
       toast: m => log.push('toast:' + m), home: () => log.push('home'),
+      storage:()=>({getItem:()=>more.interrupted}),
       pending: () => { log.push('pending'); return pending; }, setPending: v => { log.push('setPending:' + J(v)); pending = v; },
       unsummarise: () => log.push('unsummarise'), clearMock: () => log.push('clearMock'),
       capable: () => { log.push('capable'); return !!more.capable; }, busy: () => { log.push('busy'); return !!more.busy; },
@@ -457,6 +458,9 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
     ok('survey: where the figures cannot be kept, it does not ask whether a download runs, and does nothing', J(w.log) === J(['capable']) && w.timers.length === 0, J(w.log)); }
 
   /* confirmBackup */
+  { const S={sinceBackup:5},w=make(S,{pending:{at:3,reviews:5},interrupted:'notes'});
+    W.confirmBackup(w.env);
+    ok('a restore started in another tab prevents stale confirmation',S.sinceBackup===5 && !w.pending() && !w.saved.length,J(w.log)); }
   { const S = { sinceBackup: 10, lastBackup: 1 }, w = make(S, { pending: { at: 9, reviews: 5 }, refuse:true });
     W.confirmBackup(w.env);
     ok('confirmation write failure retains the reminder and a retry without claiming success',
@@ -597,9 +601,9 @@ head('the screen\'s own functions, moved from the page (docs/ROADMAP.md, E1 part
     ok('it asks the env for the clock and the storage, and nothing else', J([...new Set(asked)].sort()) === J(['now', 'storage']), J([...new Set(asked)].sort())); }
 
   { const asked = [], T0 = new Date(2026, 10, 16, 9, 0).getTime();
-    const line = call(() => M.storageNow(spy({ persisted: () => true, state: () => ({ lastBackup: new Date(2026, 10, 13, 9).getTime() }), now: () => T0 }, asked)));
+    const line = call(() => M.storageNow(spy({ storage:()=>({getItem:()=>null}), persisted: () => true, state: () => ({ lastBackup: new Date(2026, 10, 13, 9).getTime() }), now: () => T0 }, asked)));
     ok('storageNow(): storageLine() over whether storage was made persistent, the last backup and the clock', line === M.storageLine(true, new Date(2026, 10, 13, 9).getTime(), T0) && line.endsWith('last backup 3d ago'), line);
-    ok('and it asks the env for those three and nothing else', J([...new Set(asked)].sort()) === J(['now', 'persisted', 'state']), J([...new Set(asked)].sort())); }
+    ok('and it also checks for interrupted restores', J([...new Set(asked)].sort()) === J(['now', 'persisted', 'state', 'storage']), J([...new Set(asked)].sort())); }
 
   { const run2 = embedded => { const log = [], kits = [];
       const env = spy({ state: () => state({}), log: () => LOG9, chapters: () => CH, colors: () => COLORS, kit: e => { kits.push(e); log.push('kit'); return kitOf({ embedded: e }); },
@@ -814,6 +818,10 @@ const figures = (async () => {
   /* Export and import, over a page this file stands in for: each use written down in order, the state held behind
      getters and setters as BACKUP_STATE holds the page's, and every promise settled by this file. */
   const page2 = (o = {}) => {
+    const marker = o.marker||{};
+    const storage={getItem:k=>marker[k]||null,setItem:(k,v)=>{marker[k]=v;},removeItem:k=>{
+      if(k==='accsap12.restorePending')delete marker[k];else log.push('undo '+k);
+    }};
     const log = [], st = { busy: !!o.busy, pending: 'untouched', ink: { q: [1] }, notes: { q: ['n'] }, refs: [{ body: 'b1' }, { body: 'b2' }], log: [{ q: 'x' }], chats: { c: 1 }, foreign: { old: 1 } };
     const B = {}; for (const k of Object.keys(st)) Object.defineProperty(B, k, { get() { return st[k]; }, set(v) { log.push('set ' + k); st[k] = v; } });
     const S = Object.assign({ screen: 'stats', sinceBackup: 4, flagged: new Set(o.flagged || []) }, o.S || {});
@@ -821,7 +829,7 @@ const figures = (async () => {
     const doc = { createElement: tag => { const el = { tag, click: () => { log.push('click ' + tag); if (el.onchange && o.files !== undefined) { el.files = o.files; el.onchange(); } } }; made.push(el); return el; } };
     let reader = null;
     const env = {
-      backup: () => B, state: () => S, progressEnv:()=>({seen:()=>({}),storage:()=>({getItem:()=>null,removeItem:k=>log.push("undo "+k)})}),
+      backup: () => B, state: () => S, progressEnv:()=>({seen:()=>({}),storage:()=>storage}),
       passphrase: (enc, trig) => { log.push('passphrase ' + enc + ' ' + (trig && trig.id)); log.push('busy ' + st.busy); return Promise.resolve('pass' in o ? o.pass : 'secret'); },
       storeReady: () => { log.push('storeReady'); return Promise.resolve('ready' in o ? o.ready : {}); },
       toast: m => log.push('toast ' + m), render: () => log.push('render'), flushLog: () => log.push('flushLog'), flushInk: () => log.push('flushInk'),
@@ -901,6 +909,13 @@ const figures = (async () => {
     const r = w.reader();
     if (r) { r.result = text; if (busyFirst) w.st.busy = true; await r.onload(); }
     return w; };
+  { const marker={'accsap12.restorePending':'stats,notes'};
+    const w=await load({marker},J({notes:{}}));
+    ok('partial retry retains outstanding sections',marker['accsap12.restorePending']==='stats',J(marker));
+    await M.exportBackup(false,trig,w.doc,w.env);
+    ok('an interrupted restore permits emergency export without confirmation',w.env.blobs.length===1 && !w.st.pending,J(w.log));
+    await load({marker},J({stats:{}}));
+    ok('a successful retry clears the final section',!marker['accsap12.restorePending'],J(marker)); }
   const FULL = { v: 6, ink: { k: [2] }, notes: { k: ['m'] }, refs: [{ body: 'r' }], log: [{ q: 'y' }], chat: { t: 1 }, stats: { chStats: {}, flagged: ['f1'], extra: 5, other: 'o' }, mem: ['mm'], assets: { u: 1 } };
   { const w = await load({}, J(FULL));
     const order = w.log.filter(l => !l.startsWith('set ') && l !== 'reader' && l !== 'readAsText f.json' && l !== 'click input');
