@@ -15,23 +15,21 @@ The split PWA includes the optimized mechanical hero from
 `assets/medical-heart/heart.glb`. A normal `npm run pwa` uses only local assets.
 For an anatomical-only split build, use `SYSTOLE_HERO_GLB= npm run pwa`.
 
-The bundled model is prepared once, offline, and committed; the build only packages it and needs no browser. From
-the CC BY GLB (or the project's R2 original, kept under `source/` with the Blender archive as the editable master):
+To regenerate the web model from the project's R2 original, keep the original
+GLB under `source/` and keep the Blender archive as the editable master.
 
 ```bash
-python tools/heart-parts.py -- <in.glb> build/heart-parts.glb        # Blender 4.2+, or pip's bpy: cut the gear, add the needle (H3)
-SYSTOLE_GLTF_LIB=<node_modules with @gltf-transform 4.4.0> node tools/heart-parts.mjs build/heart-parts.glb <in.glb> build/heart-q.glb
-SYSTOLE_GLTF_LIB=… node tools/heart-texture.mjs build/heart-q.glb assets/medical-heart/heart.glb assets/medical-heart/heart-2048.jpg
+SYSTOLE_HERO_GLB=source/medical-original.glb npm run pwa
 ```
 
-`tools/heart-texture.mjs` bakes the finish (H1: the metal-roughness map `tools/heart-finish.js` reads out of the colour,
-in Chromium, as the viewer once did at every mount) and splits the colour into the hero's 1024 px level and Inspect's
-2048 px file (H2). The packager refuses a model without the baked map. `SYSTOLE_HERO_GLB=source/….glb npm run pwa`
-still packages a prepared override; one over 3 MiB or 90,000 triangles is first simplified and quantized with glTF
-Transform CLI 4.4.0 through npm (`SYSTOLE_GLTF_CLI` names an installed `@gltf-transform/cli/bin/cli.js` instead), and an
-override brings no Inspect level, so Inspect draws its colour. The model retains the artist's credit and is packaged at
-`dist/content/medical-heart-*.glb`, with Inspect's colour at `dist/content/medical-heart-*.jpg`, fetched only when
-Inspect opens.
+The packager measures the model before replacing `dist/`. For an override over
+3 MiB or 90,000 triangles, it runs glTF Transform CLI 4.4.0 through npm to
+simplify and join the geometry, quantize its vertices, and resize the original
+texture to at most 2048 pixels per side. The bundled viewer reads quantized
+vertices directly. The model retains the artist's credit and is packaged at
+`dist/content/medical-heart-*.glb`. To prepare an oversized source offline,
+set `SYSTOLE_GLTF_CLI` to an installed `@gltf-transform/cli/bin/cli.js`
+(version 4.4.0).
 
 The split build packages the model and viewer as same-origin assets and opens the
 anatomical heart when the model cannot load. The single file carries the same
@@ -40,8 +38,8 @@ mesh (`scripts/medical-asset.js`), which the page turns into blob URLs the first
 time the mechanical heart is drawn; the split build strips that line from
 `app.js`. `SYSTOLE_HERO_GLB=` leaves the heart out of both.
 
-The viewer draws the model once per size, so it spends that draw on quality: the
-metal and gloss map baked from the colour texture by hue (brass and steel shine,
+The viewer draws the model once per size, so it spends that draw on quality: a
+metal and gloss map read from the colour texture by hue (brass and steel shine,
 the chambers stay lacquered), a studio environment for reflections, filmic tone
 mapping, and up to 1600 device pixels on the long side.
 
@@ -791,7 +789,7 @@ checks over HTTP. Those extra synthetic split-build checks have their own
 results. The published count uses the split build measured from the licensed
 bank, and synthetic runs cannot write the recorded counts.
 
-`syntax` parses source and lists suites. `logic` runs the 162 suites that are pure Node
+`syntax` parses source and lists suites. `logic` runs the 164 suites that are pure Node
 and repeats them under `TZ=America/New_York` to catch local date and DST bugs.
 If a suite stalls during that repeat or a local public test run, the test
 runner stops it, names the suite and continues to the remaining checks.
@@ -1126,7 +1124,7 @@ src/core/     heart3d · physio · leads12 · fsrs · vision · profile · rhyth
 src/ui/       wiggers · ecg12 · apex · pencil · heroRhythm · echo
 app/          systole.html · css/*.css          (the app, payloads as slots)
 scripts/      assemble-app · verify · build-pwa · serve · shots
-tests/        158 suites · 162 need no browser · + pwa
+tests/        158 suites · 164 need no browser · + pwa
 docs/         BUILD · BUILD-PLAN · REFERENCE-GUIDE · reference-examples/
 ```
 

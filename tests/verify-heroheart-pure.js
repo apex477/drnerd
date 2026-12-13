@@ -427,7 +427,7 @@ head('the page keeps each name as one line over HERO_ENV (part 7t)');
 head('the split build packages a small local mechanical model');
 {
   const { loadMedicalAsset } = require('../scripts/medical-asset');
-  const bytes = loadMedicalAsset();
+  const bytes = loadMedicalAsset().hero;
   const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
   const primitives = doc.meshes.flatMap(mesh => mesh.primitives);
   const triangles = primitives.reduce((n, p) => n + doc.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
@@ -444,45 +444,11 @@ head('the split build packages a small local mechanical model');
      doc.nodes.map(n => n.name).join(' '));
   ok('every part draws from the one material, its one colour and that colour\'s finish',
      doc.materials.length === 1 && doc.textures.length <= 2 && primitives.every(p => p.material === 0), `${doc.materials.length} materials, ${doc.textures.length} textures`);
-  /* H1 and H2 (docs/DESIGN-PLAN.md; tools/heart-texture.mjs): the hero's GLB carries the credited colour at its own level
-     and the finish baked from it as the metal-roughness map, both factors 1, as the viewer set them when it made the map
-     itself; Inspect's 2048 px colour is a file beside it. Sizes read from the images' own headers. */
-  const { LEVELS, loadInspectColour } = require('../scripts/medical-asset');
-  const bin = bytes.subarray(20 + bytes.readUInt32LE(12) + 8);
-  const image = i => { const im = doc.images[i], v = doc.bufferViews[im.bufferView]; return {type: im.mimeType, data: bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength)}; };
-  const side = ({type, data}) => {
-    if (type === 'image/png') return [data.readUInt32BE(16), data.readUInt32BE(20)];
-    for (let i = 2; i + 9 < data.length;) {               // JPEG: the first start-of-frame marker holds the size
-      const m = data[i + 1], len = data.readUInt16BE(i + 2);
-      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [data.readUInt16BE(i + 7), data.readUInt16BE(i + 5)];
-      i += 2 + len;
-    }
-    return null;
-  };
-  const material = doc.materials[0], pbr = material.pbrMetallicRoughness || {};
-  const colourImg = Number.isInteger(pbr.baseColorTexture?.index) ? image(doc.textures[pbr.baseColorTexture.index].source) : null;
-  const finishImg = Number.isInteger(pbr.metallicRoughnessTexture?.index) ? image(doc.textures[pbr.metallicRoughnessTexture.index].source) : null;
+
   ok('the GLB embeds the credited artist’s texture and has no external decoder requirement',
-     doc.images.every(im => Number.isInteger(im.bufferView)) && colourImg?.type === 'image/jpeg'
+     doc.images.length === 2 && doc.images[0].mimeType === 'image/jpeg' && Number.isInteger(doc.images[0].bufferView)
      && doc.asset.extras.author.includes('Brian Trepanier') && doc.asset.extras.license.includes('CC-BY-4.0')
      && (doc.extensionsRequired || []).every(ext => ext === 'KHR_mesh_quantization'));
-  const L = LEVELS.hero, c = colourImg && side(colourImg), f = finishImg && side(finishImg);
-  ok('H1: the finish is baked into the model as a lossless metal-roughness map, both factors 1 (glTF\'s default when unwritten)',
-     finishImg?.type === 'image/png' && (pbr.metallicFactor ?? 1) === 1 && (pbr.roughnessFactor ?? 1) === 1
-     && !!f && f[0] === L.finish.px && f[1] === L.finish.px && finishImg.data.length <= L.finish.bytes,
-     JSON.stringify({type: finishImg?.type, side: f, bytes: finishImg?.data.length, metal: pbr.metallicFactor, rough: pbr.roughnessFactor}));
-  const inspectJpg = loadInspectColour(), ic = inspectJpg && side({type: 'image/jpeg', data: inspectJpg});
-  ok('H2: the hero carries its colour at 1024 px, and Inspect\'s 2048 px colour is a file of its own, within their budgets',
-     !!c && c[0] === L.colour.px && c[1] === L.colour.px && colourImg.data.length <= L.colour.bytes
-     && !!ic && ic[0] === LEVELS.inspect.colour.px && ic[1] === LEVELS.inspect.colour.px && inspectJpg.length <= LEVELS.inspect.colour.bytes
-     && loadInspectColour('') === null,
-     JSON.stringify({hero: c, heroBytes: colourImg?.data.length, inspect: ic, inspectBytes: inspectJpg?.length}));
-  /* And the viewer no longer reads the colour's pixels to make the finish (H1). Read with comments blanked
-     (tests/_source.js): the comments may name what is gone. */
-  const { blankComments } = require('./_source');
-  const viewerCode = blankComments(fs.readFileSync(path.join(__dirname, '../src/ui/medical-viewer.mjs'), 'utf8'));
-  ok('H1: the viewer reads no pixel: no getImageData, no finish made at mount',
-     !/getImageData|finishFromColour/.test(viewerCode), (viewerCode.match(/getImageData|finishFromColour/g) || []).join(' '));
   ok('the anatomical-only split build omits the mechanical asset', loadMedicalAsset('') === null);
 }
 
@@ -497,7 +463,8 @@ head('the single file carries the mechanical heart, and the split build strips i
   const viewer = inline && Buffer.from(inline.viewer, 'base64').toString('utf8');
   const MED = fs.readFileSync(path.join(__dirname, '..', 'src/ui/medicalheart.js'), 'utf8');
   ok('the model, the viewer and its library go in on their own line after the anatomical mesh, byte for byte',
-     !!inline && filled.indexOf(m[0]) === filled.indexOf("'QUJD';") + 7 && Buffer.from(inline.glb, 'base64').equals(glb)
+     !!inline && filled.indexOf(m[0]) === filled.indexOf("'QUJD';") + 7 && Buffer.from(inline.glb, 'base64').equals(glb.hero)
+     && Buffer.from(inline.inspect, 'base64').equals(glb.inspect)
      && viewer === fs.readFileSync(path.join(__dirname, '..', 'src/ui/medical-viewer.mjs'), 'utf8')
      && Buffer.from(inline.three, 'base64').equals(fs.readFileSync(path.join(__dirname, '..', 'docs/vendor/three/three-gltf.js'))));
   ok('the viewer still names its library as the page rewrites it', viewer.includes("from './three-gltf.js'")
@@ -521,11 +488,11 @@ head('the single file\'s heart: modules by URL, the model by its bytes');
     Blob: class { constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; } },
     URL: { createObjectURL: b => { made.push(b.type); return 'blob:null/' + made.length; } } };
   sandbox.window = sandbox;
-  sandbox.HERO_MEDICAL_INLINE = { glb: glb.toString('base64'), viewer: Buffer.from("import { X } from './three-gltf.js';").toString('base64'), three: Buffer.from('export const X = 1;').toString('base64') };
+  sandbox.HERO_MEDICAL_INLINE = { glb: glb.hero.toString('base64'), inspect: glb.inspect.toString('base64'), viewer: Buffer.from("import { X } from './three-gltf.js';").toString('base64'), three: Buffer.from('export const X = 1;').toString('base64') };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src/ui/medicalheart.js'), 'utf8'), sandbox);
   const cfg = sandbox.HERO_MEDICAL_ASSET, got = cfg && sandbox.MedicalHeart.urls(cfg);
   ok('the model is handed over as its bytes, byte for byte, with no blob: URL made for it',
-     !!got && got.model instanceof sandbox.Uint8Array && Buffer.from(got.model).equals(glb) && !made.includes('model/gltf-binary'),
+     !!got && got.model instanceof sandbox.Uint8Array && Buffer.from(got.model).equals(glb.hero) && !made.includes('model/gltf-binary'),
      JSON.stringify({ made, model: got && Object.prototype.toString.call(got.model) }));
   ok('and only the two modules get blob: URLs, made once however often the heart is drawn',
      JSON.stringify(made) === JSON.stringify(['text/javascript', 'text/javascript']) && sandbox.MedicalHeart.urls(cfg) === got && made.length === 2,

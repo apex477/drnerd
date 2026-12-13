@@ -70,7 +70,8 @@ const sse = text => [
 
   await page.goto(URL, { waitUntil: 'load', timeout: 250000 });
   await booted(page, { timeout: 150000 });
-  await page.waitForTimeout(900);
+  // The Home heading can appear before the store has restored the chat map.
+  await page.evaluate(() => Store.ready().then(() => true));
 
   /* Ask a question, then pin lastHits to a note that definitely has a figure —
      rather than hoping retrieval picks one — and re-render. */
@@ -105,12 +106,24 @@ const sse = text => [
          library's vocabulary. Naming the note makes it the note both modes
          retrieve, so grounded must send its figure and open must not. */
       fire('explain this: ' + note.title);
-      await new Promise(r => setTimeout(r, 1600));
+      if (!aiBusy) throw new Error('Apex did not start the mocked turn');
+      const deadline = performance.now() + 30000;
+      while (aiBusy) {
+        if (performance.now() >= deadline) throw new Error('Apex still busy after 30 seconds');
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
       lastHits = [{ kind: 'r', id: note.id, title: note.title }];
       buildAI();
       const img = document.querySelector('.fig-strip .ai-fig img');
       return {
         noteTitle: note.title,
+        diagnostic: img ? null : {
+          general: lastHitsKey === '_general',
+          messages: chatFor(null).length,
+          sources: document.querySelectorAll('#ai .src-strip .src-pill').length,
+          available: refFiguresForHits(lastHits, 3).length,
+          busy: aiBusy,
+        },
         figs: document.querySelectorAll('.fig-strip .ai-fig').length,
         src: (img && img.getAttribute('src') || '').slice(0, 22),
         caption: (document.querySelector('.fig-strip figcaption') || {}).textContent || '',
@@ -128,7 +141,7 @@ const sse = text => [
      says the same sentence for the same reason. Without this the suite did
      not fail at all: it died on note.id at check zero. */
   ok('a note citing a figure was found to pin the answer to', !open.err, open.err || 'found');
-  ok('a figure from the cited note is shown', open.figs >= 1, open.figs + ' figure(s)');
+  ok('a figure from the cited note is shown', open.figs >= 1, open.diagnostic ? JSON.stringify(open.diagnostic) : open.figs + ' figure(s)');
   ok('it is a real decoded image, not a dead reference', /^data:image\//.test(open.src), open.src);
   ok('it is captioned', open.caption.length > 20, open.caption.slice(0, 60));
   ok('and attributed to the note it came from',

@@ -323,7 +323,6 @@ function isSvg(text) {
    when something is, it should say why on the same line. */
 const ALLOW = [
   'assets/medical-heart/heart.glb', // Brian Trepanier, CC BY 4.0; attribution in assets/medical-heart/ATTRIBUTION.md
-  'assets/medical-heart/heart-2048.jpg', // the same model's colour texture, Brian Trepanier, CC BY 4.0 (Inspect's level, H2)
   // 'tests/fixtures/big-thing.json',   // synthetic, contains no licensed text
 ];
 

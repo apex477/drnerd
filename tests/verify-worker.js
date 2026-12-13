@@ -231,6 +231,34 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
     const show = r => `${r.status}, Google called ${r.google}x${r.said ? ', ' + r.said.slice(0, 90) : ''}`;
     const GOOD = await sign(claims());
 
+    {
+      const config = { ...NORATE, SYSTOLE_OWNER_EMAIL: 'owner@example.org', SYSTOLE_ATTRIBUTION: 'Example' };
+      const call = (path, method, headers) => worker.fetch(new Request('https://systole.pages.dev' + path,
+        { method, headers }), config);
+      const id = await call('/api/apex/identity', 'GET', jwt(GOOD));
+      ok('identity is verified and never cached', id.headers.get('cache-control').includes('no-store') &&
+        (await id.json()).email === claims().email);
+      ok('identity rejects unsigned email', (await call('/api/apex/identity', 'GET', TYPED)).status === 403);
+      ok('learner cannot mutate shared data', (await call('/shared', 'PUT', jwt(GOOD))).status === 403);
+      const ownerToken = await sign(claims({ email: 'owner@example.org' }));
+      ok('owner passes role check without enabling a write API', (await call('/shared', 'PUT', jwt(ownerToken))).status === 405);
+      ok('source maps are blocked', (await call('/app.js.map', 'GET', {})).status === 404);
+      const { DatabaseSync } = require('node:sqlite');
+      const sql = new DatabaseSync(':memory:');
+      const db = { prepare(q) {
+        const stmt = sql.prepare(q);
+        return { run: () => stmt.run(), bind: (...args) => ({ first: () => stmt.get(...args) }) };
+      } };
+      const f = stub();
+      const generate = token => handleApex(new Request(PATH, { method: 'POST', body: body(), headers: jwt(token) }),
+        { ...config, APEX_DAILY_LIMIT: '1', APEX_DB: db }, f);
+      ok('quota counts once per signed identity', (await generate(GOOD)).status === 200 &&
+        (await generate(GOOD)).status === 429 && (await generate(ownerToken)).status === 200 && f.calls.length === 2);
+      sql.exec('UPDATE apex_daily SET day = day - 1');
+      ok('new day restores quota', (await generate(GOOD)).status === 200);
+      sql.close();
+      ok('unavailable quota blocks generation', (await generate(GOOD)).status === 503);
+    }
     const forged = await send(TYPED);
     ok('a typed cf-access-authenticated-user-email with no token is refused', forged.status === 403 && forged.google === 0, show(forged));
     ok('and the refusal says the request carries no Access token', /no Cloudflare Access token/.test(forged.said), show(forged));

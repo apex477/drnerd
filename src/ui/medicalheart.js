@@ -43,17 +43,6 @@ function urls(config) {
   return config.urls;
 }
 
-/* Inspect the engine's colour, the 2048 px one the hero's GLB does not carry (docs/DESIGN-PLAN.md, H2): the split build's
-   file, fetched by the viewer when Inspect opens, or the single file's copy, decoded from its base64 the first time Inspect
-   opens and kept. None for a model that came without it: Inspect then draws the hero's colour. */
-function inspectColour(config) {
-  const inline = config.inline;
-  if (!inline) return config.inspect || null;
-  if (!inline.inspect) return null;
-  if (!config.inspectBytes) config.inspectBytes = bytes(inline.inspect);
-  return config.inspectBytes;
-}
-
 /* Paint one translucent cloud in the theme's steam ink (--steam-ink, app/css/tokens.css), a core and two lighter lobes of
    the same ink: grey on a light card, where white steam vanished and the old grey core read as a smudge, and pale on a
    dark one. Each beat reuses it; a theme with another ink paints it again (sync). */
@@ -516,10 +505,9 @@ function inspect(env) {
   });
   if (typeof box.showModal === 'function') box.showModal(); else box.setAttribute('open', '');
   box.querySelector('.inspect-x').focus();
-  Promise.resolve().then(() => urls(config)).then(source => import(source.viewer).then(viewer => viewer.mount(canvas, source.model, {
+  Promise.resolve().then(() => urls(config)).then(source => import(source.viewer).then(viewer => viewer.mount(canvas, config.inline ? bytes(config.inline.inspect) : source.inspect, {
     signal: controller.signal, onVent: () => queue(), onError: () => { st.failed = true; },
     lights: lightsOf({model: canvas, canvas}).lights,
-    colour: inspectColour(config),
     // The gauge's needle where the hero's last stood (H3: the needle is a part of the model now).
     needle: Number.isFinite(view?.needleDeg) ? view.needleDeg : needle(0)
   }))).then(dispose => {
@@ -539,8 +527,6 @@ root.MedicalHeart = { sync, sample, draw, urls, cycle, needle, ejects, inspect, 
   inspected: () => inspector ? {ready: inspector.ready, failed: inspector.failed, draws: inspector.draws, at: Object.assign({}, inspector.at),
     parts: inspector.parts, open: inspector.open, model: inspector.dispose?.parts ? inspector.dispose.parts() : null} : null,
   silhouette: () => view?.ready ? silhouette(view) : null,
-  // Whether the single file's 2048 px colour has been decoded: only Inspect does it (H2).
-  inspectDecoded: () => !!root.HERO_MEDICAL_ASSET?.inspectBytes,
   // The hero model's parts and the draw calls one of its frames takes (medical-viewer.mjs, dispose.parts).
   model: () => view?.ready && view.dispose?.parts ? view.dispose.parts() : null,
   // What the gauge last drew: whether it drew, and the needle's angle (verify-homepager).

@@ -31,16 +31,19 @@ function embeddedImages(parser) {
   };
 }
 
-/* The scan's one colour, and its finish baked from that colour at build time (tools/heart-texture.mjs, with
-   tools/heart-finish.js; docs/DESIGN-PLAN.md, H1): the brass, copper and steel read out of the colour by hue as metalness
-   and polish, which the loader gives as the metal-roughness map. The viewer no longer reads a pixel. */
 function polish(model, renderer) {
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   model.traverse(node => {
     for (const material of node.material ? [].concat(node.material) : []) {
-      for (const texture of [material.map, material.metalnessMap, material.roughnessMap]) if (texture) texture.anisotropy = anisotropy;
-      // The colour's own light and dark carry the rivets and seams as relief.
-      if (material.map) { material.bumpMap = material.map; material.bumpScale = .9; }
+      const map = material.map;
+      if (map) {
+        map.anisotropy = anisotropy;
+        if (material.metalnessMap) material.metalnessMap.anisotropy = anisotropy;
+        if (material.roughnessMap) material.roughnessMap.anisotropy = anisotropy;
+        // The colour's own light and dark carry the rivets and seams as relief.
+        material.bumpMap = map;
+        material.bumpScale = .9;
+      }
       // A thin lacquer over the chambers, and the ordinary sheen of a dielectric.
       if ('specularIntensity' in material) material.specularIntensity = .55;
       if ('clearcoat' in material) { material.clearcoat = .35; material.clearcoatRoughness = .32; }
@@ -48,32 +51,6 @@ function polish(model, renderer) {
       material.needsUpdate = true;
     }
   });
-}
-
-/* Inspect the engine draws the heart close, so it takes the 2048 px colour (docs/DESIGN-PLAN.md, H2), which the hero's
-   GLB does not carry: decoded as the GLB's own images are, and put in the colour's place, sampled as it was. */
-async function sharper(model, colour, renderer) {
-  const bitmap = await createImageBitmap(new Blob([colour], {type: 'image/jpeg'}), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
-  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const swapped = new Map();
-  model.traverse(node => {
-    for (const material of node.material ? [].concat(node.material) : []) {
-      const old = material.map;
-      if (!old) continue;
-      if (!swapped.has(old)) {
-        const texture = new CanvasTexture(bitmap);
-        for (const k of ['flipY', 'colorSpace', 'magFilter', 'minFilter', 'wrapS', 'wrapT', 'name']) texture[k] = old[k];
-        texture.anisotropy = anisotropy;
-        texture.needsUpdate = true;
-        swapped.set(old, texture);
-      }
-      material.map = material.bumpMap = swapped.get(old);
-      material.needsUpdate = true;
-    }
-  });
-  // The hero-level textures leave the GPU; their bitmaps are left to the collector (closing them here left Inspect's
-  // colour a closed bitmap in Chromium: width 0, verify-homepager's H2 check).
-  for (const old of swapped.keys()) old.dispose();
 }
 
 function releaseModel(model) {
@@ -122,7 +99,7 @@ function poser(model) {
     gear: radians => { if (Number.isFinite(radians)) at.gear = radians; turn('Gear', radians); }};
 }
 
-export async function mount(canvas, modelUrl, { signal, onVent, onError, lights, needle = REST_NEEDLE, colour = null } = {}) {
+export async function mount(canvas, modelUrl, { signal, onVent, onError, lights, needle = REST_NEEDLE } = {}) {
   const aborted = () => new DOMException('Heart viewer closed', 'AbortError');
   if (signal?.aborted) throw aborted();
   // Ask for the context here: with none, three logs an error before it throws, and the page's fallback is quiet.
@@ -247,14 +224,6 @@ export async function mount(canvas, modelUrl, { signal, onVent, onError, lights,
     }
     model = gltf.scene;
     polish(model, renderer);
-    if (colour) {
-      // A colour that will not load leaves the hero's: Inspect still opens.
-      let bytes = colour;
-      if (typeof colour === 'string') bytes = await fetch(new URL(colour, document.baseURI), {signal}).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
-      if (disposed) throw aborted();
-      if (bytes) await sharper(model, bytes, renderer).catch(() => {});
-      if (disposed) throw aborted();
-    }
     const bounds = new Box3().setFromObject(model);
     const size = bounds.getSize(new Vector3());
     const span = Math.max(size.x, size.y, size.z);

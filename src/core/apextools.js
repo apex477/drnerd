@@ -44,9 +44,9 @@ function run(name, input, env) {
         return {result:context.hits.length?context.text:
           'No matching notes in the fellow\'s reference library. Grounded mode leaves the question bank out.',cite:context.hits};
       }
-      const hits=env.search(query,{limit:n});
+      const byId=Object.fromEntries(env.pool().map(q=>[q.id,q]));
+      const hits=env.search(query,{limit:n}).filter(h=>h.meta.kind==='r'||Object.prototype.hasOwnProperty.call(byId,h.meta.id));
       if(!hits.length) return {result:'No matching items in the bank.'};
-      const byId=Object.fromEntries(ALL_Q.map(x=>[x.id,x]));
       const REF=env.refs(), clip=env.clip, fence=env.fence();
       const rows=hits.map(h=>{
         if(h.meta.kind==='r'){

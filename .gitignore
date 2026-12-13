@@ -86,3 +86,9 @@ memorizer/samples/
 # a handoff written during a run over the bank would carry question text into
 # a tracked file, which is the one thing scripts/leak-guard.js exists to stop.
 .handoff/
+
+# Android upload keys and local Bubblewrap output
+/android/*.keystore
+/android/*.jks
+/android/build/
+*.aab

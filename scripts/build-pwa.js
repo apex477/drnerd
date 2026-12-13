@@ -1115,7 +1115,6 @@ step('correct the head for a build that has a network', () => {
 /* Prepare the hero before replacing the previous release. An explicit empty
    override packages the anatomical-only variant. */
 const medicalAsset = require('./medical-asset').loadMedicalAsset(process.env.SYSTOLE_HERO_GLB);
-const medicalInspect = medicalAsset ? require('./medical-asset').loadInspectColour(process.env.SYSTOLE_HERO_GLB) : null;
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, 'icons'), { recursive: true });
 /* contentManifest and SRC_DIGEST are read at the top of this file, where the
@@ -1142,14 +1141,43 @@ let medicalPaths, medicalViewer, medicalLibrary;
 if (medicalAsset) {
   medicalLibrary = medicalFile(medicalVendor, 'three-gltf-', '.js');
   medicalViewer = fs.readFileSync(path.join(ROOT,'src/ui/medical-viewer.mjs'), 'utf8').replace('./three-gltf.js', './' + medicalLibrary);
-  medicalPaths = { model: medicalFile(medicalAsset, './content/medical-heart-', '.glb'),
+  medicalPaths = { model: medicalFile(medicalAsset.hero, './content/medical-heart-', '.glb'),
+    inspect: medicalFile(medicalAsset.inspect, './content/medical-heart-', '.glb'),
     viewer: medicalFile(medicalViewer, './vendor/medical-viewer-', '.js') };
-  // Inspect's 2048 px colour (docs/DESIGN-PLAN.md, H2): its own file, fetched only when Inspect opens.
-  if (medicalInspect) medicalPaths.inspect = medicalFile(medicalInspect, './content/medical-heart-', '.jpg');
   fs.mkdirSync(path.join(DIST,'vendor'), { recursive: true });
   fs.writeFileSync(path.join(DIST,'vendor',medicalLibrary), medicalVendor);
   appCode = 'window.HERO_MEDICAL_ASSET=' + JSON.stringify(medicalPaths) + ';\n' + appCode;
 }
+// Keep the identity out of the cached shell, local storage and public builds.
+function showStudyAttribution() {
+  const mark = document.createElement('div');
+  mark.setAttribute('aria-hidden', 'true');
+  mark.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;pointer-events:none;' +
+    'z-index:2147483646;opacity:.09;overflow:hidden;color:currentColor';
+  const label = document.createElement('span');
+  label.style.cssText = 'transform:rotate(-27deg);font:bold 14px sans-serif;text-align:center;white-space:pre-line';
+  mark.appendChild(label);
+  document.body.appendChild(mark);
+  let sequence = 0;
+  async function refresh() {
+    const current = ++sequence;
+    label.textContent = '';
+    try {
+      const res = await fetch('/api/apex/identity', { cache: 'no-store', redirect: 'error' });
+      if (!res.ok) return;
+      const user = await res.json();
+      if (current === sequence && user.email) label.textContent = user.owner + '\n' + user.email;
+    } catch (_) { /* Offline study stays available. */ }
+  }
+  window.addEventListener('online', refresh);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { sequence++; label.textContent = ''; }
+    else refresh();
+  });
+  refresh();
+}
+if (!PUBLIC) appCode += '\n;(' + showStudyAttribution.toString() + ')();\n';
+
 const shellDigest = crypto.createHash('sha256')
   .update(html).update(appCode).digest('hex').slice(0, 16);
 const BUILD_ID = crypto.createHash('sha256')
@@ -1317,8 +1345,8 @@ fs.copyFileSync(path.join(ROOT, 'docs', 'vendor', 'perfect-freehand', 'LICENSE')
 
 if (medicalPaths) {
   fs.mkdirSync(path.join(DIST,'content'), { recursive: true });
-  fs.writeFileSync(path.join(DIST, medicalPaths.model), medicalAsset);
-  if (medicalPaths.inspect) fs.writeFileSync(path.join(DIST, medicalPaths.inspect), medicalInspect);
+  fs.writeFileSync(path.join(DIST, medicalPaths.model), medicalAsset.hero);
+  fs.writeFileSync(path.join(DIST, medicalPaths.inspect), medicalAsset.inspect);
   fs.writeFileSync(path.join(DIST, medicalPaths.viewer), medicalViewer);
   fs.copyFileSync(path.join(ROOT,'docs/vendor/three/LICENSE'), path.join(DIST,'vendor/three-LICENSE.txt'));
 }
@@ -1450,7 +1478,7 @@ function contentVersion(dir) {
   })(dir);
   const h = crypto.createHash('sha256');
   for (const rel of files.sort()) {
-    if (rel === 'manifest.json' || /^medical-heart-[0-9a-f]{12}\.(?:glb|jpg)$/.test(rel) || /^heart-mesh-[0-9a-f]+\.bin$/.test(rel) || /^splash-heart\/heart-[0-9a-f]{12}\.webp$/.test(rel)) continue;
+    if (rel === 'manifest.json' || /^medical-heart-[0-9a-f]{12}\.glb$/.test(rel) || /^heart-mesh-[0-9a-f]+\.bin$/.test(rel) || /^splash-heart\/heart-[0-9a-f]{12}\.webp$/.test(rel)) continue;
     const bytes = fs.readFileSync(path.join(dir, rel));
     h.update(rel + '\0' + bytes.length + '\0').update(bytes);
   }
@@ -1516,7 +1544,7 @@ const PRECACHE  = ['.', 'index.html', 'app.js', 'manifest.webmanifest', ${JSON.s
    Without this it would land in SHELL, be evicted by the next code deploy, and
    be re-fetched into CONTENT on first use: self-healing, but a 1.7 MB download
    nobody asked for. */
-const isContent = u => !/medical-heart-[0-9a-f]{12}\\.(?:glb|jpg)(?:[?#]|$)/.test(u) && (u.indexOf('content/') === 0 || u.indexOf('/content/') > -1);
+const isContent = u => !/medical-heart-[0-9a-f]{12}\\.glb(?:[?#]|$)/.test(u) && (u.indexOf('content/') === 0 || u.indexOf('/content/') > -1);
 const NICE_TO_HAVE = ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
                       ${JSON.stringify(fontAssets.map(([n]) => 'fonts/' + n)).slice(1, -1)},
                       ${JSON.stringify(heroAssets).slice(1, -1)}];

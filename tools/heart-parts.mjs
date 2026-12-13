@@ -27,8 +27,9 @@ const source = await io.read(sourceFile);
 const asset = doc.getRoot().getAsset(), credit = source.getRoot().getAsset();
 asset.extras = credit.extras;
 asset.generator = 'Systole tools/heart-parts (Blender, glTF-Transform)';
-// As the bundled GLB: 16-bit positions, normals and texture coordinates.
-await doc.transform(quantize({quantizePosition: 16, quantizeNormal: 16, quantizeTexcoord: 16}));
+/* 16-bit positions and texture coordinates, as the bundled GLB had; 8-bit normals (half a degree), which keeps the
+   parts' extra vertices inside the budgets of both baked levels (scripts/medical-asset.js). */
+await doc.transform(quantize({quantizePosition: 16, quantizeNormal: 8, quantizeTexcoord: 16}));
 await io.write(outFile, doc);
 
 const bytes = fs.readFileSync(outFile);

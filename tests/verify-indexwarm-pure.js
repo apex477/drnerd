@@ -67,7 +67,7 @@ const copy = o => JSON.parse(JSON.stringify(o));
 function sandbox(b, channel) {
   const queue = [];
   let now = 0, tokCalls = 0;
-  const ctx = { ALL_Q: copy(b.ALL_Q), REF: copy(b.REF), console, performance: { now: () => ++now }, setTimeout: f => { queue.push(f); return queue.length; }, clearTimeout: () => {} };
+  const ctx = { POOL: copy(b.ALL_Q), REF: copy(b.REF), console, performance: { now: () => ++now }, setTimeout: f => { queue.push(f); return queue.length; }, clearTimeout: () => {} };
   /* The page yields with a message where it can (a timer that sets itself again is held to 4 ms) and with a timer where it cannot.
      The channel here is a queue of the same kind, so both ways are run by hand, and the suite runs once through each. */
   if (channel) ctx.MessageChannel = function () { const self = this; this.port1 = { onmessage: null }; this.port2 = { postMessage: () => { queue.push(() => self.port1.onmessage({})); } }; };
@@ -101,7 +101,7 @@ for (const channel of [false, true]) {
     const order = sandbox(bank(5, 4), channel); order.ctx.buildIndex();
     const keys = order.state().IDX.docs.map(d => d.key);
     ok('documents are indexed in the order the library holds them: the questions, then the notes',
-       JSON.stringify(keys) === JSON.stringify([...order.ctx.ALL_Q.map(q => 'q:' + q.id), ...order.ctx.REF.map(r => 'r:' + r.id)]), keys.join(' '));
+       JSON.stringify(keys) === JSON.stringify([...order.ctx.POOL.map(q => 'q:' + q.id), ...order.ctx.REF.map(r => 'r:' + r.id)]), keys.join(' '));
   }
 
   head(`${mode}: it really is cut into slices`);

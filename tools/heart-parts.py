@@ -126,6 +126,8 @@ for f in taken:
             vmap[v] = gear_bm.verts.new(v.co)
         vs.append(vmap[v])
     g = gear_bm.faces.new(vs)
+    # Shaded as the scan was: a new face is flat, and a flat gear exported every corner as a vertex of its own.
+    g.smooth = f.smooth
     for l_in, l_out in zip(f.loops, g.loops):
         l_out[uv_out].uv = l_in[uv_in].uv
 bmesh.ops.delete(bm, geom=taken, context='FACES_ONLY')

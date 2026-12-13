@@ -1,5 +1,8 @@
 # Systole design plan: the brass heart, themes, layout and fixtures
 
+> **Status, 13 December 2026** (master at `fc14923`): sections A to E are done in the cloud, F2 has its cloud half
+> (#688). What is left is in section H below. The rest of this document is the plan as written on 9 December.
+
 > Proposed plan, 9 December 2026. Surveyed on the synthetic build of `faacbdd` in Chromium at iPad and phone sizes;
 > rechecked against master at `6627900` before it was committed. File and line references will drift: re-read the
 > code before acting on one. Each task names a model and effort, as `docs/ROADMAP-NOTES.md` section 7 does.
@@ -76,8 +79,16 @@ nearer (to 2.5 times), the arrows turn it from the keyboard, and it draws only w
 stand on the gauge (left ventricular pressure, the Wiggers cycle), the exhaust (stroke volume and output, the
 pressure–volume loop), the large gear (the conduction system, the Rhythm Lab) and the aortic arch (the great vessels,
 Echo Studio); one facing away is hidden. Their points were found as the dial's was, the gauge's within .007 of B3's.
-It is a second viewer with its own WebGL context, given back on close. Still to do: the 2048 px texture for this view
-(H2, on the laptop) and a session on the iPad.
+It is a second viewer with its own WebGL context, given back on close. A session on the iPad remains.
+
+*Done (December 2026), H1:* the build reads the metal and polish from the scan's colour and packs them into the
+model. The viewer uses the embedded finish on Home and in Inspect. `verify-heartasset-pure` compares its pixels
+with the original arithmetic and checks that the viewer no longer reads the colour back.
+
+*Done (December 2026), H2:* Home draws the smaller colour. Only opening Inspect loads the larger one.
+The split build keeps it out of the shell and the service worker's install list. The single file carries both
+models and decodes the larger one on demand. `verify-heartasset-pure` holds the budgets in `scripts/medical-asset.js`,
+and the Home and split-build checks watch the requests and the decoded colours.
 
 *Done (December 2026), H3, in the cloud:* the bundled GLB is cut, not the R2 master: `tools/heart-parts.py` (Blender, or
 the bpy module) takes the large gear out of the scan's one fused surface by geometry (its cylinder, in front of the
@@ -86,14 +97,6 @@ Needle are pivots on the gear's axis and the dial's normal, each with one mesh, 
 `tools/heart-parts.mjs` quantizes it and carries the credit over, within the mesh and transfer budgets. The viewer
 rests the needle at 0 mmHg and Inspect opens it where the hero's gauge last stood; the hero keeps its overlay. The lever
 across the gear's rim is fused to it and turns with it. Turning them live is H4.
-
-*Done (December 2026), H1 and H2, in the cloud:* the finish is baked, not made at each mount: `tools/heart-texture.mjs`
-runs `tools/heart-finish.js` (the viewer's arithmetic, moved) over the colour in Chromium and writes the map into the GLB
-as its metal-roughness texture, a PNG at 512 px rather than 1024: lossless was needed (as a JPEG the metal channel moved far
-beyond the tolerance) and at 1024 the PNG broke the 3 MiB budget. The viewer reads no pixel. The hero's GLB carries the
-colour at 1024 px; Inspect alone loads the 2048 px JPEG, the original bytes, as `content/medical-heart-*.jpg` in the
-split build (not precached) or decoded from the single file when it opens. The build only packages: it needs no
-browser, so CX-1's bake-in-the-build became a tool run once, and the packager refuses a model without the map.
 
 *Done (December 2026), H4, in the cloud, off by default:* Settings' Home heart Motion has "Beating, live 3D". While the
 heart moves, the model is drawn at most 30 times a second: the needle (H3) at the ventricle's pressure, the gear a tooth
@@ -209,10 +212,10 @@ the end.
 | B3 Live gauge needle | Cloud | Angle maps pressure; needle pixels move | opus, high | |
 | B4 Rhythm behaviour table | Cloud | Each rhythm's output asserted | sonnet, medium | PEA |
 | B5 Inspect the engine | Cloud, then iPad | WebKit CI and a session on the iPad | fable, xhigh; opus, high | Yes or no |
-| H1 Bake the metal map at build time | Laptop (R2) | Runtime loop gone; same pixels within a tolerance | opus, high | |
-| H2 Hero and inspect levels of detail | Laptop | Budgets in `scripts/medical-asset.js` | opus, high | |
-| H3 Gears and needle as their own nodes | Laptop (Blender) | Named nodes; four draws at most | opus, high | Yes or no |
-| H4 Live 3D beat on demand | Cloud, then iPad | Battery readings (E5) | opus, high | After E5 |
+| H1 Bake the metal map at build time | Cloud (bundled GLB); laptop re-run on the R2 master | Runtime loop gone; same pixels within a tolerance | opus, high | Done (see B) |
+| H2 Hero and inspect levels of detail | Cloud, from the bundled colour | Budgets in `scripts/medical-asset.js` | opus, high | Done (see B) |
+| H3 Gears and needle as their own nodes | Cloud (Blender's bpy) | Named nodes; four draws at most | opus, high | Done (see B) |
+| H4 Live 3D beat on demand | Cloud, then iPad | Battery readings (E5) | opus, high | Done, off by default; E5 decides more |
 | D2 Foundry | Cloud | `verify-ink` and the palette checks | sonnet, medium | Yes or no |
 | D3 Picker with previews | Cloud | Accessibility and tap suites | opus, high | |
 | D4 Auto pairs | Cloud | The pre-paint map holds each pair | opus, high | Yes or no |
@@ -229,6 +232,19 @@ the end.
 5. Foundry, a seventeenth theme.
 6. Auto pairs.
 7. Contrast on pixels: `verify-contrast` was removed at the owner's request; D1 and D2 lean on pure checks.
+
+## H. What is left, and who does it (13 December 2026)
+
+| Item | Where | Who |
+|---|---|---|
+| H1 Bake the metal map at build time | Cloud: the bundled GLB is CC BY and in the repository, so the bake needs no R2 | Codex, CX-1 PR 1 (`docs/CODEX-TASKS.md`) |
+| H2 Hero 1024 px and Inspect 2048 px levels | Cloud, from the bundled 2048 px colour | Codex, CX-1 PR 2, after PR 1 |
+| H3 Gears and needle as their own nodes | Cloud, Blender's bpy | Done (owner said yes) |
+| H4 Live 3D beat on demand | Cloud, then iPad | Done behind a setting; E5's readings decide any default |
+| B5 Inspect the engine on a real iPad | iPad | Owner, one session |
+| F2 Real lengths, laptop half | Laptop, private export, numbers only | Owner's laptop session |
+
+The re-run of H1's bake against the R2 master happens on the laptop at the next private build; nothing else here needs it.
 
 The mechanical heart is "Heart of the Problem – medical" by Brian Trepanier, CC BY 4.0
 (`assets/medical-heart/ATTRIBUTION.md`).

@@ -15,8 +15,7 @@
  */
 'use strict';
 const path = require('path');
-const fs = require('fs');
-const { launch, isEngineNoise, engineName } = require('./_engine');
+const { launch, isEngineNoise } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
 const { booted, quiet, settled, watchTransitions } = require('./_render.js');
 
@@ -42,6 +41,8 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   page.on('console', m => { if (m.type() === 'error' && !isEngineNoise(m.text())) errors.push(m.text()); });
   page.on('dialog', d => d.dismiss());
   await watchTransitions(page);
+  const {watchLevels, checkLevels} = require('./_medical-heart');
+  const levels = await watchLevels(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -283,34 +284,6 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
        Where software GL draws the page under 30 frames a second, the bound below cannot fail: the throttle itself is held
        in verify-heroheart-pure (liveDue, at 60 and 120 Hz).
        Two seconds and twenty animation frames, whichever ends later, as above. */
-    /* H1 (docs/DESIGN-PLAN.md): the finish baked into the GLB is tools/heart-finish.js's arithmetic over the 2048 px colour
-       drawn at the map's size, as the viewer computed it at every mount before. Recomputed here from the same colour, it
-       matches within a mean of 1/255 a channel and 3/255 at any pixel. Chromium only: the bake was drawn in Chromium, and
-       another engine resamples the colour with its own filter. */
-    if (loaded && engineName() === 'chromium') {
-      head('the baked finish (H1)');
-      const glb = fs.readFileSync(path.join(__dirname, '../assets/medical-heart/heart.glb'));
-      const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12))), bin = glb.subarray(20 + glb.readUInt32LE(12) + 8);
-      const mr = json.materials[0].pbrMetallicRoughness.metallicRoughnessTexture, view = json.bufferViews[json.images[json.textures[mr.index].source].bufferView];
-      const map = bin.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength).toString('base64');
-      const colour = fs.readFileSync(path.join(__dirname, '../assets/medical-heart/heart-2048.jpg')).toString('base64');
-      // The page decodes and draws, as the viewer's loader does; the arithmetic runs here, from the one copy of it.
-      const { finish, SIZE } = require('../tools/heart-finish.js');
-      const drawn = await page.evaluate(async ({ map, colour, size }) => {
-        const decode = async (b64, type) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-          return createImageBitmap(new Blob([u], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
-        const read = (image) => { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true });
-          x.drawImage(image, 0, 0, size, size); const d = x.getImageData(0, 0, size, size).data; let s = '';
-          for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000)); return btoa(s); };
-        return { colour: read(await decode(colour, 'image/jpeg')), map: read(await decode(map, 'image/png')) };
-      }, { map, colour, size: SIZE });
-      const want = finish(new Uint8ClampedArray(Buffer.from(drawn.colour, 'base64'))), got = Buffer.from(drawn.map, 'base64');
-      let sum = 0, max = 0, n = 0;
-      for (let i = 0; i < got.length; i += 4) for (const k of [1, 2]) { const e = Math.abs(got[i + k] - want[i + k]); sum += e; n++; if (e > max) max = e; }
-      const baked = { size: SIZE, pixels: got.length / 4, mean: +(sum / n).toFixed(3), max };
-      ok('H1: the baked finish is the finish arithmetic over the colour, within 1/255 on average and 3/255 at any pixel',
-         baked.pixels === SIZE * SIZE && baked.mean <= 1 && baked.max <= 3, JSON.stringify(baked));
-    }
     if (loaded) {
       head('the live heart (H4)');
       // A precondition, as for B4 above: Home's rhythm rotation is held, so each window is the rhythm under test.
@@ -348,11 +321,12 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     if (loaded) {
       head('Inspect the engine');
       const insp = () => page.evaluate(() => MedicalHeart.inspected());
-      const decodedBefore = await page.evaluate(() => MedicalHeart.inspectDecoded());
       await page.evaluate(() => openSettings());
+      const beforeInspect = await levels();
       await page.locator('#generalSettings [data-action="inspectEngine"]').click();
       await page.waitForFunction(() => { const s = MedicalHeart.inspected(); return s && (s.ready || s.failed); }, null, { timeout: 60000 }).catch(() => {});
       await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      checkLevels(ok, beforeInspect, await levels());
       const opened = await page.evaluate(() => {
         const box = document.getElementById('inspectEngine'), s = MedicalHeart.inspected(), c = box && box.querySelector('.inspect-model').getBoundingClientRect();
         const spots = box ? [...box.querySelectorAll('.inspect-spot')].map(b => { const r = b.getBoundingClientRect(), p = s.parts && s.parts[b.dataset.spot];
@@ -364,11 +338,6 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
          opened.box && !opened.settings && opened.full && opened.ready === true && opened.draws === 1, JSON.stringify(opened));
       ok('the gauge, the exhaust, the gears and the pipes each have a hotspot a finger can take, on its part',
          opened.spots.length === 4 && opened.spots.every(p => p.shown && p.off <= 1.5), JSON.stringify(opened.spots));
-      /* H2: Inspect draws the 2048 px colour, the hero the 1024 px one in its GLB; the single file decodes the large copy
-         only now, Inspect being open (it was not, read before Inspect opened: decodedBefore). */
-      const level = await page.evaluate(() => ({ inspect: MedicalHeart.inspected().model?.colour, hero: MedicalHeart.model()?.colour, decoded: MedicalHeart.inspectDecoded() }));
-      ok('H2: Inspect draws the 2048 px colour, decoded only when it opened; the hero draws the 1024 px one',
-         decodedBefore === false && level.decoded === true && level.inspect === 2048 && level.hero === 1024, JSON.stringify({ decodedBefore, ...level }));
       // H3: the GLB's gear and needle are pivots the viewer found, and the frame drew the model in four calls at most.
       const model = (await insp()).model;
       ok('the model carries its gear and needle as parts, and its frame took four draw calls at most',
@@ -1027,6 +996,23 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   const misfit=every.filter(x=>!x.shown||x.opts<2||x.needs>x.room+1||x.short);
   ok('1024x768: every question the day can pick shows all its options without scrolling its card, each a finger tall',
      every.length>=20&&misfit.length===0,JSON.stringify({questions:every.length,misfit:misfit.length,worst:misfit.slice(0,3)}));
+  // Exercise the stem and option limits together even on banks with only short choices.
+  const longCard = await page.evaluate(() => {
+    const sample = { id: 'layout-probe', ci: 0, s: 'clinical observation '.repeat(11).trim(),
+      o: [...'ABCDE'].map(l => ({ l, t: 'example option '.repeat(4) + 'example' })) };
+    const [item] = DailyQ.eligible([sample]);
+    if (!item) return null;
+    const card = document.getElementById('dailyQ');
+    card.outerHTML = DailyQ.html(item, {}, todayISO(), { e, icon, hasPeers });
+    const body = document.querySelector('#dailyQ .dq-body');
+    const heights = [...body.querySelectorAll('.dq-opt')].map(el => el.getBoundingClientRect().height);
+    const result = { room: body.clientHeight, needs: body.scrollHeight, heights };
+    dailyPaint();
+    return result;
+  });
+  ok('1024x768: a long eligible stem and five wrapped options fit together',
+     longCard && longCard.room > 0 && longCard.needs <= longCard.room + 1 &&
+     longCard.heights.length === 5 && longCard.heights.every(h => h >= 44), JSON.stringify(longCard));
   /* The first day (the owner's choice, December 2026): the welcome took its row from the pearl and the question, and the
      question's options scrolled in a card 109px short at 1024x768. Beside a pearl the welcome now takes the question's
      place, and Got it brings the question in, the keyboard on its first option. Nothing is squeezed and nothing scrolls. */

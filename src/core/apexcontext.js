@@ -64,7 +64,7 @@ function retrieved(userText,q,env){
         `title: ${env.safe(r.title||'Untitled')}${r.tags?'\n    tags: '+env.safe(r.tags):''}`,
         env.clip(r.body,1500));
     } else {
-      const o=byId[h.meta.id]; if(!o) continue;
+      const o=byId[h.meta.id]; if(!o||o.bad) continue;
       block=`--- RELATED ITEM ${o.ch}, question ${o.n}\nAsked: ${env.clip(o.s,320)}\nCorrect answer: ${o.o[o.ci].t}\n${env.bankBy()?env.bankBy()+'commentary':'Commentary'}: ${env.clip(o.ex,900)}`;
     }
     if(used+block.length>env.ctxBudget()) break;

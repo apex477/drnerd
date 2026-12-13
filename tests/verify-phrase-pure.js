@@ -84,13 +84,13 @@ const DOCS = [
   { key: 'r:common', text: `cmzz note on heart failure ${filler('cm', 60)}`, meta: { kind: 'r', id: 'common' } },
 ];
 
-/* The page's buildIndex() reads ALL_Q and REF, so the documents go in as
+/* The page's buildIndex() reads POOL and REF, so the documents go in as
    those: a question's text as its stem, a note's as its body. */
 function load(code) {
-  const ALL_Q = DOCS.filter(d => d.meta.kind === 'q')
+  const POOL = DOCS.filter(d => d.meta.kind === 'q')
     .map((d, i) => ({ id: d.meta.id, s: d.text, o: [], ci: 0, ex: '', ch: '', n: i + 1 }));
   const REF = DOCS.filter(d => d.meta.kind === 'r').map(d => ({ id: d.meta.id, title: '', tags: '', body: d.text }));
-  const ctx = { ALL_Q, REF, console };
+  const ctx = { POOL, REF, console };
   vm.runInNewContext(code + '\n;this.search=search;', ctx);
   return ctx;
 }
@@ -150,7 +150,7 @@ head('the stemmer keeps its answers and the tokenizer skips a trim it does not n
      only when the token has one. Both are claims about speed that must not move a token, so the tokenizer is held to the one
      it was, written out here from the page's own stemWord(), stopwords and short list (src/core/terms.js): on invented text, and on every kind
      of end a token can have. */
-  const k = { ALL_Q: [], REF: [], console };
+  const k = { POOL: [], REF: [], console };
   vm.runInNewContext(RANKER + '\n;this.tok=tok;this.stem=stem;this.stemWord=stemWord;this.STOP=Terms.STOP;this.SHORTOK=Terms.SHORTOK;', k);
   const slowTok = text => {
     const out = [];

@@ -26,6 +26,7 @@ module.exports = async function mechanicalHeart(browser, target, ok) {
       window.fetch=function(input,init){ const u=String(input&&input.url||input); if(u.startsWith('blob:')) window.__blobFetches.push(u); return f.call(this,input,init); };
     });
     const page = await ctx.newPage(), anatomy = [];
+    const levels = await watchLevels(page);
     page.on('request',r=>{
       const p=new URL(r.url()).pathname;
       if(p.includes('/heart-scan/')||/\/heart-mesh-[\w-]+\.bin$/.test(p)) anatomy.push(p);
@@ -170,5 +171,59 @@ module.exports = async function mechanicalHeart(browser, target, ok) {
       });
       ok('at '+width+'px the model silhouette and its one control, the heart, fit inside the hero',fit.area>.025&&!fit.clipped&&fit.stage&&fit.controls,JSON.stringify(fit));
     }
+
+    await page.evaluate(() => openSettings());
+    const before = await levels();
+    // This context blocks workers. Check the install list as well as page requests.
+    const worker = await (await fetch(new URL('sw.js', target))).text();
+    before.precached = before.url && worker.includes(new URL(before.url).pathname.split('/').pop());
+    await page.locator('#generalSettings [data-action="inspectEngine"]').click();
+    await page.waitForFunction(() => MedicalHeart.inspected()?.ready, null, {timeout: 60000}).catch(() => {});
+    checkLevels(ok, before, await levels());
   } finally { await ctx.close(); }
 };
+
+// Observe the two colour decodes independently of the viewer's own state.
+// The single file carries both strings but only Inspect may decode the large one.
+async function watchLevels(page) {
+  const requests = [];
+  page.on('request', r => {
+    if (r.url().includes('.glb')) requests.push(r.url());
+  });
+  await page.addInitScript(() => {
+    const bitmap = window.createImageBitmap, decode = window.atob;
+    window.__heartColours = [];
+    window.__inspectReads = 0;
+    window.atob = function(value) {
+      if (value && value === window.HERO_MEDICAL_INLINE?.inspect) window.__inspectReads++;
+      return decode.call(this, value);
+    };
+    window.createImageBitmap = async function(...args) {
+      const image = await bitmap.apply(this, args);
+      if (args[0]?.type === 'image/jpeg') window.__heartColours.push([image.width, image.height]);
+      return image;
+    };
+  });
+  return async () => {
+    const state = await page.evaluate(() => {
+      const config = window.HERO_MEDICAL_ASSET;
+      return {single: config.model.startsWith('inline:'), inline: !!(config.inline || window.HERO_MEDICAL_INLINE),
+        url: config.inspect && new URL(config.inspect, document.baseURI).href,
+        colours: window.__heartColours, reads: window.__inspectReads};
+    });
+    state.requests = requests.filter(url => url === state.url).length;
+    return state;
+  };
+}
+
+function checkLevels(ok, before, after) {
+  const has = (state, size) => state.colours.some(([w, h]) => w === size && h === size);
+  ok('Home loads only the small colour and Inspect alone loads the large one',
+    has(before, 1024) && !has(before, 2048) && has(after, 2048) &&
+    (before.single ? before.inline && before.reads === 0 && after.reads === 1 :
+      !!before.url && !before.inline && !before.precached && before.requests === 0 && after.requests === 1),
+    JSON.stringify({before, after}));
+}
+
+module.exports.watchLevels = watchLevels;
+module.exports.checkLevels = checkLevels;
