@@ -31,6 +31,21 @@
     "claude-code-setup@synced": false,
     "claude-memory@synced": false,
     "skill-creator@synced": false,
-    "pptx-deck@synced": false
+    "pptx-deck@synced": false,
+    "swiftui-app-design@synced": false,
+    "liquid-glass@synced": false,
+    "unreal-engine-skills-for-claude-code@synced": false,
+    "meshy-3d-agent@synced": false,
+    "aws-serverless@synced": false,
+    "automate@synced": false,
+    "engineering@synced": false,
+    "plugin-dev@synced": false,
+    "adaptive-agent@synced": false,
+    "diagrams@synced": false,
+    "code-review@synced": false,
+    "claude-code-toolkit@synced": false,
+    "axe-accessibility@synced": false,
+    "agent-memory@synced": false,
+    "vectorlab-ux-skills@synced": false
   }
 }
