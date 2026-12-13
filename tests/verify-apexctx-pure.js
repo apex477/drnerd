@@ -236,6 +236,7 @@ head('grounded retrieval ranks notes before bank results can crowd them out');
     s: (query + ' ').repeat(8), ex: 'BANK-ONLY-ANSWER-SENTINEL' }));
   w.ALL_Q.push(...Array.from({ length: 300 }, (_, i) => ({ ...other, id: 'FILL_' + i,
     s: 'Unrelated invented background', ex: 'Background detail.' })));
+  w.POOL = w.ALL_Q.filter(item => !item.bad);
   w.REF.push({ id: 'note-alpha', title: 'Alpha reference', source: 'Invented source',
     body: 'Alpha is the topic of this invented note. ' + 'Unrelated filler detail. '.repeat(100) });
   // Fixture precondition, not a passing product check: mixed ranking must lose the note,

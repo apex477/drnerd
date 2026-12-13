@@ -1,0 +1,21 @@
+{
+  "packageId": "com.systole.app",
+  "host": "${SYSTOLE_PUBLIC_HOST}",
+  "name": "Systole — Cardiology Board Review",
+  "launcherName": "Systole",
+  "display": "standalone",
+  "orientation": "any",
+  "themeColor": "#EFF3F8",
+  "themeColorDark": "#EFF3F8",
+  "navigationColor": "#EFF3F8",
+  "backgroundColor": "#EFF3F8",
+  "startUrl": "/",
+  "iconUrl": "https://${SYSTOLE_PUBLIC_HOST}/icons/icon-512.png",
+  "maskableIconUrl": "https://${SYSTOLE_PUBLIC_HOST}/icons/icon-maskable-512.png",
+  "webManifestUrl": "https://${SYSTOLE_PUBLIC_HOST}/manifest.webmanifest",
+  "fullScopeUrl": "https://${SYSTOLE_PUBLIC_HOST}/",
+  "enableNotifications": false,
+  "splashScreenFadeOutDuration": 300,
+  "appVersion": "1",
+  "appVersionCode": 1
+}

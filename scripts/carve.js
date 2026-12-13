@@ -46,7 +46,7 @@ function carve({ shell, from, to, name }) {
   if (name === SHELL) throw new Error('the shell cannot be carved into itself');
   /* repoSources() does not offer these as pieces, so a freeze would neither
      claim the file nor report it: the carve would be silently dropped. */
-  if (Slots.isMetadata(name.slice('app/'.length))) throw new Error(`"${name}" is a name the pieces of app/ skip (a dotfile, a dot-directory, Thumbs.db, desktop.ini)`);
+  if (Slots.skipPiece(name.slice('app/'.length))) throw new Error(`"${name}" is a name the pieces of app/ skip (legal pages, a dotfile, a dot-directory, Thumbs.db, desktop.ini)`);
   const lines = shell.split('\n');
   /* A shell ending in a newline splits to a last empty entry, which is not a line. */
   const total = shell.endsWith('\n') ? lines.length - 1 : lines.length;
@@ -177,7 +177,7 @@ function auditApp(root = ROOT) {
     if (typeof repo(kind, name) !== 'string') problems.push(`${kind}:${name} has no file in the repository, or none inside ${Slots.KIND_DIR[kind]}/`);
     if (kind === 'app') {
       cited.set(name, (cited.get(name) || 0) + 1);
-      if (Slots.isMetadata(name.slice('app/'.length))) problems.push(`${name} is cited, but it is a name the pieces of app/ skip: a freeze would not claim it`);
+      if (Slots.skipPiece(name.slice('app/'.length))) problems.push(`${name} is cited, but it is a name the pieces of app/ skip: a freeze would not claim it`);
     }
   }
   /* A token removed by hand leaves nothing for the loop above to see. A
@@ -187,7 +187,7 @@ function auditApp(root = ROOT) {
     if (p.required && !payloadSeen.get(p.name)) problems.push(`payload:${p.name} is required and the shell has 0 of it: assembling would write a build without it`);
   }
   const pieces = walk(path.join(root, 'app')).map(f => path.relative(root, f).split(path.sep).join('/'))
-    .filter(n => n !== SHELL && !Slots.isMetadata(n.slice('app/'.length))).sort();
+    .filter(n => n !== SHELL && !Slots.skipPiece(n.slice('app/'.length))).sort();
   for (const name of pieces) {
     const n = cited.get(name) || 0;
     if (n !== 1) problems.push(`${name} is cited by ${n} tokens: a piece is cited by exactly one`);

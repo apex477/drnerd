@@ -105,7 +105,12 @@ const sse = text => [
          library's vocabulary. Naming the note makes it the note both modes
          retrieve, so grounded must send its figure and open must not. */
       fire('explain this: ' + note.title);
-      await new Promise(r => setTimeout(r, 1600));
+      if (!aiBusy) throw new Error('Apex did not start the mocked turn');
+      const deadline = performance.now() + 30000;
+      while (aiBusy) {
+        if (performance.now() >= deadline) throw new Error('Apex still busy after 30 seconds');
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
       lastHits = [{ kind: 'r', id: note.id, title: note.title }];
       buildAI();
       const img = document.querySelector('.fig-strip .ai-fig img');
