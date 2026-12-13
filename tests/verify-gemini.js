@@ -687,6 +687,33 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
   ok('a key removed during hashing cannot switch the in-flight explanation to another route',
      !!connection&&connection.key==='synthetic-original-credential'&&connection.url.includes('generativelanguage.googleapis.com'));
 
+  head('automatic recovery from a retired model');
+  const recovery=await page.evaluate(async()=>{
+    const saved=window.fetch,old=AI.gemini,models=MODELS.gemini;
+    const config=localStorage.getItem(AI_CFG),menu=localStorage.getItem(GEM_MODELS_KEY);
+    const calls=[];
+    aiAbort=new AbortController();
+    AI.gemini={key:'synthetic',model:'gemini-retired'};
+    window.fetch=async(url,init)=>{
+      const name=String(url).includes('gemini-retired:')?'old':String(url).includes('gemini-9-flash:')?'new':'list';
+      calls.push(name);
+      if(init.headers['x-goog-api-key']!=='synthetic')throw new Error('credential changed');
+      if(name==='old')return new Response(JSON.stringify({error:{message:'models/gemini-retired is not found'}}),{status:404});
+      if(name==='list')return new Response(JSON.stringify({models:[{name:'models/gemini-9-flash',supportedGenerationMethods:['generateContent']}]}));
+      return new Response('data: '+JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:'Recovered'}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
+    };
+    try{
+      const result=await oneTurnGemini(null,[{role:'user',content:'Synthetic recovery'}],'');
+      return result.text==='Recovered' && calls.join(',')==='old,list,new' &&
+        JSON.parse(localStorage.getItem(AI_CFG)).gemini.model==='gemini-9-flash' &&
+        JSON.parse(localStorage.getItem(GEM_MODELS_KEY))[0][0]==='gemini-9-flash';
+    }finally{
+      window.fetch=saved;aiAbort=null;AI.gemini=old;MODELS.gemini=models;
+      for(const [k,v] of [[AI_CFG,config],[GEM_MODELS_KEY,menu]])if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);
+    }
+  });
+  ok('a retired model refreshes once and saves the replacement after its answer',recovery);
+
   head('large reference libraries retain exact cache identity');
   const largeLibrary=await page.evaluate(async()=>{
     const saved=REF;
