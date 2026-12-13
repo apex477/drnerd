@@ -53,6 +53,10 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '24'
+      - name: install the pinned Chromium for the mechanical heart bake
+        run: |
+          npm ci
+          npx playwright install --only-shell chromium
       # Why every commit, not the tree: ../../docs/BUILD.md#the-leak-guard-reads-every-commit-a-run-adds.
       - name: nothing licensed in any commit this run adds
         env:
@@ -448,6 +452,9 @@ jobs:
           })().catch(err => { console.error('FAIL pinned browser readiness: ' + err.message); process.exit(1); });
           NODE
       - if: ${{ !cancelled() }}
+        name: the baked mechanical heart finish and its pixel tolerance (3 checks)
+        run: node tests/verify-heartasset-pure.js
+      - if: ${{ !cancelled() }}
         name: the code-only deploy in a real browser — the loader shows the import screen and never asks the host for content, a refused package changes nothing, a good one launches the app on blob figures, the notes are served from the package, a replacement is whole or not at all, and a normal build is untouched (36 checks)
         run: node tests/verify-bankstore.js
       - if: ${{ !cancelled() }}
@@ -466,6 +473,10 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '24'
+      - name: install the pinned Chromium for the mechanical heart bake
+        run: |
+          npm ci
+          npx playwright install --only-shell chromium
       - name: build the app from app/systole.html around the synthetic export
         run: |
           node scripts/synthetic-export.js build/synthetic/export.html

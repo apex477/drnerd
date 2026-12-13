@@ -435,7 +435,7 @@ head('the split build packages a small local mechanical model');
      primitives.length === 1 && triangles > 0 && triangles <= 90000 && bytes.length <= 3 * 1024 * 1024,
      `${triangles} triangles, ${bytes.length} bytes`);
   ok('the GLB embeds the credited artist’s texture and has no external decoder requirement',
-     doc.images.length === 1 && doc.images[0].mimeType === 'image/jpeg' && Number.isInteger(doc.images[0].bufferView)
+     doc.images.length === 2 && doc.images[0].mimeType === 'image/jpeg' && Number.isInteger(doc.images[0].bufferView)
      && doc.asset.extras.author.includes('Brian Trepanier') && doc.asset.extras.license.includes('CC-BY-4.0')
      && (doc.extensionsRequired || []).every(ext => ext === 'KHR_mesh_quantization'));
   ok('the anatomical-only split build omits the mechanical asset', loadMedicalAsset('') === null);
