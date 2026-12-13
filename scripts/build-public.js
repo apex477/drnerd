@@ -77,6 +77,7 @@ function buildPublic(out, args) {
   run('scripts/build-pwa.js', [SHELL, '--no-content', '--public', '--content', CONTENT, '--out', DIST, '--package', SAMPLE]);
 
   fs.cpSync(path.join(ROOT, 'app', 'legal'), path.join(DIST, 'legal'), { recursive: true });
+  require('./assetlinks').writeAssetLinks(DIST);
   return original;
 }
 

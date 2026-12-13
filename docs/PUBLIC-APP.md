@@ -83,10 +83,77 @@ store reviewer.
    npx wrangler pages deploy build/public/dist --project-name systole-public
    ```
 
-5. **Android.** Generate a Trusted Web Activity with Bubblewrap from the
-   public site's manifest. Serve `/.well-known/assetlinks.json` with the
-   signing key's fingerprint, and build the AAB. The owner holds the
-   upload key; Play App Signing holds the app key.
+5. **Android.** Use the public HTTPS site from step 4. Choose your permanent Android
+   application ID before the first Play upload. Replace the placeholder
+   `com.systole.app` in `android/twa-manifest.json` if needed. The public build
+   reads that file's `packageId` for Digital Asset Links. Use that same ID in
+   Bubblewrap and Play Console.
+
+   From the repository root install the [Bubblewrap CLI](https://github.com/GoogleChromeLabs/bubblewrap/tree/main/packages/cli)
+   (commands checked with 1.28.1). Set the DNS name only, without a scheme,
+   path or trailing slash. Replace the example with your deployed host.
+
+   ```sh
+   npm i -g @bubblewrap/cli@1.28.1
+   export SYSTOLE_PUBLIC_HOST='replace-with-your-public-host.example'
+   ```
+
+   Choose **one** starting point. On first use, follow Bubblewrap's JDK and
+   Android SDK prompts. Keep the upload keystore and a secure backup outside
+   the checkout. Enter passwords at the prompts only.
+
+   * **New upload key or hosted manifest.** In a new directory outside the
+     repository run the following. Confirm the package ID, host and start
+     path. When asked, give the absolute path to your external upload
+     keystore and its alias. Bubblewrap can create the key for you.
+
+     ```sh
+     bubblewrap init --manifest "https://${SYSTOLE_PUBLIC_HOST}/manifest.webmanifest"
+     ```
+
+   * **Existing upload key and local template.** From the repository root,
+     generate a fresh local copy from the public build. The generator refuses
+     a missing host and will not overwrite your local manifest. The tracked
+     template can be refreshed after web manifest changes with
+     `node scripts/assetlinks.js --template`.
+
+     ```sh
+     npm run build:public
+     node scripts/assetlinks.js
+     cd android/build
+     ```
+
+     Add a top-level `"signingKey": {"path": "/absolute/path/to/upload.jks", "alias": "your-alias"}`
+     **only** in that ignored copy of `twa-manifest.json`. Run
+     `bubblewrap update --skipVersionUpgrade` there to generate the project.
+
+   In the generated project run `bubblewrap build`. Accept the Android build
+   tools licences if prompted. Keep `app-release-bundle.aab` for upload.
+   In Play Console create the app, enrol in [Play App Signing](https://developer.android.com/studio/publish/app-signing#app-signing-google-play)
+   and upload the signed bundle to an internal test release. Under **App integrity
+   → App signing**, copy the **SHA-256 certificate fingerprint of the app signing
+   key**. The upload key signs the bundle sent to Play. Play signs the app
+   installed on users' devices with the app signing key.
+
+   Back in the repository root set the fingerprint to the colon-separated
+   hex bytes from Play Console. For key rotation separate trusted fingerprints
+   with commas. Replace the project name and use the same byline choice as in
+   step 4. Set the variable for every public deployment that should verify the app.
+   An unset variable omits the file, and an invalid value stops the build.
+
+   ```sh
+   export SYSTOLE_ANDROID_SHA256='paste-the-Play-app-signing-SHA-256-here'
+   npm run build:public -- --byline keep
+   npx wrangler pages deploy build/public/dist --project-name systole-public
+   curl -i "https://${SYSTOLE_PUBLIC_HOST}/.well-known/assetlinks.json"
+   ```
+
+   Check for HTTP 200 directly, JSON content type and the chosen package ID.
+   In Google's [Digital Asset Links tester](https://developers.google.com/digital-asset-links/tools/generator)
+   enter the HTTPS origin, package ID and app signing fingerprint. Test
+   `delegate_permission/common.handle_all_urls`. Install from the Play test
+   track and confirm the verified origin opens without a browser toolbar.
+
 6. **Google Play.** A developer account ($25 once). The store listing,
    screenshots, data-safety form, content rating, and a closed test.
    Google requires new personal accounts to run a closed test with a
