@@ -74,7 +74,7 @@ function message(r, provider, j, viaRelay, e, now) {
   /* Pointing at the model menu is useless when every name in it is stale —
      which is the normal case once Google retires a generation. Pressing
      Connect is what rebuilds the menu from the live list. */
-  if(r.status===404&&provider==='gemini') return 'Google does not offer that model to your key. Open settings and press <b>Connect</b> again — the app will ask Google for the current list and pick one that works.';
+  if(r.status===404&&provider==='gemini') return 'Google does not offer that model to your key. Open settings and press Connect again — the app will ask Google for the current list and pick one that works.';
   if(r.status===404) return `That model is not available on ${name} right now — pick a different one in settings.`;
   if(r.status>=500) return `${name} is temporarily unavailable. Try again shortly, or choose another available model in Apex settings.`;
   return `API error ${r.status}. ${e(d)}`;

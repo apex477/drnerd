@@ -1854,7 +1854,15 @@ function apexInstruction(q,extra,explainOnly,format){ return ApexContext.instruc
 async function oneTurnClaude(q,wire,extra,explainOnly){ return ApexClaude.turn(q,wire,extra,explainOnly,APEX_WIRE_ENV); }
 /* One turn with Gemini, asked and read: src/core/geminiturn.js. */
 @@SLOT[src:src/core/geminiturn.js]@@
-const GEMINI_TURN_ENV={get cur(){ return cur; },get apexMessages(){ return apexMessages; },get ApexWire(){ return ApexWire; },get APEX_ASK(){ return APEX_ASK; },get TOOLS(){ return TOOLS; },get apexInstruction(){ return apexInstruction; },get explanationKey(){ return explanationKey; },get apexExplanationCache(){ return apexExplanationCache; },get geminiFetch(){ return geminiFetch; },get gemUrl(){ return gemUrl; },get gemHeaders(){ return gemHeaders; },get apexSessionLapsed(){ return apexSessionLapsed; },get APEX_LAPSED(){ return APEX_LAPSED; },get apiError(){ return apiError; },get relayAnswered(){ return relayAnswered; },get readApexStream(){ return readApexStream; },
+const GEMINI_TURN_ENV={
+  refreshModels:(key,signal)=>GeminiModels.list({...GEMINI_MODELS_ENV,fetch:(url,init)=>fetch(url,{...init,signal})},key),
+  rememberModels:(models,selection)=>{
+    Object.assign(AI.gemini,selection);
+    MODELS.gemini=models;
+    saveJSON(GEM_MODELS_KEY,models);
+    saveJSON(AI_CFG,AI);
+  },
+  get cur(){ return cur; },get apexMessages(){ return apexMessages; },get ApexWire(){ return ApexWire; },get APEX_ASK(){ return APEX_ASK; },get TOOLS(){ return TOOLS; },get apexInstruction(){ return apexInstruction; },get explanationKey(){ return explanationKey; },get apexExplanationCache(){ return apexExplanationCache; },get geminiFetch(){ return geminiFetch; },get gemUrl(){ return gemUrl; },get gemHeaders(){ return gemHeaders; },get apexSessionLapsed(){ return apexSessionLapsed; },get APEX_LAPSED(){ return APEX_LAPSED; },get apiError(){ return apiError; },get relayAnswered(){ return relayAnswered; },get readApexStream(){ return readApexStream; },
   get aiAbort(){ return aiAbort; },abortError:()=>new DOMException('Stopped','AbortError'),now:()=>Date.now(),byId:id=>document.getElementById(id)};
 async function oneTurnGemini(q,wire,extra,explainOnly=false){ return GeminiTurn.run(GEMINI_TURN_ENV,q,wire,extra,explainOnly); }
 async function readApexStream(r,reader){ return ApexWire.read(r,reader,APEX_WIRE_ENV); }

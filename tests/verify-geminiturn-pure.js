@@ -151,6 +151,46 @@ head('which model is asked');
   ok('and a new wire takes the tier\'s model as it is now', tool.fetched[2].url === 'gem:stream:gemini-3-flash:site', tool.fetched[2].url);
 }
 
+head('retired model recovery');
+{
+  const retired=(opts={})=>{
+    const w=world(),send=w.env.geminiFetch;
+    w.lists=0;
+    w.env.refreshModels=async(key,signal)=>{
+      w.lists++;
+      if(opts.stop)w.abort.abort();
+      if(opts.switch)w.connection={key:'other'};
+      return {models:opts.empty?[]:[['gemini-2.5-flash'],['gemini-3-flash'],['gemini-3-pro']]};
+    };
+    w.env.rememberModels=(models,selection)=>{w.saved=selection;};
+    w.env.geminiFetch=async(...args)=>{
+      const good=await send(...args);
+      if(w.fetched.length>1&&!opts.twice)return good;
+      const message=opts.route?'No such Apex route.':'models/gemini-2.5-flash is not found';
+      return new Response(J({error:{message}}),{status:404});
+    };
+    return w;
+  };
+  const w=retired(),answer=await w.turn(thread('Explain AS.'),true);
+  ok('hosted fallback rebuilds tiers and caches only under the working model',answer.outcome==='answer' &&
+    w.lists===1 && w.fetched.length===2 && w.keyed[1].model==='gemini-3-flash' &&
+    w.saved?.tiers.deep==='gemini-3-pro' && w.cache.size===1 && [...w.cache.keys()][0].includes('gemini-3-flash'));
+  for(const flag of ['stop','switch','route','empty','twice']){
+    const f=retired({[flag]:true});
+    const err=await f.turn(thread('Explain AS.')).then(()=>null,e=>e);
+    ok('bounded recovery: '+flag,!!err && f.fetched.length===(flag==='twice'?2:1) &&
+      f.lists===(flag==='route'?0:1) && !f.saved && (!['stop','switch'].includes(flag)||err.name==='AbortError'));
+  }
+  const t=world({replies:[sse([{functionCall:{name:'get_misses',args:{}}}])]});
+  const wire=thread('Explain AS.');
+  await t.turn(wire);
+  let refreshed=false;
+  t.env.refreshModels=async()=>{refreshed=true;return {models:[]};};
+  t.env.geminiFetch=async()=>new Response(J({error:{message:'models/gemini-2.5-flash is not found'}}),{status:404});
+  const err=await t.turn(wire).then(()=>null,e=>e);
+  ok('a tool continuation never changes models',!!err&&!refreshed);
+}
+
 head('the key, the signal and the body');
 {
   const w = world({ connection: { key: 'AIzaFirst', model: 'gemini-2.5-flash' }, duringMessages: w => { w.connection = Object.assign({}, w.connection, { key: 'AIzaSecond' }); } });

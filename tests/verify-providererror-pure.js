@@ -165,7 +165,7 @@ head('how long to wait, from the header first and the body second');
 head('a model that is gone, a provider that is down, and anything else');
 {
   const gone = say(404, err('models/gemini-1.0-pro is not found for API version v1beta'));
-  ok('a retired model points at Connect, which rebuilds the menu', /press <b>Connect<\/b> again/.test(gone) && !/pick a different one in settings/.test(gone), gone);
+  ok('a retired model points at Connect, which rebuilds the menu', /press Connect again/.test(gone) && !/[<>]/.test(gone) && !/pick a different one in settings/.test(gone), gone);
   ok('for a provider that is not Gemini a 404 points at the menu', /pick a different one in settings/.test(say(404, err('x'), { provider: 'other' })));
   ok('a 5xx is an outage, said as one', say(500, null) === 'Gemini is temporarily unavailable. Try again shortly, or choose another available model in Apex settings.' && say(503, err('overloaded')) === say(500, null));
   ok('anything else gives the status and the provider\'s words', say(418, err('I am a teapot')) === 'API error 418. I am a teapot', say(418, err('I am a teapot')));

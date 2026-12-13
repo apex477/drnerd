@@ -1,5 +1,5 @@
 /* ═════════════════════════════════════════════
-   geminiturn.js — one turn of Apex's conversation with Gemini: one request, streamed, read into a turn.
+   geminiturn.js — one turn of Apex's conversation with Gemini: a streaming request with one model recovery attempt.
 
    The thread is made into Gemini's contents, the request is asked of the model this turn's tier names
    (or of the model a tool continuation began on, whose thought signatures only it accepts), and the
@@ -36,43 +36,79 @@
 
 // A Gemini tool continuation carries thought signatures from its original model.
 const geminiToolModels=new WeakMap();
+// A missing relay route or an HTML sign-in page is not a retired model.
+async function missingModel(response,model){
+  try{
+    const {error}=await response.clone().json();
+    return !!model && typeof error?.message==='string' && error.message.includes(model) &&
+      /not found|not supported|no longer available|does not exist/i.test(error.message);
+  }catch(_){return false;}
+}
+
 async function oneTurnGemini(env,q,wire,extra,explainOnly=false){
   const {cur,apexMessages,ApexWire,APEX_ASK,TOOLS,apexInstruction,explanationKey,apexExplanationCache,geminiFetch,gemUrl,gemHeaders,apexSessionLapsed,APEX_LAPSED,apiError,relayAnswered,readApexStream}=env;
-  const connection=cur();
+  const connection=cur(),controller=env.aiAbort,selected=connection.model;
+  const unchanged=()=>controller===env.aiAbort && !controller.signal.aborted &&
+    cur()===connection && connection.key===requestKey && connection.model===selected;
   // Settings may replace a key while cache hashing yields. Keep the request
   // on the credential whose identity was hashed for this turn.
   const requestKey=connection.key, messages=await apexMessages(wire,q);
   const tierName=ApexWire.tier(messages,APEX_ASK.why);
-  const model=geminiToolModels.get(wire)||(!requestKey&&connection.tiers?.[tierName])||connection.model;
+  const pinned=geminiToolModels.get(wire);
+  const initial=pinned||(!requestKey&&connection.tiers?.[tierName])||selected;
   const contents=ApexWire.gemini.contents(messages);
-  const thinking=ApexWire.gemini.thinking(tierName,model);
-  const requestBody=ApexWire.gemini.request(apexInstruction(q,extra,explainOnly),
-      explainOnly?null:TOOLS, contents, 4096, thinking);
-  const cacheKey=explainOnly?await explanationKey(requestBody,model,requestKey):null;
-  if(env.aiAbort.signal.aborted) throw env.abortError();
-  const cached=cacheKey&&apexExplanationCache.get(cacheKey);
-  if(cached&&env.now()-cached.at<15*60*1000){
-    return {text:cached.text,raw:[],calls:[],outcome:'answer',reused:true};
+  // Keep the original messages and credential. Recompute thinking and cache
+  // identity for the replacement. Never move a tool continuation across models.
+  return attempt(initial,false);
+  async function attempt(model,retry){
+    const thinking=ApexWire.gemini.thinking(tierName,model);
+    const requestBody=ApexWire.gemini.request(apexInstruction(q,extra,explainOnly),
+        explainOnly?null:TOOLS, contents, 4096, thinking);
+    const cacheKey=explainOnly?await explanationKey(requestBody,model,requestKey):null;
+    if((retry&&!unchanged())||env.aiAbort.signal.aborted) throw env.abortError();
+    const cached=!retry&&cacheKey&&apexExplanationCache.get(cacheKey);
+    if(cached&&env.now()-cached.at<15*60*1000){
+      return {text:cached.text,raw:[],calls:[],outcome:'answer',reused:true};
+    }
+    const r=await geminiFetch(gemUrl('stream',model,requestKey),{
+      method:'POST', signal:env.aiAbort.signal,
+      headers:gemHeaders(requestKey,true),body:requestBody
+    },attempt=>{
+      const live=env.byId('aiLive');
+      if(live) live.textContent='Gemini is busy. Retrying ('+attempt+'/2)…';
+    });
+    if(apexSessionLapsed(r)) throw new Error(APEX_LAPSED);
+    if(!retry && !pinned && r.status===404 && await missingModel(r,model)){
+      if(!unchanged())throw env.abortError();
+      const found=await env.refreshModels(requestKey,controller.signal);
+      if(!unchanged())throw env.abortError();
+      if(found.error===APEX_LAPSED)throw new Error(APEX_LAPSED);
+      const models=found.models.filter(([id])=>id!==model && /^gemini-[a-z0-9.-]+$/i.test(id));
+      if(models.length){
+        const tutor=models.some(([id])=>id===selected)?selected:ApexWire.gemini.pick(models);
+        const selection={model:tutor};
+        if(!requestKey)selection.tiers=ApexWire.gemini.tiers(models,tutor);
+        const replacement=selection.tiers?.[tierName]||tutor;
+        const live=env.byId('aiLive');
+        if(live)live.textContent='Gemini model unavailable. Trying '+replacement+'…';
+        const result=await attempt(replacement,true);
+        if(unchanged() && (result.outcome==='answer'||result.outcome==='tool_calls'))
+          env.rememberModels(models,selection);
+        return result;
+      }
+    }
+    if(!r.ok) throw new Error(await apiError(r,'gemini'));
+    relayAnswered(r);
+    const stream=await readApexStream(r,ApexWire.gemini.reader);
+    const turn=ApexWire.gemini.finish(stream), text=turn.text;
+    if(turn.outcome==='tool_calls') geminiToolModels.set(wire,model);
+    if(cacheKey&&turn.outcome==='answer'&&turn.finishReason==='STOP'&&text.length<=50000&&text.trim()&&!env.aiAbort.signal.aborted){
+      apexExplanationCache.delete(cacheKey);
+      while(apexExplanationCache.size>=8) apexExplanationCache.delete(apexExplanationCache.keys().next().value);
+      apexExplanationCache.set(cacheKey,{text,at:env.now()});
+    }
+    return turn;
   }
-  const r=await geminiFetch(gemUrl('stream',model,requestKey),{
-    method:'POST', signal:env.aiAbort.signal,
-    headers:gemHeaders(requestKey,true),body:requestBody
-  },attempt=>{
-    const live=env.byId('aiLive');
-    if(live) live.textContent='Gemini is busy. Retrying ('+attempt+'/2)…';
-  });
-  if(apexSessionLapsed(r)) throw new Error(APEX_LAPSED);
-  if(!r.ok) throw new Error(await apiError(r,'gemini'));
-  relayAnswered(r);
-  const stream=await readApexStream(r,ApexWire.gemini.reader);
-  const turn=ApexWire.gemini.finish(stream), text=turn.text;
-  if(turn.outcome==='tool_calls') geminiToolModels.set(wire,model);
-  if(cacheKey&&turn.outcome==='answer'&&turn.finishReason==='STOP'&&text.length<=50000&&text.trim()&&!env.aiAbort.signal.aborted){
-    apexExplanationCache.delete(cacheKey);
-    while(apexExplanationCache.size>=8) apexExplanationCache.delete(apexExplanationCache.keys().next().value);
-    apexExplanationCache.set(cacheKey,{text,at:env.now()});
-  }
-  return turn;
 }
 
 /* An explanation's identity. It was the page's explanationKey() (roadmap E1); the page keeps that name, which the
