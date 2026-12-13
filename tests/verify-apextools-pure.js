@@ -80,6 +80,10 @@ head('searching, in open mode');
      r.result.includes('[qa] Valvular Disease item 3\nStem: Stem A') && r.result.includes('\nCorrect: right A\nCommentary: Commentary A') && !r.result.includes('x'.repeat(301)) && !r.result.includes('y'.repeat(801)));
   ok('a note goes in the same fence as the notes in the prompt, its title made safe and its body clipped to 900', r.result.includes('<<NOTE|the fellow\'s own note: safe:My note|900>>'));
   ok('and both are cited', JSON.stringify(r.cite) === JSON.stringify([{ kind: 'q', id: 'qa' }, { kind: 'r', id: 'r1' }]));
+  const mixed = page({ search: () => [QBAD, QA].map(q => ({ meta: { kind: 'q', id: q.id } })) })
+    .run('search_question_bank', { query: 'x' });
+  ok('tool search omits flagged answers and citations while retaining valid ones',
+     !mixed.result.includes('[qbad]') && mixed.result.includes('[qa]') && mixed.cite.map(h => h.id).join() === 'qa');
   const bare = page({ fence: () => null }).run('search_question_bank', { query: 'x' }).result;
   ok('without the page\'s fence, a note is marked as the fellow\'s own', bare.includes('[OWN NOTE] My note\nNote body'));
   const gone = page({ refs: () => [] }).run('search_question_bank', { query: 'x' }).result;

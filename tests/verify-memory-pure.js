@@ -193,7 +193,7 @@ head('grounded mode keeps who is taught, and withholds the key');
     ex: 'Invented commentary, keyed sentinel ' + SENTINEL + '.' };
   /* The world the answer-aware parts read: no block open, one question answered, the review log, and the module that turns them into
      lines. The page's own helpers run over it; nothing here is a copy of what they do. */
-  const ctx = { ALL_Q: [q], REF: [{ id: 'r1', title: 'Amyloidosis note', tags: '', body: 'Apical sparing on strain is the amyloidosis pattern.' }],
+  const ctx = { ALL_Q: [q], POOL: [q], REF: [{ id: 'r1', title: 'Amyloidosis note', tags: '', body: 'Apical sparing on strain is the amyloidosis pattern.' }],
     Memory: M, Profile: { build: () => '\n\nINVENTED LEARNING PROFILE' },
     Vision: { figureContextLine: () => '' }, AI: { provider: 'gemini' }, AI_GROUNDED: false,
     BANK_INFO: require('../scripts/which-bank.js').ACCSAP,

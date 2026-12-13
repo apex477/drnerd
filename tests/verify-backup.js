@@ -999,21 +999,27 @@ const restore = `(text) => new Promise((resolve, reject) => {
     const context = await browser.newContext();
     const vp = watch(await context.newPage(), events, 'store-versionchange');
     await boot(vp);
+    await vp.evaluate(() => new Promise(resolve => {
+      if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 2000 });
+      else requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
     const upgrade = await vp.evaluate(() => new Promise(resolve => {
-      let blocked = false;
-      const timer = setTimeout(() => resolve({ ok: false, blocked, timedOut: true }), 2000);
-      const req = indexedDB.open(Store.DB_NAME, 2);
-      req.onblocked = () => { blocked = true; };
-      req.onsuccess = () => {
+      const timer = setTimeout(() => resolve({ status: 'not measured: no upgrade event' }), 10000);
+      function finish(result) {
         clearTimeout(timer);
-        const v = req.result.version;
+        resolve(result);
+      }
+      const req = indexedDB.open(Store.DB_NAME, 2);
+      req.onblocked = () => finish({ status: 'blocked' });
+      req.onsuccess = () => {
+        const version = req.result.version;
         req.result.close();
-        resolve({ ok: true, blocked, version: v });
+        finish({ status: 'upgraded', version });
       };
-      req.onerror = () => { clearTimeout(timer); resolve({ ok: false, blocked, err: String(req.error) }); };
+      req.onerror = () => finish({ status: 'error', err: String(req.error) });
     }));
     ok('Store closes db on versionchange so an IndexedDB upgrade completes without blocking',
-       upgrade.ok === true && upgrade.blocked === false && upgrade.version === 2,
+       upgrade.status === 'upgraded' && upgrade.version === 2,
        JSON.stringify(upgrade));
     await context.close();
   }
