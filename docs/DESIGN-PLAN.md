@@ -195,7 +195,7 @@ the end.
 | B4 Rhythm behaviour table | Cloud | Each rhythm's output asserted | sonnet, medium | PEA |
 | B5 Inspect the engine | Cloud, then iPad | WebKit CI and a session on the iPad | fable, xhigh; opus, high | Yes or no |
 | H1 Bake the metal map at build time | Cloud (bundled GLB); laptop re-run on the R2 master | Runtime loop gone; same pixels within a tolerance | opus, high | Done (see B) |
-| H2 Hero and inspect levels of detail | Laptop | Budgets in `scripts/medical-asset.js` | opus, high | |
+| H2 Hero and inspect levels of detail | Cloud, from the bundled colour | Budgets in `scripts/medical-asset.js` | opus, high | |
 | H3 Gears and needle as their own nodes | Laptop (Blender) | Named nodes; four draws at most | opus, high | Yes or no |
 | H4 Live 3D beat on demand | Cloud, then iPad | Battery readings (E5) | opus, high | After E5 |
 | D2 Foundry | Cloud | `verify-ink` and the palette checks | sonnet, medium | Yes or no |
