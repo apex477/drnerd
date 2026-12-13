@@ -44,6 +44,7 @@ function folder(name, change = () => {}) {
   fs.writeFileSync(path.join(d, 'index.html'), '<script>var NO_CONTENT = true;\n  var PUBLIC_BUILD = true;</script>');
   fs.writeFileSync(path.join(d, 'app.js'), "window.HEART_SCAN_BASE='heart-scan/';\nwindow.SYSTOLE_PUBLIC=true;\n");
   fs.writeFileSync(path.join(d, '_headers'), "/*\n  Content-Security-Policy: default-src 'self'\n");
+  for (const file of ['privacy.html', 'terms.html', 'disclaimer.html', 'legal.css']) put('legal/' + file)(d);
   change(d);
   return publicProblems(d);
 }
@@ -54,6 +55,14 @@ head('a folder is the public build, or says why not');
 {
   const good = folder('good');
   ok('the public build\'s shape has no problems', good.length === 0, good.join('; ') || 'none');
+  for (const file of ['privacy.html', 'terms.html', 'disclaimer.html', 'legal.css']) {
+    const rel = 'legal/' + file;
+    folder(file, d => fs.rmSync(path.join(d, rel)));
+    const check = spawnSync(process.execPath, ['-e',
+      "require('./scripts/build-public.js').verifyOutput(process.argv[1])", path.join(TMP, file)],
+      { cwd: ROOT, encoding: 'utf8' });
+    ok('refuses missing ' + rel, check.status === 1 && check.stderr.includes(rel + ' is missing'));
+  }
   const r = {
     page: folder('nopage', d => fs.rmSync(path.join(d, 'index.html'))),
     worker: folder('worker', put('_worker.js', 'export default {}')),

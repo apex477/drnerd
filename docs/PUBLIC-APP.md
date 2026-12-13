@@ -36,7 +36,8 @@ differs from the owner's code-only build in four ways:
 | Import screen | names `tools/pack-content.js` | addressed to anyone |
 
 `build-public.js` then reads back what it wrote and refuses the build if it
-finds a bank, figures, notes, a `_worker.js`, no `_headers`, or a flag that
+finds a bank, figures, notes, a `_worker.js`, missing legal pages or stylesheet,
+no `_headers`, or a flag that
 did not reach the app or loader. `tests/verify-public-pure.js` holds those
 refusals and `build-pwa.js`'s guards; `verify-apexwire-pure` and
 `verify-apexsetup-pure` hold what the flag does to Apex.
@@ -62,12 +63,26 @@ store reviewer.
    question and the introduction ran under the hero, and upright they
    filled only the left half. Two CSS rules lost on specificity;
    `verify-homepager` now measures Home with no pearl at four iPad sizes.
-4. **A public host.** Create a Cloudflare Pages project separate from the
-   Access-protected `systole` project, with no Access and no secrets, and
-   deploy `build/public/dist` to it. Add a privacy policy (nothing is
-   collected; Apex requests go from the device to the provider the user
-   chose), terms, and a medical-education disclaimer. Decide whether the
-   header keeps the owner's name and credentials.
+4. **Public host — code complete.** The upload includes privacy, terms and
+   medical disclaimer pages. The public Settings footer links to them.
+   The owner still needs to replace the contact placeholders in `app/legal/`,
+   confirm the effective date and choose the Home header byline. The default
+   keeps the name and credentials. To omit them from the header, use
+   `npm run build:public -- --byline hide` instead of the build command below.
+   The Settings copyright stays in place.
+
+   On the owner's machine, choose a fresh project name (replace
+   `systole-public` in both commands). Sign in and create a Direct Upload
+   project separate from the private `systole` project. Attach **no Access
+   policy and no secrets**. Run the deployment from `master` after merge.
+
+   ```sh
+   npx wrangler login
+   npx wrangler pages project create systole-public --production-branch master
+   npm run build:public -- --byline keep
+   npx wrangler pages deploy build/public/dist --project-name systole-public
+   ```
+
 5. **Android.** Generate a Trusted Web Activity with Bubblewrap from the
    public site's manifest. Serve `/.well-known/assetlinks.json` with the
    signing key's fingerprint, and build the AAB. The owner holds the
