@@ -271,6 +271,8 @@ jobs:
         run: node tests/verify-accessgate-pure.js
       - name: the public build - no Worker, a header policy, no bank, figures or notes, the public and code-only flags, and build-pwa refusing --public without its own folders or an --out it would empty that is not a build folder (29 checks)
         run: node tests/verify-public-pure.js
+      - name: the public shell ships both files and reports its transfer size (2 checks)
+        run: node tests/verify-publicbudget-pure.js
       - name: a bank picked on the device - its name and id, a CSV or JSON list made into a package the import screen accepts, refusals by row, a zip's bank file and figures, and a module that can be inlined (27 checks)
         run: node tests/verify-bankimport-pure.js
       - name: a progress record the app wrote is restored as it was, one it never wrote is refused whole before anything is taken, and an export leaves out what a restore would refuse, and the streak and the day's answers, ratings and sessions are counted as the page counted them (39 checks)
