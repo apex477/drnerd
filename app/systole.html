@@ -593,7 +593,7 @@ function stubTerms(t){ return Ranker.stubTerms(IDX,()=>VOCAB||(VOCAB=Object.keys
    first search made, the screen froze under the first letter typed. warmIndex() does the same work in slices of a few
    milliseconds from the moment the search screen opens, which is time the reader spends on the first word; a search that
    arrives before it is done finishes what is left, in the same job, and gets the same index either way. */
-function indexJob(){ return Ranker.job(ALL_Q,REF.slice()); }
+function indexJob(){ return Ranker.job(POOL,REF.slice()); }
 function indexAdd(job,key,text,meta){ return Ranker.add(job,key,text,meta); }
 /* True when the index is whole, and then it is IDX. */
 function indexStep(job,until){ return Ranker.indexStep(job,until,INDEX_ENV); }

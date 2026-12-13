@@ -129,7 +129,7 @@ head('the page keeps the names');
   const page = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
   const lines = [
     'function stubTerms(t){ return Ranker.stubTerms(IDX,()=>VOCAB||(VOCAB=Object.keys(IDX.df).sort()),t); }',
-    'function indexJob(){ return Ranker.job(ALL_Q,REF.slice()); }',
+    'function indexJob(){ return Ranker.job(POOL,REF.slice()); }',
     'function indexAdd(job,key,text,meta){ return Ranker.add(job,key,text,meta); }',
     'function indexStep(job,until){ return Ranker.indexStep(job,until,INDEX_ENV); }',
     'function buildIndex(){ return Ranker.build(INDEX_ENV); }',

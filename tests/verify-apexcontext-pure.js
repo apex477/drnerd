@@ -94,6 +94,12 @@ head('open: the fellow\'s words lead, their notes first');
   ok('and to 300 when they wrote fewer', short.calls[0].t === 'why '.repeat(4) + clip(Q.s + ' the keyed answer', 300));
   ok('a related question is its chapter, number, stem, key and the bank\'s commentary, named for whose it is',
      r.text.includes('--- RELATED ITEM Failure, question 5\nAsked: Another stem\nCorrect answer: yes\nACC commentary: Short commentary'));
+  const flagged = page({
+    answers: [[{ meta: { kind: 'q', id: Q2.id } }]],
+    env: { bank: () => [{ ...Q2, bad: true }], refs: () => [] }
+  });
+  const rejected = C.retrieved('why', Q, flagged.env);
+  ok('a flagged search hit supplies neither a key nor a citation', !rejected.text && !rejected.hits.length);
   const plain = C.retrieved('why', Q, page({ answers: [[{ meta: { kind: 'q', id: 'q2' } }]], env: { bankBy: () => '', refs: () => [] } }).env);
   ok('and plain commentary when the bank names no one', plain.text.includes('\nCommentary: Short commentary'));
   ok('a note is in the fence, its body clipped to 1500', r.text.includes('[[NOTE|title: S(Second)|Note two, short.]]') && r.hits.map(h => h.id).join(' ') === 'q2 r2');
