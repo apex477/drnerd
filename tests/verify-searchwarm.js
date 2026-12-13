@@ -57,7 +57,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     invalidateIndex();
     window.__seen = new Set(); window.__watch = true;
     (function look() { if (IDXJOB) window.__seen.add(IDXJOB.i); if (window.__watch) setTimeout(look, 0); })();
-    return { docs: ALL_Q.length + REF.length };
+    return { docs: ALL_Q.filter(q => !q.bad).length + REF.length };
   });
 
   head('opening the search screen');
@@ -67,7 +67,13 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     const end = Date.now() + 15000;
     for (;;) { const r = await page.evaluate(() => ({ built: IDX !== null, slices: window.__seen.size, docs: IDX ? IDX.docs.length : 0 })); if (r.built || Date.now() > end) return r; await page.waitForTimeout(50); }
   })();
-  ok('the index is built with no query asked', built.built === true && built.docs === library.docs, `${built.docs} of ${library.docs} documents`);
+  const flagged = await page.evaluate(() => {
+    const excluded = new Set(ALL_Q.filter(q => q.bad).map(q => 'q:' + q.id));
+    return IDX && IDX.docs.some(doc => excluded.has(doc.key));
+  });
+  ok('opening search indexes the eligible library without a query',
+     built.built && built.docs === library.docs && !flagged,
+     `${built.docs} of ${library.docs} documents, flagged hit: ${flagged}`);
   ok('and it was built in many slices, not in one', built.slices >= 5, `${built.slices} places the job was seen at`);
   await page.evaluate(() => { window.__watch = false; });
 
@@ -95,7 +101,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     const r = await page.evaluate(async () => {
       invalidateIndex(); openSearch();
       await new Promise(res => setTimeout(res, 20));
-      const mid = { done: IDXJOB ? IDXJOB.i : -1, of: ALL_Q.length + REF.length, built: IDX !== null };
+      const mid = { done: IDXJOB ? IDXJOB.i : -1, of: ALL_Q.filter(q => !q.bad).length + REF.length, built: IDX !== null };
       refAdd('A note written mid-build', 'zzwarmmarker is the only place this word is written', '', '');
       const dead = { built: IDX !== null, job: IDXJOB !== null };
       await new Promise(res => setTimeout(res, 400));
