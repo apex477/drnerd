@@ -82,6 +82,10 @@ Echo Studio); one facing away is hidden. Their points were found as the dial's w
 It is a second viewer with its own WebGL context, given back on close. Still to do: the 2048 px texture for this view
 (H2, on the laptop) and a session on the iPad.
 
+*Blocked (December 2026), H1:* baking the existing finish from the bundled colour in Chromium exceeded the
+GLB transfer budget even with a lossless RGB PNG stripped of its opaque alpha channel. The mesh fits.
+Keep the runtime finish and defer H2 until a bake fits and passes the pixel checks.
+
 ## C. The heart ignores the theme
 
 Its key, rim and fill lights, exposure and warm stage are constants (`medical-viewer.mjs`; the stage rule in
