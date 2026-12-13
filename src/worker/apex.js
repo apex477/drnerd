@@ -105,6 +105,16 @@ const RATE_TABLE = 'CREATE TABLE IF NOT EXISTS apex_rate (who TEXT NOT NULL, min
 const RATE_COUNT = 'INSERT INTO apex_rate (who, minute, n) VALUES (?1, ?2, 1) ' +
   'ON CONFLICT (who, minute) DO UPDATE SET n = n + 1 RETURNING n';
 const RATE_SWEEP = 'DELETE FROM apex_rate WHERE minute < ?1';
+function roleFor(email, env) {
+  const owner = String(env.APEX_OWNER_EMAIL || '').trim().toLowerCase();
+  return owner && String(email || '').trim().toLowerCase() === owner ? 'owner' : 'guest';
+}
+function positiveQuota(value, fallback) {
+  return positiveInt(value, fallback) || fallback;
+}
+function roleQuotasEnabled(env) {
+  return Boolean(String(env.APEX_OWNER_EMAIL || '').trim());
+}
 const rateReady = new WeakSet(), rateSwept = new WeakMap();
 async function overSharedRate(db, key, limit, minute) {
   if (!rateReady.has(db)) { await db.prepare(RATE_TABLE).run(); rateReady.add(db); }
@@ -138,7 +148,7 @@ function positiveInt(value, fallback) {
 }
 
 const json = (status, body) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 /* Shaped like Google's own error envelope, because the app's apiError() already
    reads .error.message and turns it into a sentence a fellow can act on. */
@@ -494,6 +504,19 @@ export function accessVerifier(fetchCerts) {
    cache lives in module scope, so every request this isolate serves shares it. */
 const checkAccess = accessVerifier(url => fetch(url));
 
+/* Return only signed identity, never a caller-supplied email or a provider key.
+   No public/demo bypass applies to this route. */
+export async function handleSession(request, env, verifyAccess) {
+  if (request.method !== 'GET') return fail(405, 'Use GET for the session.');
+  const access = await (verifyAccess || checkAccess)(request, env);
+  if (!access.email) return fail(access.status, access.message);
+  return json(200, {
+    email: access.email,
+    role: roleFor(access.email, env),
+    ownerLabel: String(env.APEX_OWNER_LABEL || env.SYSTOLE_ATTRIBUTION || 'Systole').slice(0, 120),
+  });
+}
+
 export async function handleApex(request, env, fetchImpl, verifyAccess) {
   const doFetch = fetchImpl || fetch;
   const url = new URL(request.url);
@@ -522,29 +545,36 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
      private by other means — but it has to be TYPED, once, by a person who
      meant it, and it is named so that it cannot be set by accident. */
   let identity = null;
-  if (String(env.APEX_ALLOW_UNAUTHENTICATED || '') !== 'yes') {
+  const roleQuotas = roleQuotasEnabled(env);
+  if (roleQuotas || String(env.APEX_ALLOW_UNAUTHENTICATED || '') !== 'yes') {
     const access = await (verifyAccess || checkAccess)(request, env);
     if (!access.email) return fail(access.status, access.message);
     identity = access.email;
   }
-  const rpm = positiveInt(env.APEX_RPM, DEFAULT_RPM);
+  const role = roleFor(identity, env);
+  const rpm = roleQuotas
+    ? (role === 'owner' ? positiveQuota(env.APEX_OWNER_RPM, 20) : positiveQuota(env.APEX_GUEST_RPM, 5))
+    : positiveInt(env.APEX_RPM, DEFAULT_RPM);
   /* Rate limiting buckets on the verified identity, and on the connecting
      address where there is none (the escape hatch). Never on the typed email
      header: under the hatch that is still the client's word, and a new word
      per request was a new allowance per request. */
-  const who = identity || request.headers.get('cf-connecting-ip') || 'anon';
+  const who = (identity && (roleQuotas ? identity.trim().toLowerCase() : identity)) || request.headers.get('cf-connecting-ip') || 'anon';
   if (rpm > 0) {
     let over;
     const db = env.APEX_DB;
     if (db && typeof db.prepare === 'function') {
       try { over = await overSharedRate(db, who, rpm, Math.floor(Date.now() / 60000)); }
-      catch (_) { over = overRate(who, rpm); }
+      catch (_) {
+        if (roleQuotas) return fail(503, 'The shared usage counter is temporarily unavailable. Try again shortly.');
+        over = overRate(who, rpm);
+      }
     } else {
+      if (roleQuotas) return fail(503, 'The shared usage counter is not configured.');
       over = overRate(who, rpm);
     }
     if (over) return fail(429, 'Too many requests in a minute — wait a moment and try again.');
   }
-
   const allowlist = claude ? 'APEX_CLAUDE_MODELS' : 'APEX_MODELS';
   let modelRe;
   try { modelRe = env[allowlist] ? new RegExp(env[allowlist]) : (claude ? /^claude-[a-z0-9.-]+$/ : DEFAULT_MODEL_RE); }
@@ -633,8 +663,11 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
     target = `${GEMINI}/${model}:${method}`;
   }
   // Count validated generation attempts across isolates. Model listings are free.
-  if (env.APEX_DAILY_LIMIT) {
-    const limit = positiveInt(env.APEX_DAILY_LIMIT, 0);
+  // One atomic charge per generation, even when both policies apply.
+  if (roleQuotas || env.APEX_DAILY_LIMIT) {
+    const cap = env.APEX_DAILY_LIMIT ? positiveInt(env.APEX_DAILY_LIMIT, 0) : Infinity;
+    const daily = role === 'owner' ? positiveQuota(env.APEX_OWNER_DAILY, 300) : positiveQuota(env.APEX_GUEST_DAILY, 50);
+    const limit = roleQuotas ? Math.min(cap, daily) : cap;
     if (!identity || !limit || !env.APEX_DB) return fail(503, 'Daily quota unavailable.');
     try {
       const db = env.APEX_DB;
@@ -693,13 +726,20 @@ export default {
       if (request.method !== 'GET') return fail(405, 'Read only.');
       const access = await checkAccess(request, env);
       if (!access.email) return fail(access.status, access.message);
-      const result = json(200, { email: access.email, owner: env.SYSTOLE_ATTRIBUTION || 'Systole' });
+      const result = json(200, { email: access.email, owner: env.APEX_OWNER_LABEL || env.SYSTOLE_ATTRIBUTION || 'Systole',
+        role: roleQuotasEnabled(env) ? roleFor(access.email, env) : undefined });
       result.headers.set('Cache-Control', 'private, no-store');
       return result;
     }
     if (url.pathname.startsWith('/api/apex/')) {
       try {
-        return await handleApex(request, env);
+        const res = url.pathname === '/api/apex/session'
+          ? await handleSession(request, env) : await handleApex(request, env);
+        const out = new Response(res.body, res);
+        out.headers.set('Cache-Control', 'private, no-store');
+        out.headers.set('X-Content-Type-Options', 'nosniff');
+        out.headers.set('Referrer-Policy', 'no-referrer');
+        return out;
       } catch (err) {
         const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
         return fail(timedOut ? 504 : 502,
@@ -709,7 +749,7 @@ export default {
     }
     // Study requests above never edit shared content. Guard all other mutations
     // before dispatch, including any future shared-content handler.
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+    if (!['GET', 'HEAD'].includes(request.method)) {
       const access = await checkAccess(request, env);
       const owner = String(env.SYSTOLE_OWNER_EMAIL || '').trim().toLowerCase();
       if (!owner || !access.email || access.email.trim().toLowerCase() !== owner)
