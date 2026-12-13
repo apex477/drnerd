@@ -386,31 +386,45 @@ await head('a destroyed heart gives its context back');
      ten would pass on a leak; twenty crosses it on every engine tried. */
   const cycles = await page.evaluate(async () => {
     const gls = [];
+    let staleEvents=0, staleStyles=0, lateRestores=0, ticks=0;
     let made = 0, firstLost = null, resurrected = 0;
     for (let i = 0; i < 20; i++) {
       const cv = document.createElement('canvas');
       cv.width = 64; cv.height = 64;
+      cv.style.touchAction = 'pan-y';
+      const originalTouch = cv.style.touchAction;
       document.body.appendChild(cv);
       /* onLost must NOT fire for a context we released ourselves: it exists to
          make a mount site re-create the heart, which for a destroyed instance
          resurrects exactly what the caller has just torn down. */
-      const h = Heart3D.create(cv, { rhythm: 'sinus', mode: 'whole', dark: 1,
+      let h;
+      h = Heart3D.create(cv, { onCycle: i===0 ? ()=>{ ticks++; if(h)h.stop(); } : null, rhythm: 'sinus', mode: 'whole', dark: 1,
                                      resolution: [16, 20, 14], autoRotate: false,
-                                     onLost: () => { resurrected++; } });
+                                     onLost: () => { resurrected++; },
+                                     onRestored: () => { lateRestores++; } });
       if (!h) break;
       made++;
       gls.push(cv.getContext('webgl2'));
+      if(i===0)await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
       h.destroy();
+      h.destroy();
+      if (cv.style.touchAction !== originalTouch) staleStyles++;
+      if (!cv.dispatchEvent(new Event('wheel', { cancelable:true }))) staleEvents++;
+      cv.dispatchEvent(new Event('webglcontextrestored'));
       cv.remove();
       if (i === 0) firstLost = gls[0].isContextLost();
       await new Promise(r => setTimeout(r, 30));
     }
     /* The event is queued, not synchronous — give the last ones a turn. */
     await new Promise(r => setTimeout(r, 200));
-    return { made, firstLost, live: gls.filter(g => g && !g.isContextLost()).length, resurrected };
+    return { made, firstLost, ticks, staleEvents, staleStyles, lateRestores, live: gls.filter(g => g && !g.isContextLost()).length, resurrected };
   });
 
   ok('twenty hearts could be built at all', cycles.made === 20, `${cycles.made} built`);
+  ok('stopping from the beat callback does not queue another frame', cycles.ticks===1, JSON.stringify(cycles));
+  ok('a retired canvas leaves scrolling and touch gestures to its next owner',
+     cycles.staleEvents===0 && cycles.staleStyles===0, JSON.stringify(cycles));
+  ok('a late restore cannot remount a destroyed heart', cycles.lateRestores===0, JSON.stringify(cycles));
   ok('destroy() releases the context rather than waiting for collection',
      cycles.firstLost === true, `isContextLost() → ${cycles.firstLost}`);
   ok('and twenty mount/destroy cycles leave none of them alive',
