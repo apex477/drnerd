@@ -1151,10 +1151,10 @@ if (medicalAsset) {
 function showStudyAttribution() {
   const mark = document.createElement('div');
   mark.setAttribute('aria-hidden', 'true');
-  mark.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;' +
+  mark.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;pointer-events:none;' +
     'z-index:2147483646;opacity:.09;overflow:hidden;color:currentColor';
   const label = document.createElement('span');
-  label.style.cssText = 'transform:rotate(-27deg);font:bold clamp(12px,2vw,22px) sans-serif;text-align:center;white-space:pre-line';
+  label.style.cssText = 'transform:rotate(-27deg);font:bold 14px sans-serif;text-align:center;white-space:pre-line';
   mark.appendChild(label);
   document.body.appendChild(mark);
   let sequence = 0;
