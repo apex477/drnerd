@@ -96,6 +96,13 @@ head('a refusal from this site\'s own relay is the site\'s, not the fellow\'s ke
   ok('with no words from the site it still ends as a sentence', say(403, null, { relay: true }) === 'This site refused to pass the request to Gemini.', say(403, null, { relay: true }));
   ok('the same statuses straight from the provider are about the key',
      /rejected/.test(say(401, err(words))) && /Google denied permission/.test(say(403, err(words))));
+  const cap = err('Daily study request limit reached. Resets at midnight UTC.');
+  const site = say(429, cap, { relay: true });
+  ok('the study cap resets at midnight UTC without sending people to Google',
+     /site/.test(site) && /midnight UTC/.test(site) && !/Google|Pacific/.test(site), site);
+  ok('a direct provider daily limit still uses Pacific time', /Pacific/.test(say(429, cap)));
+  ok('the site owner handles an unavailable daily quota',
+     /site owner/.test(say(503, err('Daily quota unavailable.'), { relay: true })));
   const cfg = say(503, err('This deployment has no GEMINI_API_KEY set.'), { relay: true });
   ok('a relay that is misconfigured is the site owner\'s to repair', /relay needs attention/.test(cfg) && /site owner/.test(cfg) && /personal key is not required/.test(cfg), cfg);
   ok('each of the relay\'s own faults reads that way',
