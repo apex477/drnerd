@@ -281,6 +281,11 @@ check whose FAIL evidence matters (the default for real work).
 - T5.6: `/code-review high` on this branch's diff (the `--card2` fix, T3.6, T5.1, T5.2). It found the glass budget blind to anything with
   `pointer-events:none` and to glass carried by a moving ancestor, and no browser suite still tapping the real back buttons, which phones
   rely on. All three are fixed, with smaller points. Phases 0 to 4, merged earlier, were not reviewed again.
+- T3.4, done (December 2026) in `verify-homepager` rather than a suite of its own, beside the capsule checks it extends: at each
+  tested width, a tap at the centre of each item reaches it and the Apex button keeps off the capsule; the lit capsule slides where
+  motion is allowed and jumps where it is reduced; and the capsule stays in the bar and usable with the Apex panel docked open and at
+  the largest text size. Contrast is `verify-contrast`'s (T5.1) and nothing moving under a blur is `verify-glassbudget`'s (T5.2).
+  The two "no tab bar" titles now say "no tab strip over the pager", which is what they count (`.home-tabs`, `role="tab"`).
 - T5.7 and T5.8 are the owner's: they need the licensed export, the Cloudflare login and the iPad.
 
 **Sequence.** T0 first. In Phase 1, the lint (T1.1) first; the two bug fixes wait for your T0.3 decision. Phase 2 and the capsule work (T3.1-T3.2) can run in
