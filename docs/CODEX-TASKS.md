@@ -1,5 +1,12 @@
 # Codex tasks (written 13 December 2026, master at `fc14923`)
 
+**Current status.** These prompts describe the original assignments. The heart texture work (#690, #699),
+public host scaffolding (#691), shell measurement (#692) and Android scaffolding (#694) have merged.
+See [the roadmap](ROADMAP.html) for outstanding public release work under P.
+For the current P7 result, run `node tests/verify-publicbudget-pure.js`. The `Public shell` line reports the
+combined gzipped bytes of `index.html` and `app.js`. The per-part figures use separate compression and
+cannot be summed to get that total. The owner still needs to set the public limit.
+
 Four tasks for Codex, picked because each has a tight specification, a check that can be seen to fail, and its own
 files. Each block below is a whole prompt: paste one into one Codex task on one account. Re-read the code before acting:
 line numbers drift.
@@ -7,7 +14,7 @@ line numbers drift.
 **Who owns which files.** No two tasks edit the same file, except the shared records every PR touches (the suite
 registry in `scripts/verify.js`, `docs/SHELL-MAP.md`), which are merged as `AGENTS.md` says.
 
-| Task | Files it owns | Can start |
+| Task | Original scope | Original start condition |
 |---|---|---|
 | CX-1 Heart texture: bake the finish, then hero and inspect levels (DESIGN-PLAN H1, H2) | `scripts/medical-asset.js`; the medical-heart lines of `scripts/build-pwa.js` and `scripts/assemble-app.js`; `src/ui/medical-viewer.mjs`; `src/ui/medicalheart.js`; `tests/verify-heroheart-pure.js`; `tests/_medical-heart.js`; new `tests/verify-heartasset-pure.js` | Now |
 | CX-2 Public host, code side (PUBLIC-APP step 4) | `scripts/build-public.js`; new `app/legal/`; the About/link block of `src/app/settings.js`; `tests/verify-public-pure.js`; `docs/PUBLIC-APP.md` step 4 | Now |

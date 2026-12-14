@@ -8,6 +8,9 @@ Every item has an id (`F1`, `E2`, `S3` …) and a model tier, so a session can b
 started with "do S1 from docs/ROADMAP-NOTES.md" on the model that item names. The tier
 table is in section 7.
 
+These notes and [the roadmap](ROADMAP.html) share milestone IDs, while [the design plan](DESIGN-PLAN.md)
+uses its own A, D and F IDs, so include the document name when referring to one of those items.
+
 **Done since:** F1, F2, F3 (the Apex button; the chip is PR #339's), F5, F6,
 F7, F8 (it needs one dashboard step) and S1 (first answer only), in PR #340. Each item below says what
 was done.

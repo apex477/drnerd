@@ -52,6 +52,7 @@ button,summary{cursor:pointer} :focus-visible{outline:2px solid var(--teal);outl
 <section aria-labelledby="map-heading">
   <h2 id="map-heading">Work lanes</h2>
   <p class="muted">Initial milestone assessment at <a href="https://github.com/drfahadkhan477-lab/drnerd/commit/911fe15f">911fe15f</a>, 29 November 2026. Statuses brought up to date at <a href="https://github.com/drfahadkhan477-lab/drnerd/commit/1b9eaca0">1b9eaca0</a>, 14 December 2026 (<a href="https://github.com/drfahadkhan477-lab/drnerd/blob/master/docs/REVIEW-2026-12-14.md">the review</a>). The detailed notes hold the evidence for each. Open PR activity is refreshed below.</p>
+  <p class="muted">Roadmap F2 covers the first study session. <a href="https://github.com/drfahadkhan477-lab/drnerd/blob/master/docs/DESIGN-PLAN.md">Design plan F2</a> covers realistic text lengths under HF. Look under H for design work and P for the public app.</p>
   <div class="summary" id="counts" aria-label="Milestone totals"></div>
   <div class="toolbar">
     <label>Search milestones <input id="search" type="search" placeholder="ID, title or description"></label>
@@ -232,7 +233,7 @@ P7|partial|Public size budget|The size is measured and reported; no limit is enf
 X0|done|Security: attribution and quotas|Verified session attribution and role-aware per-minute and daily quotas. Backup confirms before writing and detects an interrupted restore.|#696 #697 #702
 X1|done|CI skipped public-browser for app/ and assets/|Those changes reach verify-bankstore and the heart budgets, so they run it now; verify-cichanges-pure follows the requires. The serve command in PUBLIC-APP served dist; serve.js now refuses extra arguments. Findings 1 and 2.
 X2|done|Apex quota messages and settings|The site's own limits are told as the site's (daily cap at midnight UTC, missing APEX_DB not retried), for hosted Claude too; tool steps and retries are said to count; a quota of 0 is zero; APEX_OWNER_EMAIL alone names the owner, and docs/IPAD.md lists every Worker variable. Findings 3 to 9.|#709
-X3|open|Build and release safety nets|Keystore and secret ignores; placeholder legal text and missing icons pass the public build; POSIX-only owner commands. Findings 10 to 14.|P4 P5
+X3|partial|Build and release safety nets|Git ignores local keys and secrets. The leak guard detects key material and renamed bank exports. Public build checks and PowerShell instructions remain in #710.|#711 P4 P5
 X4|open|Checks that can pass without measuring|Raw source scans outside tests/_source.js, fixed sleeps instead of tests/_render.js. Findings 15 to 17.
 `.trim().split('\n').map(line => {
   const [id, state, title, detail, references = ''] = line.split('|');

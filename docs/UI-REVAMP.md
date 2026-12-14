@@ -167,8 +167,8 @@ toolbar. So:
   700 px in v1 (phones keep today's bar). Hidden on Home page 0, quiz, results, mock, mockreport and in focus mode.
 - **Width is the risk.** The header is `max-width: --measure` (780/900/960 px) with 20 px padding; the brand takes about 165 px and the right-hand buttons 130-330 px.
   Brain and Labs wear Home's header, whose search is a wide pill (`min-width: 280px` from 1000 px), so the centre is smallest there; `body.has-gnav` can collapse that
-  pill to an icon. T0.1 measures the free centre per screen at 744, 820, 1024 and 1180 px, with and without the session pill, and `verify-gnav` hit-tests that the
-  capsule never overlaps the brand or the buttons. Measured in T0.1: inner screens leave 379-799 px free at 744-1180 px wide; Brain and Labs leave 223-427 px, and only
+  pill to an icon. T0.1 measures the free centre per screen at 744, 820, 1024 and 1180 px, with and without the session pill, and `verify-homepager` checks that the
+  capsule clears the brand and the buttons at the tested widths. Measured in T0.1: inner screens leave 379-799 px free at 744-1180 px wide; Brain and Labs leave 223-427 px, and only
   111-315 px with the session score showing (tightest at 744 and 1024 wide), so there the search pill must collapse or the capsule go icon-only.
 - **Look (Hybrid).** A translucent capsule on the bar with no backdrop-filter of its own (the bar is already 92% opaque and blurred): tinted fill, 1 px rim, inner top
   highlight. The active item is a sliding capsule (`transform`, `--spring`) with an accent glow; you pick the indicator variant from the V5 reel (dot, spotlight, bulge
@@ -244,7 +244,7 @@ check whose FAIL evidence matters (the default for real work).
 | T3.1 | One-page spec in the PR: in-flow versus persistent node, item labels versus icon-only from T0.1's widths, the screen-to-item map, hide rules, `gnavSync` on settle, `body.has-gnav`, which pins change | Opus · high | Architecture call across shell and pager |
 | T3.2 | `src/app/gnav.js` with its pure suite, the `buildNav()` call, `goBrain` and `gnavSync`, `app/css/gnav.css` (capsule, sliding indicator, both skins, reduced motion) | Opus · high | A shell state machine plus WebKit behaviour; the roadmap pairs Sonnet-high only with an Opus review |
 | T3.3 | Restyle the Apex button as the orb (CSS only, geometry untouched) after #435 lands; `verify-taps`, `verify-contrast` (name over the gradient), `verify-glass` anchors | Sonnet · high | Layered CSS with geometry pins |
-| T3.4 | Browser suite `verify-gnav` (hit-tests, >= 44 px, no overlap with the brand, the header buttons or the Apex button, hidden states, reduced motion, contrast, nothing animates under the capsule, the Apex panel docked open, the largest text size); re-word the "no tab bar" titles in `verify-homepager:91-92` | Opus · high | New check design |
+| T3.4 | Proposed browser suite `verify-gnav` (hit-tests, >= 44 px, no overlap with the brand, the header buttons or the Apex button, hidden states, reduced motion, contrast, nothing animates under the capsule, the Apex panel docked open, the largest text size); re-word the "no tab bar" titles in `verify-homepager:91-92` | Opus · high | New check design |
 | T3.5 | Measure the shell budget; `node tools/shell-map.js --write` | Sonnet · medium; Haiku · low for the tool run | Budget arithmetic; mechanical |
 | T3.6 | Optional, last: retire per-screen back buttons where the capsule covers them (updates `verify-homepager:171`, `verify-taps:121-140`, six pure suites, `verify-quiznav`, `verify-chapters`, `verify-searchwarm`, `verify-flags`) | Opus · high | Cross-cutting change under many pins |
 
@@ -285,9 +285,9 @@ check whose FAIL evidence matters (the default for real work).
 
 **Sequence.** T0 first. In Phase 1, the lint (T1.1) first; the two bug fixes wait for your T0.3 decision. Phase 2 and the capsule work (T3.1-T3.2) can run in
 parallel sessions: they touch disjoint files (T2: `home.js`, `cardiac.css`, `home.css` and three suites; T3: new files plus `buildNav` hunks). T3.3 waits for #435.
-Phase 4 follows Phase 2. Serialise suite registrations: `PENDING_RECORD` in `scripts/verify.js` is one long line and `verify.yml` is shared. A new pure suite needs a
-`SUITES` entry, a `PENDING_RECORD` entry and a `logic` step named "... (N checks)"; the browser suite needs a step in `verify-browser-shard.yml` gated by
-`contains(steps.shard.outputs.suites, ',verify-gnav,')` running `node tests/verify-gnav.js build/synthetic/systole.html`. Never rename a required job.
+Phase 4 follows Phase 2. Serialise suite registrations: `PENDING_RECORD` in `scripts/verify.js` is one long line and `verify.yml` is shared. For the capsule, run
+`node tests/verify-gnav-pure.js` for navigation rules. The browser checks for placement, button height and visibility run in
+`node tests/verify-homepager.js build/synthetic/systole.html` against the synthetic build. Never rename a required job.
 
 ## Definition of done
 
@@ -326,7 +326,7 @@ npm test && SYSTOLE_ENGINE=webkit npm test        # WebKit only in CI from this 
 `src/app/home.js` (`labsHtml`) · `app/systole.html` (`buildNav` 5819, `renderNow` 5723, `homeMark` 6801, `homeGo` 6834, `ACTIONS` 5108, `<style>` slot line 21, `#aiFab` 184) ·
 `app/css/home.css`, `cardiac.css`, `nav.css`, `apex.css` · new `app/css/glass.css`, `tools.css`, `gnav.css` and `src/app/gnav.js` ·
 `tests/verify-homescreen-pure.js`, `verify-home.js`, `verify-homepager.js`, `verify-taps.js`, `verify-glass.js`, `verify-echo.js`, `verify-pwa.js`, `_atlas-landing.js` ·
-new `tests/verify-gnav.js`, a pure gnav suite and the var-resolves lint · `scripts/verify.js` (SUITES, PENDING_RECORD), `.github/workflows/verify.yml` and `verify-browser-shard.yml` ·
+`tests/verify-gnav-pure.js` and the var-resolves lint · `scripts/verify.js` (SUITES, PENDING_RECORD), `.github/workflows/verify.yml` and `verify-browser-shard.yml` ·
 `tests/css-floor-table.json` · `docs/SHELL-MAP.md`, `docs/DESIGN-HANDOFF.md`, `docs/ROADMAP-NOTES.md`.
 
 ## Risks and open decisions
