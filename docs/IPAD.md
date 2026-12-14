@@ -230,16 +230,35 @@ header. With no Access in front, it refuses rather than serves. Beyond that,
 the Worker caps the output budget for both providers (4096 tokens by default;
 Gemini's thinking counts against it), refuses Google's billed hosted tools such
 as search grounding and code execution, caps incoming bodies at 6 MB and checks
-the selected provider’s model allowlist. The per-minute limiter is **best-effort** unless you give it a database: a
-Worker isolate has no shared counter, so on its own it is a speed bump against a
-runaway loop rather than a quota. To make it one count everywhere, bind a D1
-database to the Pages project as `APEX_DB` (Settings → Bindings → Add → D1
-database; create an empty database first, under Storage & Databases → D1). The
-Worker makes its one table on first use and keeps one row per caller per
-minute; `APEX_RPM` (default 20) is still the limit. If the database ever fails,
-the per-isolate limiter answers instead. Do this before you share the URL with
-anyone. (Workers' own rate-limiting binding is not offered to Pages projects,
-and KV is eventually consistent and write-limited, which is why it is D1.)
+the selected provider’s model allowlist.
+
+#### Check the shared counters before sharing the site
+
+In the Pages project's production bindings, check which D1 database is bound
+as `APEX_DB`. Reuse that database if present. If the binding is absent, create
+a database under Storage & Databases → D1 and add it under Settings → Bindings.
+After a binding change, redeploy and check the active deployment.
+
+The Worker creates each table on first use. After an authenticated study
+request with both limits enabled, this read-only query in the D1 console
+checks for the tables without reading anyone's usage or identity.
+
+```sql
+SELECT name FROM sqlite_schema
+WHERE type = 'table' AND name IN ('apex_rate', 'apex_daily');
+```
+
+`apex_rate` holds minute counters and `apex_daily` holds daily counters.
+A table can survive a configuration change. Check the active settings below
+to see which limits apply.
+
+- Without role quotas, a missing or unavailable database leaves the minute
+  limiter with a separate count per Worker isolate. That fallback cannot
+  enforce one shared limit.
+- With role quotas, a failed minute counter blocks the request. An enabled
+  daily limit also requires D1, even without roles. If the Worker cannot
+  check the daily count, it refuses generation. Model listings do not spend
+  daily allowance.
 
 #### Worker settings, and owner and guest quotas
 
@@ -274,7 +293,7 @@ How the quotas behave:
 - A quota of `0` means zero: `APEX_GUEST_DAILY=0` or `APEX_GUEST_RPM=0` shuts
   guests out, and they are told the site gives their account no study
   requests. A value that is not a whole number falls back to the default,
-  except `APEX_DAILY_LIMIT`, which then refuses every request and names
+  except `APEX_DAILY_LIMIT`, which then refuses generation and names
   itself.
 - With `APEX_OWNER_EMAIL` set and no `APEX_DB`, every request is refused and
   the app says the site's usage limits are not set up. It does not retry.

@@ -196,15 +196,13 @@ meta line. *Sonnet.*
 and what Apex cites; the counter reads "1 of 20", with "in this session" for a
 screen reader. verify-quiznav holds it.
 
-**F8 — The Worker's rate limit is per isolate.** `src/worker/apex.js` says so
-itself. Replace it with Cloudflare's Workers rate-limiting binding, or a Durable
-Object counter, keyed by the verified Access identity, and keep the in-memory map
-as the fallback. Needed before the URL is shared with anyone else. *Opus.*
-*Done, with D1:* Pages does not list the rate-limiting binding, and a Durable
-Object needs a second Worker, so an optional D1 binding (`APEX_DB`) holds one
-atomic count per caller per minute; unbound, nothing changes, and a failing
-database falls back to the per-isolate limiter. verify-worker holds it.
-**Owner step:** create the D1 database and bind it (`docs/IPAD.md`).
+**F8 — Shared Apex rate limiting.** The Worker shares minute counters
+through D1. With roles disabled, only the minute limiter can fall back to a
+per-isolate count. Daily limits and owner/guest quotas require `APEX_DB`.
+Check the active deployment and the counter tables using [the iPad guide](IPAD.md#check-the-shared-counters-before-sharing-the-site)
+before changing bindings. Setting `APEX_OWNER_EMAIL` enables distinct owner
+and guest quotas. Review guest limits first because one study question can
+make multiple requests.
 
 **F9 — Decide the data-use terms for Apex.** Open mode sends a question's stem,
 options and commentary to the model provider. Check the bank licence's terms on
@@ -2213,7 +2211,7 @@ same: they are the project's, not a reminder.
 
 | Item | Model | Effort | Note |
 | --- | --- | --- | --- |
-| F8 | (you) | | Bind `APEX_DB` and set `APEX_OWNER_EMAIL`; with role quotas on, a missing binding turns Apex off and the app says so. Choose `APEX_GUEST_RPM` (`docs/IPAD.md`) |
+| F8 | (you) | | Verify the active D1 binding, choose guest allowances and set `APEX_OWNER_EMAIL` to enable role quotas (`docs/IPAD.md`) |
 | E5 | `sonnet` | `medium` | Needs your iPad battery readings; they also decide H4's default |
 | E6 design | `fable` | `xhigh` | Only if you study on two devices |
 | E6 build | `opus` | `high` | |
