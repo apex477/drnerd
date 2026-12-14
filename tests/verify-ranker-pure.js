@@ -15,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { blankComments } = require('./_source.js');   // scans of this repository's own source read it through this (REVIEW-2026-12-14 finding 15)
 
 let passed = 0, failed = 0;
 const ok = (label, cond, detail = '') => {
@@ -126,7 +127,7 @@ head('stubs: a word not yet finished');
 
 head('the page keeps the names');
 {
-  const page = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
+  const page = blankComments(fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8'));
   const lines = [
     'function stubTerms(t){ return Ranker.stubTerms(IDX,()=>VOCAB||(VOCAB=Object.keys(IDX.df).sort()),t); }',
     'function indexJob(){ return Ranker.job(POOL,REF.slice()); }',
@@ -147,7 +148,7 @@ head('the page keeps the names');
   ok('and the module is slotted once, with the index\'s state and INDEX_ENV, above REF\'s initializer and the first line that calls it',
      page.split('@@SLOT[src:src/core/ranker.js]@@').length === 2 && slot >= 0 && idx.every(i => i > slot && i < env) && env > slot && ref > env &&
      ref < page.indexOf(lines[0]), `slot ${slot}, state ${idx}, env ${env}, REF ${ref}`);
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'core', 'ranker.js'), 'utf8');
+  const src = blankComments(fs.readFileSync(path.join(ROOT, 'src', 'core', 'ranker.js'), 'utf8'));
   ok('the module reads Terms only inside a function, never as it loads', !/^[^\s/*].*\bTerms\.(?!tok\(s\))/m.test(src) && /^const tok = s => root\.Terms\.tok\(s\);$/m.test(src));
 }
 
@@ -186,7 +187,7 @@ head('the page\'s index over INDEX_ENV (E1 part 7n): build, warm, invalidate and
   const d = mk(); d.env.IDX = { df: {}, docs: [] };
   R.warm(d.env);
   ok('and with an index there, warm does nothing', d.calls.length === 0 && d.queue.length === 0, JSON.stringify(d.calls));
-  const page = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
+  const page = blankComments(fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8'));
   const envText = (page.match(/const INDEX_ENV=\{[\s\S]*?\};/) || [''])[0];
   const want = ['get IDX(){ return IDX; }', 'set IDX(v){ IDX=v; }', 'set VOCAB(v){ VOCAB=v; }', 'get IDXJOB(){ return IDXJOB; }', 'set IDXJOB(v){ IDXJOB=v; }',
     'get IDXWARM(){ return IDXWARM; }', 'set IDXWARM(v){ IDXWARM=v; }', 'set pearlCache(v){ pearlCache=v; }', 'get INDEX_SLICE_MS(){ return INDEX_SLICE_MS; }',

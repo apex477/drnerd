@@ -44,10 +44,14 @@ fs.mkdirSync(build, {recursive: true});
 const tmp = fs.mkdtempSync(path.join(build, 'assetlinks-'));
 const dist = path.join(tmp, 'dist');
 const file = path.join(dist, '.well-known/assetlinks.json');
+/* An owner's model named on the laptop must not reach the public build (REVIEW-2026-12-14 finding 13): the build is
+   given a file that is not a model at all, which build-pwa.js and the assembler refuse if either reads it. */
+const notAModel = path.join(tmp, 'not-a-model.glb');
 function run(vars) {
+  fs.writeFileSync(notAModel, 'not a glTF binary');
   const result = spawnSync(process.execPath, ['-e',
     "require('./scripts/build-public').buildPublic(" + JSON.stringify(tmp) + ", [])"],
-    {cwd: root, env: {...env, ...vars}, encoding: 'utf8'});
+    {cwd: root, env: {...env, SYSTOLE_HERO_GLB: notAModel, ...vars}, encoding: 'utf8'});
   if (result.status !== 0) throw new Error('public build failed: ' + result.stderr.slice(-400));
   return result.stdout;
 }
@@ -71,6 +75,8 @@ try {
     resolved.backgroundColor === web.background_color && resolved.iconUrl === icon('any') &&
     resolved.maskableIconUrl === icon('maskable') && resolved.display === web.display &&
     resolved.orientation === web.orientation && resolved.startUrl === new URL(web.start_url, base).pathname);
+  const hero = fs.readdirSync(path.join(dist, 'content')).filter(n => /\.glb$/.test(n));
+  ok('a SYSTOLE_HERO_GLB in the environment is ignored: the bundled heart ships, as two levels', hero.length === 2 && /^medical-heart-[0-9a-f]{12}\.glb$/.test(hero[0]));
   const log = run({});
   ok('unset fingerprint leaves no association after a signed build',
     !fs.existsSync(file) && log.includes('omitting .well-known/assetlinks.json'));

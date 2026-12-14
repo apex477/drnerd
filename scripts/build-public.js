@@ -21,8 +21,15 @@
  *
  * Then it reads back what it wrote and refuses the build if any of it is not
  * the public build: a bank or figures in the upload, a _worker.js, no
- * _headers, missing legal files, or a flag that did not reach the app or the loader. A refusal
- * exits 1 and says which.
+ * _headers, missing legal files, a legal page still carrying the owner's
+ * placeholder, an icon the manifest or the iOS link names that is not on disk, a
+ * model that is not the bundled heart's, or a flag that did not reach the app or
+ * the loader. A refusal exits 1 and says which.
+ *
+ * Nothing of the laptop's environment steers it: SYSTOLE_HERO_GLB (a model from
+ * source/ for the owner's build) is dropped before any step runs, so the public
+ * build carries the bundled heart or none. --allow-placeholders builds for a
+ * look on the laptop (docs/PUBLIC-APP.md) and is never what is deployed.
  *
  * The invented bank is packed beside dist as public-sample-content.zip:
  * placeholder text, licensed to nobody, that a store reviewer or a tester can
@@ -35,9 +42,15 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'build', 'public');
+/* The environment a step of the public build runs in: the laptop's, less what chooses the owner's model. */
+const publicEnv = env => {
+  const e = { ...env };
+  delete e.SYSTOLE_HERO_GLB;
+  return e;
+};
 const run = (script, args) => {
   console.log(`\n▸ node ${script} ${args.map(a => path.isAbsolute(a) ? path.relative(ROOT, a) : a).join(' ')}`);
-  execFileSync(process.execPath, [path.join(ROOT, script), ...args], { cwd: ROOT, stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(ROOT, script), ...args], { cwd: ROOT, stdio: 'inherit', env: publicEnv(process.env) });
 };
 
 // Edit only the assembled public copy, before content digests and script hashes.
@@ -81,8 +94,8 @@ function buildPublic(out, args) {
   return original;
 }
 
-function verifyOutput(dist) {
-  const problems = publicProblems(dist);
+function verifyOutput(dist, options) {
+  const problems = publicProblems(dist, options);
   if (problems.length) {
     console.error('\nbuild-public: this is not a public build, and nothing in the output is safe to deploy:');
     for (const p of problems) console.error('  · ' + p);
@@ -90,8 +103,10 @@ function verifyOutput(dist) {
   }
 }
 
-/* What makes a folder the public build, as problems; none means it is. Exported for tests/verify-public-pure.js. */
-function publicProblems(dist) {
+/* What makes a folder the public build, as problems; none means it is. Exported for tests/verify-public-pure.js.
+   { allowPlaceholders: true } skips only the owner-placeholder check: the suites that build the checked-in pages
+   (app/legal still asks the owner for a contact address) measure the rest of the shape. */
+function publicProblems(dist, { allowPlaceholders = false } = {}) {
   const out = [];
   const has = rel => fs.existsSync(path.join(dist, rel));
   const read = rel => has(rel) ? fs.readFileSync(path.join(dist, rel), 'utf8') : '';
@@ -100,6 +115,35 @@ function publicProblems(dist) {
     const rel = 'legal/' + name;
     if (!fs.statSync(path.join(dist, rel), { throwIfNoEntry: false })?.isFile()) out.push(rel + ' is missing');
   }
+  if (!allowPlaceholders)
+    for (const name of ['privacy.html', 'terms.html', 'disclaimer.html']) {
+      const left = read('legal/' + name).match(/\[owner to [^\]\n]*\]/i);
+      if (left) out.push('legal/' + name + ' still reads "' + left[0] + '": the owner fills it in app/legal/ before a public deploy');
+    }
+  /* build-pwa.js treats icons as optional (a failed drawing only logs), so the manifest and the iOS link can name
+     files that are not there. A public host serves a 404 for each, and a TWA built from the manifest has no icon. */
+  let manifest = null;
+  try { manifest = JSON.parse(read('manifest.webmanifest')); } catch (_) { /* named below */ }
+  if (!manifest || !Array.isArray(manifest.icons)) out.push('manifest.webmanifest is missing, unreadable or lists no icons');
+  else for (const icon of manifest.icons)
+    if (typeof icon.src !== 'string' || !fs.statSync(path.join(dist, icon.src), { throwIfNoEntry: false })?.isFile())
+      out.push('the manifest names the icon ' + icon.src + ', which is not in the build (node scripts/make-icons.js draws them)');
+  const touch = read('index.html').match(/<link rel="apple-touch-icon" href="([^"]+)"/);
+  if (!touch) out.push('index.html has no apple-touch-icon link');
+  else if (!fs.statSync(path.join(dist, touch[1]), { throwIfNoEntry: false })?.isFile())
+    out.push('the iOS icon ' + touch[1] + ' is not in the build');
+  /* The two models of the bundled heart are content/medical-heart-<hash>.glb (hero and inspect). A third, or one
+     anywhere else, is a model the build was handed from outside it. */
+  const glbs = [];
+  (function walk(rel) {
+    for (const e of fs.readdirSync(path.join(dist, rel), { withFileTypes: true })) {
+      const r = rel ? rel + '/' + e.name : e.name;
+      if (e.isDirectory()) walk(r); else if (/\.glb$/i.test(e.name)) glbs.push(r);
+    }
+  })('');
+  const strays = glbs.filter(r => !/^content\/medical-heart-[0-9a-f]{12}\.glb$/.test(r));
+  if (strays.length || glbs.length > 2)
+    out.push('a model ships that is not the bundled heart\'s two levels: ' + (strays.length ? strays : glbs).join(', '));
   if (has('_worker.js')) out.push('_worker.js ships: the public build has no relay and must not carry the owner\'s Worker');
   if (!/Content-Security-Policy:/.test(read('_headers'))) out.push('_headers is missing or carries no Content-Security-Policy');
   for (const rel of ['content/questions.json', 'content/manifest.json', 'content/figures', 'content/refs-seed.json', 'content/refs-images'])
@@ -109,10 +153,13 @@ function publicProblems(dist) {
   if (!/var NO_CONTENT = true;/.test(read('index.html'))) out.push('the loader is not code-only (NO_CONTENT is not true)');
   return out;
 }
-module.exports = { publicProblems, buildPublic, verifyOutput };
+module.exports = { publicProblems, buildPublic, verifyOutput, publicEnv };
 if (require.main === module) {
-  buildPublic(OUT, process.argv.slice(2));
-  verifyOutput(path.join(OUT, 'dist'));
+  const args = process.argv.slice(2);
+  const allowPlaceholders = args.includes('--allow-placeholders');
+  buildPublic(OUT, args.filter(a => a !== '--allow-placeholders'));
+  verifyOutput(path.join(OUT, 'dist'), { allowPlaceholders });
+  if (allowPlaceholders) console.log('\n! built with --allow-placeholders: the legal pages may still ask the owner for a contact address. Look at it; do not deploy it.');
   console.log('\n✓ public build: build/public/dist (no bank, no figures, no Worker; Apex takes a key typed on the device)');
   console.log('  sample package for testers: build/public/public-sample-content.zip (invented placeholder questions)');
 }

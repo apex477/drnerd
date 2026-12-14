@@ -1369,7 +1369,7 @@ measurement does not explain the rest.
 the shard planner, the record and the suite cache, which still change. Keep
 the weights and the shard count. The cost worth removing is WebKit's flakes,
 `verify-contrast`'s movement check first. Fix its wait, without widening it,
-before adding any check on the checks.
+before adding any check on the checks. *(Since moot: `verify-contrast` was removed in #603, as the entry headed "Removed" below says; there is no wait left to fix.)*
 
 *Then, the movement check's WebKit failures:* not its wait, but the app. The
 reduced-motion rule in `app/css/figures.css` cut every animation to .001ms

@@ -19,6 +19,11 @@ npm run build:public      # → build/public/dist, and build/public/public-sampl
 node scripts/serve.js 8080 build/public/dist   # not npm run serve, which serves dist/
 ```
 
+Until the owner has replaced the contact placeholder in `app/legal/` (step 4),
+the build above exits 1 after it has written. To look at the app meanwhile, add
+`--allow-placeholders` (`npm run build:public -- --allow-placeholders`); that
+build says so and is not what is deployed.
+
 `scripts/build-public.js` needs no export. It builds around an invented bank
 (`scripts/synthetic-export.js`) only because the build's inputs need a bank;
 `build-pwa.js --no-content` takes the bank out of the upload. Every step
@@ -37,9 +42,12 @@ differs from the owner's code-only build in four ways:
 
 `build-public.js` then reads back what it wrote and refuses the build if it
 finds a bank, figures, notes, a `_worker.js`, missing legal pages or stylesheet,
-no `_headers`, or a flag that
-did not reach the app or loader. `tests/verify-public-pure.js` holds those
-refusals and `build-pwa.js`'s guards; `verify-apexwire-pure` and
+a legal page still reading "[owner to add contact address]", an icon that the
+manifest or the iOS link names and the build does not hold, a model other than
+the bundled heart's two levels, no `_headers`, or a flag that did not reach the
+app or loader. It also runs every step without `SYSTOLE_HERO_GLB`, so a model
+named on the laptop for the owner's build cannot reach the public one.
+`tests/verify-public-pure.js` holds those refusals and `build-pwa.js`'s guards; `verify-apexwire-pure` and
 `verify-apexsetup-pure` hold what the flag does to Apex.
 
 `public-sample-content.zip` is the invented bank, packed for import. It holds
@@ -98,6 +106,15 @@ store reviewer.
    export SYSTOLE_PUBLIC_HOST='replace-with-your-public-host.example'
    ```
 
+   On the Windows laptop, in PowerShell, `export` does not exist: set the
+   variable for that window with `$env:`. Every command below that reads
+   `${SYSTOLE_PUBLIC_HOST}` reads `$env:SYSTOLE_PUBLIC_HOST` there.
+
+   ```powershell
+   npm i -g @bubblewrap/cli@1.28.1
+   $env:SYSTOLE_PUBLIC_HOST = 'replace-with-your-public-host.example'
+   ```
+
    Choose **one** starting point. On first use, follow Bubblewrap's JDK and
    Android SDK prompts. Keep the upload keystore and a secure backup outside
    the checkout. Enter passwords at the prompts only.
@@ -109,6 +126,10 @@ store reviewer.
 
      ```sh
      bubblewrap init --manifest "https://${SYSTOLE_PUBLIC_HOST}/manifest.webmanifest"
+     ```
+
+     ```powershell
+     bubblewrap init --manifest "https://$env:SYSTOLE_PUBLIC_HOST/manifest.webmanifest"
      ```
 
    * **Existing upload key and local template.** From the repository root,
@@ -147,6 +168,19 @@ store reviewer.
    npx wrangler pages deploy build/public/dist --project-name systole-public
    curl -i "https://${SYSTOLE_PUBLIC_HOST}/.well-known/assetlinks.json"
    ```
+
+   In PowerShell, `curl` is an alias of `Invoke-WebRequest`, which takes no
+   `-i`: name the program, `curl.exe`, which Windows ships.
+
+   ```powershell
+   $env:SYSTOLE_ANDROID_SHA256 = 'paste-the-Play-app-signing-SHA-256-here'
+   npm run build:public -- --byline keep
+   npx wrangler pages deploy build/public/dist --project-name systole-public
+   curl.exe -i "https://$env:SYSTOLE_PUBLIC_HOST/.well-known/assetlinks.json"
+   ```
+
+   Neither PowerShell block has been run: this repository's checks run on
+   Linux, and no check reads these code blocks.
 
    Check for HTTP 200 directly, JSON content type and the chosen package ID.
    In Google's [Digital Asset Links tester](https://developers.google.com/digital-asset-links/tools/generator)

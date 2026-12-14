@@ -131,7 +131,8 @@ head('whether a voice session is still live, moved from the page (roadmap E1, th
   ok('the session the page holds, on the quiz, the same deck, its own question: live', live(v, S()) === true);
   const off = [[{}, S()], [null, S()], [v, S({ screen: 'home' })], [v, S({ questions: deck.slice() })], [v, S({ qIdx: 0 })]].map(([c, s]) => live(c, s)).join(' ');
   ok('another session, none, off the quiz, another deck with the same questions, or another question: over', off === 'false false false false false', off);
-  const page = require('fs').readFileSync(require('path').join(__dirname, '..', 'app', 'systole.html'), 'utf8');
+  /* Through _source.js: a copy of the line inside a comment is not the page keeping it (REVIEW-2026-12-14 finding 15). */
+  const page = require('./_source.js').blankComments(require('fs').readFileSync(require('path').join(__dirname, '..', 'app', 'systole.html'), 'utf8'));
   const LINE = 'function voiceLive(v){ return VoiceMode.live(v,_voice,S); }';
   ok('the page keeps voiceLive() as one line handing over _voice and S, defined once, and no copy', page.split(LINE).length === 2 && page.split('function voiceLive(').length === 2 && !page.includes('S.questions===v.deck'), String(page.split(LINE).length - 1));
 }

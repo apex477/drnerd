@@ -1158,7 +1158,7 @@ function showStudyAttribution() {
   label.style.cssText = 'transform:rotate(-27deg);font:bold 14px sans-serif;text-align:center;white-space:pre-line';
   mark.appendChild(label);
   document.body.appendChild(mark);
-  const footer = 'position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 5px);left:8px;max-width:62vw;' +
+  const footer = 'position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 5px);left:calc(env(safe-area-inset-left,0px) + 8px);max-width:62vw;' +
     'font:10px/1.35 sans-serif;pointer-events:none;z-index:90;opacity:.7';
   const original = mark.style.cssText;
   let sequence = 0;

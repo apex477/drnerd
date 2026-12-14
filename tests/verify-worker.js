@@ -790,7 +790,27 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
     }
   }
 
-  head('the output clamp is bounded by the object, not by a character count');
+  head('the daily table is made once for a binding (review, Low)');
+{
+  const { DatabaseSync } = require('node:sqlite');
+  const counted = () => {
+    const sql = new DatabaseSync(':memory:'), made = [];
+    const db = { prepare(q) { if (/CREATE TABLE IF NOT EXISTS apex_daily/.test(q)) made.push(q); const stmt = sql.prepare(q);
+      return { run: () => stmt.run(), bind: (...a) => ({ first: () => stmt.get(...a), run: () => stmt.run(...a) }) }; } };
+    return { db, made };
+  };
+  const route = '/api/apex/gemini/stream?model=gemini-3-flash-preview';
+  const one = counted(), f = stub(), codes = [];
+  const env = db => ({ ...ENV, APEX_RPM: '0', APEX_DAILY_LIMIT: '3', APEX_DB: db });
+  for (let i = 0; i < 4; i++) codes.push((await handleApex(post(route), env(one.db), f)).status);
+  ok('a daily limit of three serves three signed-in requests and then refuses the fourth', codes.join() === '200,200,200,429', codes.join());
+  ok('and the daily table was made once for the binding, not on every generation', one.made.length === 1, String(one.made.length));
+  const other = counted();
+  await handleApex(post(route), env(other.db), f);
+  ok('a different binding gets its own table', other.made.length === 1, String(other.made.length));
+}
+
+head('the output clamp is bounded by the object, not by a character count');
   /* generationConfig was scanned in a fixed 400-character window. Add
      stopSequences or a responseSchema and maxOutputTokens slides out of it,
      and a request carrying a perfectly good value is refused as though it
@@ -1089,14 +1109,17 @@ head('role-aware AI quotas and authenticated session identity');
   ok('private study attribution receives the verified role and label without caching',
     profile.role === 'guest' && profile.owner === env.APEX_OWNER_LABEL && profile.email === 'fellow@example.org' &&
     attribution.headers.get('Cache-Control') === 'private, no-store');
-  const session = await worker.fetch(req('/api/apex/session', { headers: { 'cf-access-authenticated-user-email': 'owner@example.org' } }), env);
-  const identity = await session.json();
-  ok('session ignores a spoofed email header', session.status === 200 && identity.email === 'fellow@example.org' && identity.role === 'guest');
-  ok('session cannot be cached', session.headers.get('Cache-Control') === 'private, no-store');
-  const ownerSession = await worker.fetch(req('/api/apex/session', { headers: { 'cf-access-jwt-assertion': ownerToken } }), env);
-  ok('verified owner is identified case-insensitively', (await ownerSession.json()).role === 'owner');
-  const denied = await worker.fetch(new Request('https://systole.pages.dev/api/apex/session'), env);
-  ok('session endpoint refuses anonymous callers', denied.status === 403);
+  /* The identity endpoint is the one place a caller's role is read (the unused /api/apex/session, which answered the same
+     question in a drifted shape, is gone: REVIEW-2026-12-14, Low). */
+  const spoofed = await worker.fetch(req('/api/apex/identity', { headers: { 'cf-access-authenticated-user-email': 'owner@example.org' } }), env);
+  const identity = await spoofed.json();
+  ok('identity ignores a spoofed email header', spoofed.status === 200 && identity.email === 'fellow@example.org' && identity.role === 'guest');
+  const ownerIdentity = await worker.fetch(req('/api/apex/identity', { headers: { 'cf-access-jwt-assertion': ownerToken } }), env);
+  ok('verified owner is identified case-insensitively', (await ownerIdentity.json()).role === 'owner');
+  const denied = await worker.fetch(new Request('https://systole.pages.dev/api/apex/identity'), env);
+  ok('identity endpoint refuses anonymous callers', denied.status === 403);
+  const gone = await worker.fetch(req('/api/apex/session'), env);
+  ok('the retired /api/apex/session answers nothing: a 404, with no identity in it', gone.status === 404 && !/fellow@example\.org|owner@example\.org/.test(await gone.text()), String(gone.status));
   const noAssets = { ASSETS: { fetch() { throw new Error('must not reach assets'); } } };
   ok('static asset writes are refused', (await worker.fetch(post('/index.html'), noAssets)).status === 403);
   ok('source maps are refused', (await worker.fetch(req('/app.js.map'), noAssets)).status === 404);

@@ -3,8 +3,9 @@
 
    Systole is a local-first app: the question bank, the notes, the figures, the
    scheduling and the tool execution all stay on the iPad. Exactly one thing
-   moves to the edge — the Gemini API key — so the app can be opened without
-   anyone pasting a secret into it.
+   moves to the edge — the hosted provider keys, GEMINI_API_KEY and, if Claude
+   is offered, ANTHROPIC_API_KEY — so the app can be opened without anyone
+   pasting a secret into it.
 
    WHY A _worker.js AND NOT A /functions DIRECTORY. Pages builds Functions from
    a functions/ folder, and that folder is ignored by dashboard direct upload,
@@ -14,8 +15,11 @@
    already exists. No Wrangler, no laptop, no second domain, no CORS.
 
    The Gemini relay preserves signed parts byte-for-byte. The Claude relay
-   forwards Messages with local study tools, fixed upstream destinations and
-   a server-controlled model, output budget and streaming mode.
+   forwards Messages with local study tools and fixed upstream destinations.
+   The Worker sets the output budget and the streaming mode (the route's, not a
+   field of the body); the CLIENT names the model, in ?model=, and the Worker
+   checks it against an allowlist (claude-* by default, APEX_CLAUDE_MODELS to
+   narrow it; APEX_MODELS for Gemini), as modelRe below does for both.
 
    WHAT ACTUALLY PROTECTS THE BILL, honestly ordered:
      1. Cloudflare Access in front of the whole project — only a signed-in
@@ -32,7 +36,10 @@
         someone, which any client can type. See accessVerifier() below.
      2. The output clamp below, which bounds what any single request can cost.
      3. The body cap.
-     4. The rate limiter. Without a database it is best-effort and says so: a
+     4. The rate limiter. It counts a request BEFORE the body is read or checked,
+        on purpose: a body can be megabytes (MAX_BODY), and a request that costs
+        that is counted before it is paid for, so one refused for its body still
+        uses its minute. Without a database it is best-effort and says so: a
         Worker isolate has no shared counter, so two isolates keep two tallies,
         a speed bump for a runaway loop, not a quota. Bind a D1 database as
         APEX_DB and every isolate counts against one table (overSharedRate()
@@ -525,18 +532,8 @@ export function accessVerifier(fetchCerts) {
    cache lives in module scope, so every request this isolate serves shares it. */
 const checkAccess = accessVerifier(url => fetch(url));
 
-/* Return only signed identity, never a caller-supplied email or a provider key.
-   No public/demo bypass applies to this route. */
-export async function handleSession(request, env, verifyAccess) {
-  if (request.method !== 'GET') return fail(405, 'Use GET for the session.');
-  const access = await (verifyAccess || checkAccess)(request, env);
-  if (!access.email) return fail(access.status, access.message);
-  return json(200, {
-    email: access.email,
-    role: roleFor(access.email, env),
-    ownerLabel: String(env.APEX_OWNER_LABEL || env.SYSTOLE_ATTRIBUTION || 'Systole').slice(0, 120),
-  });
-}
+/* The daily table is made once per binding in an isolate, as the rate table is, not on every generation. */
+const dailyReady = new WeakSet();
 
 export async function handleApex(request, env, fetchImpl, verifyAccess) {
   const doFetch = fetchImpl || fetch;
@@ -708,7 +705,10 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
     try {
       const db = env.APEX_DB;
       const day = Math.floor(Date.now() / 86400000);
-      await db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
+      if (!dailyReady.has(db)) {
+        await db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
+        dailyReady.add(db);
+      }
       const row = await db.prepare('INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
         'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
         'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n')
@@ -769,8 +769,7 @@ export default {
     }
     if (url.pathname.startsWith('/api/apex/')) {
       try {
-        const res = url.pathname === '/api/apex/session'
-          ? await handleSession(request, env) : await handleApex(request, env);
+        const res = await handleApex(request, env);
         const out = new Response(res.body, res);
         out.headers.set('Cache-Control', 'private, no-store');
         out.headers.set('X-Content-Type-Options', 'nosniff');
