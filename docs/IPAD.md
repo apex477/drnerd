@@ -280,8 +280,10 @@ How the quotas behave:
   the app says the site's usage limits are not set up. It does not retry.
 - The daily count resets at midnight UTC, not at Google's midnight Pacific,
   and the app says which limit was reached.
-- **What counts.** The per-minute limit counts every call to the relay,
-  model lists included. The daily limit counts every model request and is
+- **What counts.** The per-minute limit counts model lists and generations
+  that pass the relay's body checks. With the explicit Access bypass, both
+  limits use the connecting IP. Callers without an IP share one allowance.
+  The daily limit counts every model request and is
   charged before the provider answers, so one question can spend several:
   each step of a question that uses study tools is a request, and the app
   retries an overloaded Gemini (`src/core/geminifetch.js`). The guest

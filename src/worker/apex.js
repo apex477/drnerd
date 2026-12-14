@@ -36,10 +36,8 @@
         someone, which any client can type. See accessVerifier() below.
      2. The output clamp below, which bounds what any single request can cost.
      3. The body cap.
-     4. The rate limiter. It counts a request BEFORE the body is read or checked,
-        on purpose: a body can be megabytes (MAX_BODY), and a request that costs
-        that is counted before it is paid for, so one refused for its body still
-        uses its minute. Without a database it is best-effort and says so: a
+     4. The rate limiter. It counts model listings and validated generations.
+        Without a database it is best-effort and says so: a
         Worker isolate has no shared counter, so two isolates keep two tallies,
         a speed bump for a runaway loop, not a quota. Bind a D1 database as
         APEX_DB and every isolate counts against one table (overSharedRate()
@@ -533,7 +531,7 @@ export function accessVerifier(fetchCerts) {
 const checkAccess = accessVerifier(url => fetch(url));
 
 /* The daily table is made once per binding in an isolate, as the rate table is, not on every generation. */
-const dailyReady = new WeakSet();
+const dailyReady = new WeakMap();
 
 export async function handleApex(request, env, fetchImpl, verifyAccess) {
   const doFetch = fetchImpl || fetch;
@@ -581,7 +579,8 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
      header: under the hatch that is still the client's word, and a new word
      per request was a new allowance per request. */
   const who = (identity && (roleQuotas ? identity.trim().toLowerCase() : identity)) || request.headers.get('cf-connecting-ip') || 'anon';
-  if (rpm > 0) {
+  async function chargeMinute() {
+    if (!rpm) return;
     let over;
     const db = env.APEX_DB;
     if (db && typeof db.prepare === 'function') {
@@ -610,6 +609,8 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
   /* ── the model list, so the menu is built from what the key can reach ── */
   if (op === 'models') {
     if (request.method !== 'GET') return fail(405, 'Use GET for the model list.');
+    const refusal = await chargeMinute();
+    if (refusal) return refusal;
     const page = url.searchParams.get('pageToken');
     if (claude) {
       const target = new URL(CLAUDE + '/models');
@@ -683,6 +684,8 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
     const method = op === 'stream' ? 'streamGenerateContent?alt=sse' : 'generateContent';
     target = `${GEMINI}/${model}:${method}`;
   }
+  const refusal = await chargeMinute();
+  if (refusal) return refusal;
   /* Count validated generation attempts across isolates. Model listings are free.
      One atomic charge per generation, even when both policies apply.
 
@@ -700,19 +703,20 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
     if (Number.isNaN(cap)) return fail(503, 'APEX_DAILY_LIMIT is not a whole number. Fix it in the Cloudflare dashboard, or remove it.');
     const limit = quota ? Math.min(cap, quota.daily) : cap;
     if (limit === 0) return fail(403, NO_ALLOWANCE);
-    if (!identity) return fail(503, 'APEX_DAILY_LIMIT counts per signed-in person, so it cannot be used with APEX_ALLOW_UNAUTHENTICATED.');
     if (!env.APEX_DB) return fail(503, roleQuotas ? NO_COUNTER : 'APEX_DAILY_LIMIT is set but no APEX_DB database is bound, so study requests cannot be counted. Bind a D1 database as APEX_DB.');
     try {
       const db = env.APEX_DB;
       const day = Math.floor(Date.now() / 86400000);
       if (!dailyReady.has(db)) {
-        await db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
-        dailyReady.add(db);
+        const setup = db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
+        // Share an in-flight creation too. A transient failure must allow a retry.
+        dailyReady.set(db, Promise.resolve(setup).catch(error => { dailyReady.delete(db); throw error; }));
       }
+      await dailyReady.get(db);
       const row = await db.prepare('INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
         'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
         'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n')
-        .bind(identity.trim().toLowerCase(), day, limit).first();
+        .bind(identity ? identity.trim().toLowerCase() : 'ip:' + who, day, limit).first();
       if (!row) return fail(429, DAILY_CAP);
     } catch (_) { return fail(503, COUNTER_DOWN); }
   }

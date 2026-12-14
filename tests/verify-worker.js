@@ -805,6 +805,27 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
   for (let i = 0; i < 4; i++) codes.push((await handleApex(post(route), env(one.db), f)).status);
   ok('a daily limit of three serves three signed-in requests and then refuses the fourth', codes.join() === '200,200,200,429', codes.join());
   ok('and the daily table was made once for the binding, not on every generation', one.made.length === 1, String(one.made.length));
+  const concurrent = counted();
+  await Promise.all([1, 2].map(() => handleApex(post(route), env(concurrent.db), f, async () => ({ email: 'same@example.org' }))));
+  ok('simultaneous first requests share daily table setup', concurrent.made.length === 1, String(concurrent.made.length));
+
+  const open = { ...env(counted().db), APEX_ALLOW_UNAUTHENTICATED: 'yes', APEX_DAILY_LIMIT: '1' };
+  const minute = { ...ENV, APEX_RPM: '1', APEX_DB: counted().db };
+  const now = Date.now, at = now();
+  Date.now = () => at;
+  try {
+    const daily = [], rate = [];
+    for (const ip of ['192.0.2.1', '192.0.2.1', '192.0.2.2']) {
+      const headers = { 'cf-connecting-ip': ip, 'cf-access-authenticated-user-email': daily.length + '@example.org' };
+      const request = new Request('https://systole.pages.dev' + route, { method: 'POST', headers, body: body() });
+      daily.push((await handleApex(request, open, f)).status);
+    }
+    ok('the explicit Access bypass counts daily by address despite changing email headers',
+       daily.join() === '200,429,200', daily.join());
+    for (const payload of ['{', body(), body()]) rate.push((await handleApex(post(route, payload), minute, f)).status);
+    ok('a malformed body leaves the minute allowance for a valid request',
+       rate.join() === '400,200,429', rate.join());
+  } finally { Date.now = now; }
   const other = counted();
   await handleApex(post(route), env(other.db), f);
   ok('a different binding gets its own table', other.made.length === 1, String(other.made.length));
