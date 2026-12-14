@@ -44,12 +44,12 @@
 
 const Calib = root.Calib || (typeof require === 'function' ? require('./calib.js').Calib : null);
 const MockExam = root.MockExam || (typeof require === 'function' ? require('./mockexam.js').MockExam : null);
+const FSRS = root.FSRS || (typeof require === 'function' ? require('./fsrs.js').FSRS : null);
 
 const ANSWER_MODES = ['practice', 'review-answer', 'exam'];
 const PACE_MODES = ['practice', 'review-answer'];     // an exam answer's time is not a practice answer's (calib.js says why)
 const MAX_PICK = 25;                  // option letters A to Z
 const MAX_ANSWER_MS = 30 * 60000;     // half an hour on one question is a walk away, not thinking
-const DAY_MS = 86400000;
 const DEFAULT_LIMIT = 8, MAX_LIMIT = 15;
 const CAP_CHARS = 7500;               // a tool result is cut at 9000 characters: stop between rows, before that
 const STEM_CHARS = 200, OPTION_CHARS = 110, NAME_CHARS = 60;
@@ -71,10 +71,13 @@ function clip(s, n) {
 /* How long ago, in the words a person says it. A time in the future (a clock set back) is "recently". */
 function ago(t, now) {
   if (!finite(t) || !finite(now)) return '';
-  const d = Math.floor((now - t) / DAY_MS);
-  if (d < 0) return 'recently';
-  if (d === 0) return 'today';
-  if (d === 1) return 'yesterday';
+  if (t > now) return 'recently';
+  const miss = new Date(t), clock = new Date(now);
+  if (!finite(miss.getTime()) || !finite(clock.getTime())) return '';
+  const missDay = FSRS.localDateToISO(miss), today = FSRS.localDateToISO(clock);
+  if (missDay === today) return 'today';
+  if (missDay === FSRS.addDays(today, -1)) return 'yesterday';
+  const d = FSRS.daysBetween(missDay, today);
   if (d < 14) return d + ' days ago';
   if (d < 60) return Math.round(d / 7) + ' weeks ago';
   return Math.round(d / 30) + ' months ago';
