@@ -35,6 +35,24 @@ source attribution, explicit truncation, the requested note limit, and the
 match between budgeted evidence and citations. Each regression has been seen
 failing under its corresponding injected defect.
 
+## Offline verification of A1 through A6
+
+Use an invented build from the commands below. Neither provider needs a
+key for these checks. Run the commands from the repository root.
+
+| Item | Offline check | What remains unmeasured |
+|---|---|---|
+| A1 | `node tests/verify-apexwire-pure.js` and `node tests/verify-apexloop-pure.js` exercise routing and tool exchanges. | Live model availability |
+| A2 | `node tests/verify-apex-cache-usage.js` checks reported, missing and paired counters. | Actual savings |
+| A3 | Run the prepare, runner and offline scorer tests below. | Provider answers and reviewer verdicts |
+| A4 | `node tests/verify-groundaudit-pure.js` exercises quantity and polarity warnings. | Whether unsupported citations justify an extra pass |
+| A5 | `node tests/verify-ranker-pure.js` checks ranking. The runner checks evidence returned for scripted queries. | Which queries a live model chooses and how often it misses evidence |
+| A6 | `node tests/verify-notesbatch-pure.js` exercises the notes workflow with an API stand-in. | An audit of personal notes |
+
+The current decision is offline verification only. Keep A4 and A5 conditional
+on reviewed A3 results. The live sampling instructions below are for a separately
+approved run. Do not submit personal notes during verification.
+
 ## Repeatable answer evaluations
 
 `tests/fixtures/apex-grounding/cases.json` contains invented reference sets and
