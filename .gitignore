@@ -87,8 +87,27 @@ memorizer/samples/
 # a tracked file, which is the one thing scripts/leak-guard.js exists to stop.
 .handoff/
 
-# Android upload keys and local Bubblewrap output
-/android/*.keystore
-/android/*.jks
+# Signing keys and secrets, wherever they are made: Bubblewrap run from the
+# repository root writes ./android.keystore, and a key can sit under android/keys/.
+# docs/PUBLIC-APP.md says to keep them outside the checkout; this is the net, and
+# scripts/leak-guard.js (rule 7) the boundary behind it.
+*.keystore
+*.jks
+*.bks
+*.p12
+*.pfx
+*.ppk
+*.p8
+keystore.properties
+key.properties
+/android/keys/
+# A Worker's and a shell's secrets. The .example of one is the documented shape.
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+!.env.example
+!.dev.vars.example
+# Local Bubblewrap output and the bundle it builds.
 /android/build/
 *.aab
