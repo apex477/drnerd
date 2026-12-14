@@ -415,7 +415,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
       after: (() => { const c = p(2).querySelectorAll('.lab-card'), d = p(2).querySelector('.door'); return !!(c.length && d && (c[c.length - 1].compareDocumentPosition(d) & 4)); })(),
     };
   });
-  ok('there are three pages and no tab bar: Home ends with Brain, Labs and Apex shortcuts, and Brain and Labs have a way Home',
+  ok('there are three pages and no tab strip over the pager (the header\'s capsule has no tabs): Home ends with Brain, Labs and Apex shortcuts, and Brain and Labs have a way Home',
      parts.pages === 3 && parts.tabs === 0 && parts.homeDoors.join('|') === 'Brain|Labs|Apex' && parts.backs.join() === 'true,true', JSON.stringify({ pages: parts.pages, tabs: parts.tabs, doors: parts.homeDoors, backs: parts.backs }));
   ok('Home holds the hero and the pearl, no progress bar and none of the study doors', parts.home.hero && parts.home.pearl && !parts.home.prog && parts.home.doors === 0, JSON.stringify(parts.home));
   ok('Brain holds the gauge, a row for every chapter, and Progress', parts.brain.gauge && parts.brain.rows === parts.brain.chapters && parts.brain.rows > 0 && parts.brain.doors === 0 && parts.brain.progress,
@@ -466,7 +466,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
           a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)) };
     });
     ok(`${label}: the screen does not scroll, the pages do`,g.doc<=g.vh+1,JSON.stringify(g));
-    ok(`${label}: no tab bar, and floating Apex is hidden only on the dashboard`,g.bar===0&&g.fabHidden===(g.page===0),JSON.stringify(g));
+    ok(`${label}: no tab strip over the pager, and floating Apex is hidden only on the dashboard`,g.bar===0&&g.fabHidden===(g.page===0),JSON.stringify(g));
     ok(`${label}: and the three dashboard shortcuts don't overlap`,g.shortcutsClear,JSON.stringify(g));
   };
   await fits('landscape');
@@ -537,6 +537,12 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
       clear: shown ? gr.left >= br.right && gr.right <= rr.left : null, inBar: shown ? gr.top >= bar.top && gr.bottom <= bar.bottom : null,
       short: shown ? [...g.querySelectorAll('.gnav-it')].filter(b => b.getBoundingClientRect().height < 44).length : null, search: search ? Math.round(search.width) : 0,
       screen: S.screen, page: homePage,
+      /* T3.4's hit-test: the element at the centre of each item is that item (or inside it), so nothing drawn over the capsule, the
+         docked Apex panel included, takes its taps; and the Apex button does not overlap it. A button that is not drawn reads
+         'absent', not false, so a missing button cannot pass as one that keeps clear. */
+      missed: shown ? [...g.querySelectorAll('.gnav-it')].filter(b => { const q = b.getBoundingClientRect(), e = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+        return !e || !b.contains(e); }).map(b => b.dataset.go) : null,
+      fab: shown ? (f => !f || !f.getClientRects().length ? 'absent' : (q => !(q.right <= gr.left || q.left >= gr.right || q.bottom <= gr.top || q.top >= gr.bottom))(f.getBoundingClientRect()))(document.getElementById('aiFab')) : null,
       /* The screen's own way back (Brain's or Labs' Home, Chapters' Back): only Brain and Labs hide theirs while the capsule is up (gnav.css, T3.6). */
       back: (b => b ? b.getClientRects().length > 0 : null)(S.screen === 'study' ? document.querySelector('.study-back')
         : S.screen === 'home' && homePage > 0 ? document.querySelector('#homePage' + homePage + ' .home-back') : null) };
@@ -550,14 +556,61 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
       await page.evaluate(p=>homeGo(p,false), p); await still('a landing page');
       const c = await capsule();
       ok(`${at}: on ${lit === 'brain' ? 'Brain' : 'Labs'}, in the bar, lit on ${lit}, clear of the brand and the buttons, every button 44px tall, the page's own Home set aside`, c.shown && c.lit === lit && c.inBar && c.clear && c.short === 0 && c.back === false, JSON.stringify(c));
+      ok(`${at}: on ${lit === 'brain' ? 'Brain' : 'Labs'}, a tap at the centre of each item reaches that item, and the Apex button keeps off the capsule`,
+         c.shown && Array.isArray(c.missed) && c.missed.length === 0 && c.fab === false, JSON.stringify({ missed: c.missed, fab: c.fab }));
     }
     await page.evaluate(()=>goStudy()); await settled(page, () => !window.__vtLive && S.screen === 'study', { label: 'Chapters' }); await quiet(page);
     const st = await capsule();
     ok(`${at}: on Chapters, the three-section capsule fits and Chapters keeps its Back button`, st.shown && st.lit === null && st.inBar && st.clear && st.short === 0 && st.back === true, JSON.stringify(st));
+    ok(`${at}: on Chapters, a tap at the centre of each item reaches that item, and the Apex button keeps off the capsule`,
+       st.shown && Array.isArray(st.missed) && st.missed.length === 0 && st.fab === false, JSON.stringify({ missed: st.missed, fab: st.fab }));
     await page.evaluate(()=>startAdhocQuiz([POOL.find(x => !x.bad)], null)); await settled(page, () => !window.__vtLive && S.screen === 'quiz', { label: 'a question' }); await quiet(page);
     const qz = await capsule();
     ok(`${at}: and not where a question is read`, !qz.shown && !qz.has, JSON.stringify(qz));
   }
+  /* T3.4 (docs/UI-REVAMP.md): the lit capsule slides where motion is allowed and jumps where it is reduced; the capsule stays
+     usable with the Apex panel docked open, and stays put at the largest text size. That setting (data-read) scales only the
+     question and explanation text (ipad.css), which the bar is not, so the check guards against a rule carrying it to the
+     bar; it is not the system text size, which this suite does not set. Reduced motion has three guards, any one of which
+     keeps the capsule still: gnavSync slides it only when homeMotionOK(), gnav.css drops its transition, and figures.css
+     cuts every transition to .001ms. The check holds what they give together; with all three removed, it fails. */
+  await page.setViewportSize({width:1180,height:820});
+  const slide = async () => {
+    await homeAt(2, 'Labs, before Brain is tapped');
+    return page.evaluate(() => new Promise(res => {
+      document.querySelector('#gnav [data-go="brain"]').click();
+      requestAnimationFrame(() => { const ind = document.querySelector('#gnav .gnav-ind'), btn = document.querySelector('#gnav [data-go="brain"]');
+        const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(ind).transform), x = m ? +m[1].split(',')[4] : null;
+        res({ moving: ind.getAnimations().map(a => a.transitionProperty || a.animationName || 'animation'), x: x === null ? null : Math.round(x), to: btn.offsetLeft }); });
+    }));
+  };
+  const moved = await slide();
+  ok('1180×820: where motion is allowed, the lit capsule slides from Labs to Brain', moved.moving.includes('transform') && moved.x !== moved.to, JSON.stringify(moved));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let jumped;
+  /* Back to 'no-preference', as the suite set at its start, not null: null drops the override, and WebKit on CI then reports
+     reduced motion, which stopped every glide and the live brain after this block. In a finally, so a slide that throws
+     does not leave the rest of the suite under reduced motion. */
+  try { jumped = await slide(); } finally { await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  ok('1180×820: under reduced motion it jumps: nothing animates, and it is at Brain on the next frame', jumped.moving.length === 0 && jumped.x === jumped.to, JSON.stringify(jumped));
+  await homeAt(2, 'Labs, before Apex is docked');
+  await page.evaluate(() => { if (!document.getElementById('shell').classList.contains('ai-open')) toggleAI(); });
+  await quiet(page);
+  const docked = () => page.evaluate(() => { const a = document.getElementById('ai'); return document.getElementById('shell').classList.contains('ai-open') && !!a && a.getBoundingClientRect().width > 0; });
+  const dockLabs = Object.assign(await capsule(), { docked: await docked() });
+  await page.evaluate(() => goStudy()); await settled(page, () => !window.__vtLive && S.screen === 'study', { label: 'Chapters with Apex docked' }); await quiet(page);
+  const dockStudy = Object.assign(await capsule(), { docked: await docked() });
+  await page.evaluate(() => { if (document.getElementById('shell').classList.contains('ai-open')) toggleAI(); });
+  await quiet(page);
+  for (const [where, d] of [['Labs', dockLabs], ['Chapters', dockStudy]])
+    ok(`1180×820: with the Apex panel docked open, on ${where}, the capsule is in the bar, clear, and a tap at each item reaches it`,
+       d.docked === true && d.shown && d.inBar && d.clear && Array.isArray(d.missed) && d.missed.length === 0, JSON.stringify(d));
+  const readWas = await page.evaluate(() => readSize());
+  await page.evaluate(() => setReadSize(READ_SIZES.length - 1)); await quiet(page);
+  const big = Object.assign(await capsule(), { read: await page.evaluate(() => document.documentElement.getAttribute('data-read')), largest: await page.evaluate(() => String(READ_SIZES.length - 1)) });
+  await page.evaluate(n => setReadSize(n), readWas); await quiet(page);
+  ok('1180×820: at the largest reading size (question text only), on Chapters, the capsule stays in the bar, clear, 44px tall, and a tap at each item reaches it',
+     big.read === big.largest && big.shown && big.inBar && big.clear && big.short === 0 && Array.isArray(big.missed) && big.missed.length === 0, JSON.stringify(big));
   await page.setViewportSize({width:600,height:900});
   await homeAt(2, 'Labs on a phone');
   const ph = await capsule();

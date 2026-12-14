@@ -285,7 +285,22 @@ check whose FAIL evidence matters (the default for real work).
   defect in the app; it found three checks or notes that claim more than they measure, and two smaller points: the note credits the
   capsule's contrast to `verify-contrast`, which #603 deleted; the "largest text size" check changes `data-read`, which no bar rule
   reads; the Apex-button probe returns its passing value when `#aiFab` is not drawn; nav.css keeps a comment about a colour the bar
-  no longer paints; and the reduced-motion block has no `finally`. None is fixed yet: #721's own session is still pushing to its branch, so they are left to it.
+  no longer paints; and the reduced-motion block has no `finally`. All five are fixed in #721
+  (`fc0ea1a`); the Apex-button check was seen to fail with the button hidden.
+- T3.4, done (December 2026) in `verify-homepager` rather than a suite of its own, beside the capsule checks it extends: at each
+  tested width, a tap at the centre of each item reaches it and the Apex button keeps off the capsule; the lit capsule slides where
+  motion is allowed and jumps where it is reduced; and the capsule stays in the bar and usable with the Apex panel docked open and at
+  the app's largest text size, which scales only question text, so that check guards against a rule carrying it to the bar (the
+  system text size is not set). Nothing moving under a blur is `verify-glassbudget`'s (T5.2). The capsule's contrast is measured by
+  no suite: `verify-contrast`, which T5.1 extended, was removed with the contrast sliders (#603).
+  The two "no tab bar" titles now say "no tab strip over the pager", which is what they count (`.home-tabs`, `role="tab"`).
+- T2.4, done (December 2026): two `home.css` rules the cascade always overrode are gone (Home's `.nav` 104 px left padding and
+  the 280 px landscape `.lab-card` height), measured identical without them; `.door-ic [data-icon]` had already gone, and the
+  search's 280 px minimum is live and stays.
+- T4.2, done: the session pill has its label (`src/app/gnav.js`), and `#navbar` is placed and painted by one rule in `nav.css` (its focus-mode rule and the pill's colour tokens aside). The bar
+  paints nothing since the island design, so the navy and paper rules in `cardiac.css` and `home.css`, and `gnav.css`'s
+  override of them, are gone; the bar's computed style was the same before and after on Home, Labs, Chapters, a question
+  and the installed app, in Daylight, Midnight and Contrast, at tablet and phone widths.
 - T5.7 and T5.8 are the owner's: they need the licensed export, the Cloudflare login and the iPad. A cloud session cannot reach the
   laptop's `drnerd` folder (Remote Control does not offer it to cloud sessions), so what follows is the runbook for doing them there.
   Checked from a cloud session on 14 December 2026: master's public CI was green in both engines at `0020303`, and an unauthenticated
