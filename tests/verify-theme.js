@@ -25,7 +25,7 @@
 'use strict';
 const path = require('path');
 const { launch, isEngineNoise } = require('./_engine');
-const { booted, settled, onScreen, atRest } = require('./_render.js');
+const { booted, settled, onScreen, atRest, watchTransitions } = require('./_render.js');
 const { onDeath } = require('./_deathnote.js');
 
 const target = process.argv[2];
@@ -43,6 +43,10 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
 (async () => {
   const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 460, height: 900 }, deviceScaleFactor: 2 });
+  /* The waits below read window.__vtLive, which only watchTransitions() sets. Without it the name is undefined,
+     so `!window.__vtLive` was true from the start, in the middle of a view transition too: each wait returned at
+     once and the check after it could read the screen being replaced (tests/_render.js). */
+  await watchTransitions(page);
   const errors = [];
   const events = [];
   page.on('crash', () => events.push('the browser CRASHED the page'));
@@ -188,9 +192,9 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   ok('Escape dismisses Settings', dismiss.wasOpen && dismiss.nowOpen === false);
   /* A theme chosen in Settings redraws the page under it: the Home theme button was drawn for the old theme. */
   await page.evaluate(() => { setTheme('daylight'); goHome(); });
-  await page.waitForFunction(() => S.screen === 'home' && !window.__vtLive, null, { timeout: 15000 }).catch(() => {});
+  await settled(page, () => S.screen === 'home' && !window.__vtLive, { timeout: 15000, label: 'Home after a theme chosen in Settings' });
   await page.evaluate(() => { openSettings(); setTheme('midnight'); closeSettings(); });
-  await page.waitForFunction(() => !window.__vtLive, null, { timeout: 15000 }).catch(() => {});
+  await settled(page, () => !window.__vtLive, { timeout: 15000, label: 'the redraw after Settings closes' });
   const homeBtn = await page.evaluate(() => { const b = [...document.querySelectorAll('.nav [aria-label]')].find(x => /Switch to (light|dark) theme/.test(x.getAttribute('aria-label'))); return b ? b.getAttribute('aria-label') : null; });
   ok('a theme chosen in Settings redraws the page, so the Home theme button names the theme now in use', homeBtn === 'Switch to light theme', String(homeBtn));
 
@@ -201,7 +205,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   const inlineIn = sel => page.evaluate(s => { const n = document.querySelector(s); return n ? [n, ...n.querySelectorAll('*')].flatMap(el => [...el.attributes].filter(a => /^on/i.test(a.name)).map(a => el.tagName + ' ' + a.name)) : ['no ' + s]; }, sel);
   const homeBar = await inlineIn('#navbar .nav');
   await page.click('#navbar [aria-label="Switch to light theme"]');
-  await page.waitForFunction(() => !window.__vtLive, null, { timeout: 15000 }).catch(() => {});
+  await settled(page, () => !window.__vtLive, { timeout: 15000, label: 'the redraw after the light and dark button' });
   const flipped = await page.evaluate(() => ({ theme: S.theme, dark: themeIsDark(),
     label: (document.querySelector('#navbar [aria-label^="Switch to"]') || {}).getAttribute?.('aria-label') }));
   ok('the Home bar\'s light and dark button, tapped, turns the page light and then offers dark', flipped.theme === 'daylight' && !flipped.dark && flipped.label === 'Switch to dark theme', JSON.stringify(flipped));
