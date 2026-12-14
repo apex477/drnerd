@@ -23,7 +23,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 let passed = 0, failed = 0;
 const ok = (label, cond, detail = '') => {
@@ -45,6 +45,92 @@ function run(args) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'leakguard-'));
 const write = (name, body) => { const p = path.join(tmp, name); fs.writeFileSync(p, body); return p; };
+
+head('local signing keys and secret files stay out of Git');
+{
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'leakguard-ignore-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    fs.copyFileSync(path.join(ROOT, '.gitignore'), path.join(repo, '.gitignore'));
+    const paths = ['android.keystore', 'android/keys/release.jks', 'local/upload.p12', 'site/private.pem', 'local/upload.key', '.env', 'site/.env.local', '.dev.vars', 'site/.dev.vars.staging'];
+    // An empty excludes file keeps a user's personal ignore rules out of the checks.
+    const excludes = path.join(repo, 'empty-excludes');
+    fs.writeFileSync(excludes, '');
+    const ignored = file => spawnSync('git', ['-c', 'core.excludesFile=' + excludes, 'check-ignore', '-q', '--', file], { cwd: repo }).status;
+    for (const file of paths) {
+      ok(`Git ignores ${file}`, ignored(file) === 0);
+      const abs = path.join(repo, file);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, 'invented placeholder');
+      execFileSync('git', ['add', '-f', '--', file], { cwd: repo });
+      const staged = spawnSync(process.execPath, [GUARD], { cwd: repo, encoding: 'utf8' });
+      ok(`the guard refuses force-staged ${file}`, staged.status === 1 && staged.stderr.includes('SECRET   ' + file));
+      execFileSync('git', ['rm', '--cached', '-q', '--', file], { cwd: repo });
+    }
+    ok('Git ignores everything in android/keys/', ignored('android/keys/local-note.txt') === 0);
+    // Headers and empty containers only. None of these bytes holds a key.
+    const pem = '-----BEGIN ENCRYPTED PRIVATE KEY-----\r\nplaceholder\r\n-----END ENCRYPTED PRIVATE KEY-----\r\n';
+    const pfx = Buffer.from('3016020103301106092a864886f70d010701a00404020000', 'hex');
+    for (const [file, body] of [
+      ['local.txt', pem],
+      ['store.data', Buffer.from('feedfeed0000000200000000', 'hex')],
+      ['bundle.data', pfx],
+    ]) {
+      fs.writeFileSync(path.join(repo, file), body);
+      execFileSync('git', ['add', '--', file], { cwd: repo });
+      // A scrubbed working copy cannot hide the signature staged in Git.
+      fs.writeFileSync(path.join(repo, file), 'now harmless');
+      const staged = spawnSync(process.execPath, [GUARD, '--all-tracked'], { cwd: repo, encoding: 'utf8' });
+      ok(`refuses a tracked key signature under the neutral name ${file}`,
+         staged.status === 1 && staged.stderr.includes('SECRET   ' + file) && !staged.stderr.includes('placeholder'));
+      execFileSync('git', ['rm', '--cached', '-f', '-q', '--', file], { cwd: repo });
+    }
+    const cert = run([write('certificate.data', '-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n')]);
+    ok('a public PEM certificate under a neutral name passes', cert.code === 0);
+    const otherDER = Buffer.from(pfx);
+    otherDER[17] = 3;  // ContentInfo with an unrelated content type.
+    ok('a DER sequence without the PKCS#12 content type passes', run([write('other.data', otherDER)]).code === 0);
+    for (const file of ['.env.example', 'site/.dev.vars.example']) {
+      ok(`Git permits the ${file} template`, ignored(file) === 1);
+      const r = run([write(path.basename(file), 'EXAMPLE=placeholder\n')]);
+      ok(`the guard permits the ${file} template`, r.code === 0);
+    }
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+}
+
+head('bank-shaped exports under generic filenames');
+{
+  const csv = '"Question text","Choice A","Option B","Correct answer"\r\n"Invented stem, with a ""quote""\r\nand a line break",One,Two,A\r\n';
+  const tsv = 'Prompt\tA\tB\tKey\r\nInvented stem\tOne\tTwo\tB\r\n';
+  const plain = [{ question: 'Invented stem', choices: ['One', { text: 'Two' }], correct: 'A' }];
+  const packed = { questions: [{ id: 'demo', ch: 'demo', o: ['One', 'Two'], ci: 0 }] };
+  const serializedChoices = [
+    'Stem,Choices,Answer,Explanation',
+    ...Array.from({ length: 640 }, (_, i) => `Invented stem ${i},"[""One"",""Two""]",A,Invented explanation`),
+  ].join('\n');
+  const cases = [
+    ['items.csv', csv],
+    ['items.tsv', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(tsv, 'utf16le')])],
+    ['items.txt', 'Stem;A;B;Answer\nInvented stem;One;Two;A\n'],
+    ['records.json', JSON.stringify(plain)],
+    ['records.dat', '\uFEFF' + JSON.stringify(packed)],
+    ['archive.data', serializedChoices],
+  ];
+  for (const [file, body] of cases) {
+    const r = run([write(file, body)]);
+    ok(`refuses a small bank export in ${file} without logging its fields`,
+       r.code === 1 && /BANK\s/.test(r.out) && !/Invented stem|\bOne\b|\bTwo\b/.test(r.out));
+  }
+  for (const [file, body] of [
+    ['inventory.csv', 'Question,A,B,Answer\nCatalog title,One,Two,\n'],
+    ['template.tsv', 'Question\tA\tB\tAnswer\n'],
+    ['messages.json', JSON.stringify([{ question: 'A message', choices: ['One'], answer: 'One' }])],
+  ]) {
+    ok(`permits non-bank data in ${file}`, run([write(file, body)]).code === 0);
+  }
+}
 
 head('it refuses the licensed bank, by every route in');
 {
@@ -562,6 +648,15 @@ head('the pre-push route: every commit the push sends');
   ok('and --range, the route CI takes, refuses the same history', r.code === 1 && /PATH\s+content\/leak\.json/.test(r.out), r.out.match(/PATH.*/)?.[0] || r.out.trim().slice(0, 70));
   git('reset', '-q', '--hard', base);
 
+  put('records.csv', 'Stem,A,B,Answer\nInvented stem,One,Two,A\n');
+  git('add', 'records.csv'); git('commit', '-q', '-m', 'add bank fixture');
+  const bankCommit = git('rev-parse', '--short=12', 'HEAD');
+  git('rm', '-q', 'records.csv'); git('commit', '-q', '-m', 'remove bank fixture');
+  r = guard(['--range', `${base}..HEAD`]);
+  ok('CI refuses a bank export in an earlier commit even after the file is deleted',
+     r.code === 1 && new RegExp(`BANK\\s+records\\.csv\\s+\\(in ${bankCommit}\\)`).test(r.out));
+  git('reset', '-q', '--hard', base);
+
   const dump = Array.from({ length: 8 }, (_, i) => `"f${i}": "data:image/png;base64,AAAA"`).join(',\n');
   git('checkout', '-q', '-b', 'side');
   put('slides.json', '{' + dump + '}'); git('add', 'slides.json'); git('commit', '-q', '-m', 'figures');
@@ -631,6 +726,8 @@ head('the pre-push route: every commit the push sends');
   fs.copyFileSync(path.join(ROOT, '.githooks', 'pre-push'), path.join(repo, '.githooks', 'pre-push'));
   fs.chmodSync(path.join(repo, '.githooks', 'pre-push'), 0o755);
   fs.copyFileSync(GUARD, path.join(repo, 'scripts', 'leak-guard.js'));
+  fs.mkdirSync(path.join(repo, 'src/core'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'src/core/bankimport.js'), path.join(repo, 'src/core/bankimport.js'));
   fs.writeFileSync(path.join(repo, 'scripts', 'test-public.js'), "console.log('stand-in suites ran');\n");
   const push = (...a) => {
     try { return { code: 0, out: execFileSync('git', ['-c', 'core.hooksPath=.githooks', 'push', ...a], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
