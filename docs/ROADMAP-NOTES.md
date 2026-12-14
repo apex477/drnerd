@@ -49,8 +49,9 @@ findings, ranked. Since 9 December:
 
 The review's two high findings are fixed in the PR that adds it. CI skipped
 the public-browser job for `app/` and `assets/` changes that the job reads, and
-`PUBLIC-APP.md`'s serve command served `dist/`. The first open finding is that
-the site's daily cap is reported as Google's.
+`PUBLIC-APP.md`'s serve command served `dist/`. Findings 3 to 9, the Apex
+Worker's quotas and messages, are fixed in #709. The first open finding is
+that keystores and secrets files are ignored too narrowly.
 
 ## How this review was done
 
@@ -2194,7 +2195,7 @@ same: they are the project's, not a reminder.
 
 | Item | Model | Effort | Note |
 | --- | --- | --- | --- |
-| F8 | (you) | | Bind `APEX_DB` and set `APEX_OWNER_EMAIL`; with role quotas on, a missing binding turns Apex off |
+| F8 | (you) | | Bind `APEX_DB` and set `APEX_OWNER_EMAIL`; with role quotas on, a missing binding turns Apex off and the app says so. Choose `APEX_GUEST_RPM` (`docs/IPAD.md`) |
 | E5 | `sonnet` | `medium` | Needs your iPad battery readings; they also decide H4's default |
 | E6 design | `fable` | `xhigh` | Only if you study on two devices |
 | E6 build | `opus` | `high` | |
@@ -2213,7 +2214,6 @@ same: they are the project's, not a reminder.
 | P5, P6 Android and Play | (you) | | Package id, signing key, Play signing SHA-256, developer account, listing |
 | P7 public budget | (you) | | Choose `PUBLIC_BUDGET_BYTES`; until then the suite reports and enforces nothing |
 | R1 | `opus` | `high` | Green source SHA, private gate, deploy, live check; close or replace #374 |
-| REVIEW-2026-12-14 findings 3–9 | `opus` | `high` | One Worker and error-message change; `tests/verify-worker.js` |
 | REVIEW-2026-12-14 findings 10–14 | `sonnet` | `high` | Ignore rules, leak-guard shapes, `publicProblems`, PowerShell commands |
 | REVIEW-2026-12-14 findings 15–17 | `sonnet` | `high` | Scans through `tests/_source.js`, waits through `tests/_render.js` |
 | A whole-repository review like this one | `fable` | `high` | Once a quarter |
