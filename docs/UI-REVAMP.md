@@ -329,7 +329,8 @@ check whose FAIL evidence matters (the default for real work).
 7. Record the SHA, the report's dist root and the verdict in `docs/ROADMAP-NOTES.md`; counts and digests only, never report lines
    that could quote a question.
 
-**T5.8 on the iPad**, the session `docs/IPAD.md` describes in "Measuring battery: the #frames line", on the build T5.7 deployed:
+**T5.8 on the iPad**, the session `docs/IPAD.md` describes in "Measuring battery: the #frames line", on the build T5.7 deployed
+(the whole trial, with a place for each result, is [IPAD-RUNSHEET.md](IPAD-RUNSHEET.md)):
 - Before: battery %, time, other apps closed. Open the Home Screen app with `#frames`.
 - Study as usual for 30-40 minutes; afterwards note battery % and time, the screens used, and any canvas the line showed at full
   rate.

@@ -446,7 +446,8 @@ For one reading:
    60 frames a second.
 
 Then do one session without `#frames`, so the line's own cost can be told
-apart. `tests/verify-frames.js` holds the app to drawing nothing off screen
+apart. [IPAD-RUNSHEET.md](IPAD-RUNSHEET.md) has both sessions in the order of a
+whole trial, with a place for each result. `tests/verify-frames.js` holds the app to drawing nothing off screen
 or behind a hidden page. The line is how the iPad shows what it does draw.
 
 ## Known limits, stated plainly
