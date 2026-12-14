@@ -105,28 +105,16 @@ const RATE_TABLE = 'CREATE TABLE IF NOT EXISTS apex_rate (who TEXT NOT NULL, min
 const RATE_COUNT = 'INSERT INTO apex_rate (who, minute, n) VALUES (?1, ?2, 1) ' +
   'ON CONFLICT (who, minute) DO UPDATE SET n = n + 1 RETURNING n';
 const RATE_SWEEP = 'DELETE FROM apex_rate WHERE minute < ?1';
-/* THE OWNER IS ONE VARIABLE, APEX_OWNER_EMAIL. The role and quota code read it, and so does the guard on shared content
-   below; that guard used to read a second one, SYSTOLE_OWNER_EMAIL, which nothing set and nothing documented
-   (REVIEW-2026-12-14, finding 9). docs/IPAD.md names it. */
-const ownerEmail = env => String(env.APEX_OWNER_EMAIL || '').trim().toLowerCase();
 function roleFor(email, env) {
-  const owner = ownerEmail(env);
+  const owner = String(env.APEX_OWNER_EMAIL || '').trim().toLowerCase();
   return owner && String(email || '').trim().toLowerCase() === owner ? 'owner' : 'guest';
 }
-/* A quota of 0 is a quota: it shuts the role out. It used to read `positiveInt(value, fallback) || fallback`, so
-   APEX_GUEST_DAILY=0 gave guests the default instead (finding 8). Only an unset, blank or unreadable value falls back. */
-function quotaOf(value, fallback) {
-  return positiveInt(value, fallback);
+function positiveQuota(value, fallback) {
+  return positiveInt(value, fallback) || fallback;
 }
 function roleQuotasEnabled(env) {
-  return Boolean(ownerEmail(env));
+  return Boolean(String(env.APEX_OWNER_EMAIL || '').trim());
 }
-/* A guest's default per-minute allowance has to clear one Apex tool turn, which asks the provider up to six times
-   (src/core/apexturn.js), with a little over for a model list: five did not, and a guest's multi-tool question was cut
-   off partway (finding 6). The owner may set APEX_GUEST_RPM lower, knowing that. */
-const GUEST_RPM_DEFAULT = 8, OWNER_RPM_DEFAULT = 20, GUEST_DAILY_DEFAULT = 50, OWNER_DAILY_DEFAULT = 300;
-/* docs/IPAD.md quotes these four in a table, and tests/verify-worker.js holds the table to them. */
-export const ROLE_DEFAULTS = { guestRpm: GUEST_RPM_DEFAULT, ownerRpm: OWNER_RPM_DEFAULT, guestDaily: GUEST_DAILY_DEFAULT, ownerDaily: OWNER_DAILY_DEFAULT };
 const rateReady = new WeakSet(), rateSwept = new WeakMap();
 async function overSharedRate(db, key, limit, minute) {
   if (!rateReady.has(db)) { await db.prepare(RATE_TABLE).run(); rateReady.add(db); }
@@ -155,9 +143,6 @@ async function overSharedRate(db, key, limit, minute) {
    regex say which variable is wrong. */
 function positiveInt(value, fallback) {
   if (value === undefined || value === null || value === '') return fallback;
-  /* Number('  ') is 0, so a field left holding only spaces was a limit of none: APEX_RPM turned its limiter off, and a role's
-     quota would now shut the role out. A blank is unset. */
-  if (typeof value === 'string' && !value.trim()) return fallback;
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 && Math.floor(n) === n ? n : fallback;
 }
@@ -166,18 +151,8 @@ const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 /* Shaped like Google's own error envelope, because the app's apiError() already
-   reads .error.message and turns it into a sentence a fellow can act on.
-
-   A refusal that is THIS SITE'S OWN, and not the provider's, also carries error.code, one of the site_* names below. The
-   app says the right thing for each from the code (src/core/providererror.js, siteMessage) and does not guess from the
-   English: a daily cap here was read as Gemini's, and a missing database as Gemini being down (findings 3 to 5).
-     site_rate              per-minute limit              429  waiting a minute helps
-     site_daily_cap         daily limit                   429  it resets at midnight UTC; waiting does not help
-     site_blocked           a quota of 0 for this account 429  the owner has given it nothing
-     site_quota_missing     no counter is bound (APEX_DB) 503  Apex is off for everyone until the owner binds it
-     site_quota_unavailable the counter did not answer    503  try again shortly
-     site_no_key            the provider secret is unset  503  the owner has to set it */
-const fail = (status, message, code) => json(status, { error: code ? { message, code } : { message } });
+   reads .error.message and turns it into a sentence a fellow can act on. */
+const fail = (status, message) => json(status, { error: { message } });
 
 async function fetchProvider(fetchImpl, url, options) {
   // Workers supports manual redirects. Keep the provider key on its intended host.
@@ -551,7 +526,7 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
   const claude = provider === 'claude';
   const secretName = claude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
   const key = claude ? env.ANTHROPIC_API_KEY : env.GEMINI_API_KEY;
-  if (!key) return fail(503, `This deployment has no ${secretName} set. Ask the site owner to configure the hosted connection.`, 'site_no_key');
+  if (!key) return fail(503, `This deployment has no ${secretName} set. Ask the site owner to configure the hosted connection.`);
 
   /* ── WHO IS ASKING, AND WHETHER THEY MAY ────────────────────────────────
      This used to READ the Access identity and never REQUIRE it: `who` fell
@@ -578,10 +553,8 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
   }
   const role = roleFor(identity, env);
   const rpm = roleQuotas
-    ? (role === 'owner' ? quotaOf(env.APEX_OWNER_RPM, OWNER_RPM_DEFAULT) : quotaOf(env.APEX_GUEST_RPM, GUEST_RPM_DEFAULT))
+    ? (role === 'owner' ? positiveQuota(env.APEX_OWNER_RPM, 20) : positiveQuota(env.APEX_GUEST_RPM, 5))
     : positiveInt(env.APEX_RPM, DEFAULT_RPM);
-  /* With role quotas, 0 is "none", where the single APEX_RPM=0 below has always meant "no limit". */
-  if (roleQuotas && rpm === 0) return fail(429, 'This account has no Apex requests on this site. Ask the site owner.', 'site_blocked');
   /* Rate limiting buckets on the verified identity, and on the connecting
      address where there is none (the escape hatch). Never on the typed email
      header: under the hatch that is still the client's word, and a new word
@@ -590,19 +563,17 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
   if (rpm > 0) {
     let over;
     const db = env.APEX_DB;
-    /* A model list is its own bucket, so the menu's calls cannot use up the minute a tool turn needs (finding 6). */
-    const bucket = op === 'models' ? who + '|models' : who;
     if (db && typeof db.prepare === 'function') {
-      try { over = await overSharedRate(db, bucket, rpm, Math.floor(Date.now() / 60000)); }
+      try { over = await overSharedRate(db, who, rpm, Math.floor(Date.now() / 60000)); }
       catch (_) {
-        if (roleQuotas) return fail(503, 'The shared usage counter is temporarily unavailable. Try again shortly.', 'site_quota_unavailable');
-        over = overRate(bucket, rpm);
+        if (roleQuotas) return fail(503, 'The shared usage counter is temporarily unavailable. Try again shortly.');
+        over = overRate(who, rpm);
       }
     } else {
-      if (roleQuotas) return fail(503, 'The shared usage counter is not configured.', 'site_quota_missing');
-      over = overRate(bucket, rpm);
+      if (roleQuotas) return fail(503, 'The shared usage counter is not configured.');
+      over = overRate(who, rpm);
     }
-    if (over) return fail(429, 'Too many requests in a minute — wait a moment and try again.', 'site_rate');
+    if (over) return fail(429, 'Too many requests in a minute — wait a moment and try again.');
   }
   const allowlist = claude ? 'APEX_CLAUDE_MODELS' : 'APEX_MODELS';
   let modelRe;
@@ -693,15 +664,11 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
   }
   // Count validated generation attempts across isolates. Model listings are free.
   // One atomic charge per generation, even when both policies apply.
-  let charged = null;   // { db, who, day } once the daily counter has been charged, so it can be given back
   if (roleQuotas || env.APEX_DAILY_LIMIT) {
-    /* An APEX_DAILY_LIMIT that is not a number is NaN and refuses, as it did when it read as 0; a 0 that was typed is
-       a limit of none (finding 8), refused as that. */
-    const cap = env.APEX_DAILY_LIMIT ? positiveInt(env.APEX_DAILY_LIMIT, NaN) : Infinity;
-    const daily = role === 'owner' ? quotaOf(env.APEX_OWNER_DAILY, OWNER_DAILY_DEFAULT) : quotaOf(env.APEX_GUEST_DAILY, GUEST_DAILY_DEFAULT);
+    const cap = env.APEX_DAILY_LIMIT ? positiveInt(env.APEX_DAILY_LIMIT, 0) : Infinity;
+    const daily = role === 'owner' ? positiveQuota(env.APEX_OWNER_DAILY, 300) : positiveQuota(env.APEX_GUEST_DAILY, 50);
     const limit = roleQuotas ? Math.min(cap, daily) : cap;
-    if (!identity || Number.isNaN(limit) || !env.APEX_DB) return fail(503, 'Daily quota unavailable.', 'site_quota_missing');
-    if (limit === 0) return fail(429, 'This account has no Apex requests on this site. Ask the site owner.', 'site_blocked');
+    if (!identity || !limit || !env.APEX_DB) return fail(503, 'Daily quota unavailable.');
     try {
       const db = env.APEX_DB;
       const day = Math.floor(Date.now() / 86400000);
@@ -710,23 +677,10 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
         'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
         'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n')
         .bind(identity.trim().toLowerCase(), day, limit).first();
-      if (!row) return fail(429, 'Daily study request limit reached. Resets at midnight UTC.', 'site_daily_cap');
-      charged = { db, who: identity.trim().toLowerCase(), day };
-    } catch (_) { return fail(503, 'Daily quota unavailable.', 'site_quota_unavailable'); }
+      if (!row) return fail(429, 'Daily study request limit reached. Resets at midnight UTC.');
+    } catch (_) { return fail(503, 'Daily quota unavailable.'); }
   }
-  /* THE DAILY UNIT IS GIVEN BACK WHEN THE PROVIDER DID NOT ANSWER. It is charged before the call, because counting after
-     would let a burst through, and a retry or a tool step charges again, so during an overload one unanswered question
-     used several units (finding 7). A request the provider refused for load (429, 5xx), or never answered, answers
-     nothing, so its unit is returned. A client's own bad request (4xx) and an answer are kept. Best-effort: a counter
-     that fails here costs one unit, not the request. */
-  const giveBack = async () => {
-    if (!charged) return;
-    try { await charged.db.prepare('UPDATE apex_daily SET n = n - 1 WHERE who = ?1 AND day = ?2 AND n > 0').bind(charged.who, charged.day).run(); } catch (_) { /* kept */ }
-  };
-  let upstream;
-  try { upstream = await fetchProvider(doFetch, target, { method: 'POST', headers, body, signal }); }
-  catch (err) { await giveBack(); throw err; }
-  if (upstream.status === 429 || upstream.status >= 500) await giveBack();
+  const upstream = await fetchProvider(doFetch, target, { method: 'POST', headers, body, signal });
 
   /* The stream is passed through, never buffered — collecting it here would
      turn a live answer into a long pause and then a wall of text. The upstream
@@ -797,7 +751,7 @@ export default {
     // before dispatch, including any future shared-content handler.
     if (!['GET', 'HEAD'].includes(request.method)) {
       const access = await checkAccess(request, env);
-      const owner = ownerEmail(env);
+      const owner = String(env.SYSTOLE_OWNER_EMAIL || '').trim().toLowerCase();
       if (!owner || !access.email || access.email.trim().toLowerCase() !== owner)
         return fail(403, 'Only the owner can change shared content.');
       return fail(405, 'No shared editing endpoint is enabled.');

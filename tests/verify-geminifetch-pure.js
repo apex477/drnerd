@@ -196,23 +196,6 @@ for (const [label, body] of [['a daily quota', { error: { message: 'Quota exceed
   ok('a body that is not JSON is read as none, and the outage is still retried', r.state === 'value' && r.v.status === 200 && w.asked.length === 2, r.state === 'threw' ? String(r.err) : `${w.asked.length} asked`);
 }
 
-head('this site\'s own refusals: what waiting will not change goes back at once, what it might is asked again (review finding 5)');
-for (const [label, status, body] of [
-    ['a missing usage counter (a 503 that once matched nothing above and was asked for twice more)', 503, { error: { code: 'site_quota_missing', message: 'The shared usage counter is not configured.' } }],
-    ['the same, from a Worker before the codes, by its words', 503, { error: { message: 'The shared usage counter is not configured.' } }],
-    ['a daily cap', 429, { error: { code: 'site_daily_cap', message: 'x' } }],
-    ['a quota of none', 429, { error: { code: 'site_blocked', message: 'x' } }],
-    ['a missing provider secret', 503, { error: { code: 'site_no_key', message: 'x' } }]]) {
-  const w = world([answer(status, { body }), answer(200)]);
-  const r = await w.go();
-  ok(`${label} goes back after one request`, r.status === status && w.asked.length === 1 && w.waits.length === 0, `${w.asked.length} asked`);
-}
-{
-  const w = world([answer(503, { body: { error: { code: 'site_quota_unavailable', message: 'x' } } }), answer(200)]);
-  const r = await settle(w.go());
-  ok('a counter that did not answer is asked again, as an outage is', r.state === 'value' && r.v.status === 200 && w.asked.length === 2, r.state === 'threw' ? String(r.err) : `${w.asked.length} asked`);
-}
-
 head('the refused answer is let go before the wait');
 {
   const first = answer(503);

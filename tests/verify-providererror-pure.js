@@ -86,32 +86,6 @@ head('the provider\'s own words, out of whichever shape the body took');
   ok('a value that cannot be written as JSON says nothing rather than throwing', safely(() => P.errMsg({ message: loop }) === ''));
 }
 
-head('a refusal this site made for itself is told by its code, not read as Google\'s (review findings 3 to 5)');
-{
-  const site = (code, status, message) => say(status, { error: { message: message || 'x', code } }, { relay: true });
-  const cap = site('site_daily_cap', 429, 'Daily study request limit reached. Resets at midnight UTC.');
-  ok('the daily cap says midnight UTC and that waiting will not help, and sends nobody to Google', /midnight UTC/.test(cap) && /waiting an hour will not change it/.test(cap) && !/Gemini|Google|AI Studio|Pacific/.test(cap), cap);
-  const bare = say(429, err('Daily study request limit reached. Resets at midnight UTC.'), { relay: true });
-  ok('a Worker from before the codes is read the same way, by its words', bare === cap, bare);
-  const none = site('site_quota_missing', 503, 'The shared usage counter is not configured.');
-  ok('a missing usage counter is the owner\'s to bind, for everyone, and is not "Gemini is temporarily unavailable"', /not set up/.test(none) && /site owner/.test(none) && !/temporarily unavailable|Gemini/.test(none), none);
-  ok('and without its code, by its words', say(503, err('The shared usage counter is not configured.'), { relay: true }) === none);
-  const down = site('site_quota_unavailable', 503, 'The shared usage counter is temporarily unavailable. Try again shortly.');
-  ok('a counter that did not answer is worth another try', /Try again in a moment/.test(down) && !/Gemini/.test(down), down);
-  const minute = site('site_rate', 429, 'Too many requests in a minute — wait a moment and try again.');
-  ok('the per-minute limit is the site\'s, and replacing a key will not fix it', /about a minute/.test(minute) && /will not fix this site limit/.test(minute) && !/Gemini/.test(minute), minute);
-  const blocked = site('site_blocked', 429, 'This account has no Apex requests on this site. Ask the site owner.');
-  ok('a quota of none says the account has none and to ask the owner', /no Apex requests/.test(blocked) && /Ask the site owner/.test(blocked) && !/Gemini|retry|wait/i.test(blocked), blocked);
-  ok('a missing provider secret is the relay needing attention', /relay needs attention/.test(site('site_no_key', 503, 'This deployment has no ANTHROPIC_API_KEY set.')));
-  /* The code is the site\'s: the same body straight from the provider is the provider\'s to explain. */
-  const direct = say(429, { error: { message: 'quota', code: 'site_daily_cap' } });
-  ok('a response that did not come from the relay is not read as the site\'s, whatever code it carries', !/This site/.test(direct) && /Gemini/.test(direct), direct);
-  ok('an unknown code falls through to the old reading', say(429, { error: { message: 'x', code: 'site_other' } }, { relay: true }) === say(429, { error: { message: 'x' } }, { relay: true }));
-  ok('what is said is written here, never taken from the response: markup in its message is not in the sentence',
-     !/<|script/.test(site('site_daily_cap', 429, '<script>x</script> Daily study request limit reached')) && !/<|script/.test(site('site_rate', 429, '<b>x</b>')));
-  ok('siteMessage() answers for the code alone, and is empty for none', P.siteMessage({ error: { code: 'site_blocked' } }) === blocked && P.siteMessage({ error: { message: 'x' } }) === '' && P.siteMessage(null) === '');
-}
-
 head('a refusal from this site\'s own relay is the site\'s, not the fellow\'s key');
 {
   const words = 'This deployment cannot check who is asking: ACCESS_TEAM_DOMAIN and ACCESS_AUD are not set.';

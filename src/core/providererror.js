@@ -41,35 +41,7 @@ function errMsg(j){
   try{ return JSON.stringify(m).slice(0,300); }catch(_){ return ''; }
 }
 
-/* A refusal that is THIS SITE'S OWN, told from the provider's by the code the Worker puts on it (src/worker/apex.js, fail()).
-   Every sentence is written here, never taken from the response, so none needs escaping. A Worker from before the codes is
-   still read for the three sentences it wrote that these replace. '' when it is none of them.
-
-   They used to fall through to Gemini's wording: the site's daily cap matched /daily/ and sent the fellow to Google AI
-   Studio to check a quota that is the site's, and a missing usage database matched nothing and became "Gemini is
-   temporarily unavailable", which the retry then asked for again (REVIEW-2026-12-14, findings 3 to 5). */
-const SITE_SAYS = {
-  site_daily_cap: 'This site’s daily limit on study requests was reached. It resets at midnight UTC, and waiting an hour will not change it. Your key and your connection are fine; ask the site owner if the limit should be higher.',
-  site_rate: 'This site’s request limit was reached. Pause for about a minute before asking again; replacing your key will not fix this site limit.',
-  site_blocked: 'This site has given your account no Apex requests. Ask the site owner.',
-  site_quota_missing: 'This site’s usage counter is not set up, so Apex is switched off here for everyone until the site owner fixes it. Your key and your connection are fine.',
-  site_quota_unavailable: 'This site’s usage counter did not answer. Try again in a moment.',
-  site_no_key: 'This site’s Apex relay needs attention. Ask the site owner to check the provider secret it is configured with.',
-};
-function siteCode(j){
-  const c=j&&j.error&&j.error.code;
-  if(typeof c==='string'&&Object.prototype.hasOwnProperty.call(SITE_SAYS,c)) return c;
-  const d=errMsg(j);
-  if(/^Daily study request limit reached/i.test(d)) return 'site_daily_cap';
-  if(/^The shared usage counter is not configured/i.test(d)) return 'site_quota_missing';
-  if(/^The shared usage counter is temporarily unavailable/i.test(d)) return 'site_quota_unavailable';
-  return '';
-}
-function siteMessage(j){ const c=siteCode(j); return c?SITE_SAYS[c]:''; }
-
 function message(r, provider, j, viaRelay, e, now) {
-  const site=viaRelay(r)?siteMessage(j):'';
-  if(site) return site;
   const d=errMsg(j), detail=JSON.stringify(j&&j.error&&j.error.details||[]);
   const name='Gemini';
   const account=viaRelay(r)?'the hosted key’s project':'your key’s project';
@@ -123,6 +95,6 @@ function network(err, name, e){
     </ul></details>`;
 }
 
-root.ProviderError = { errMsg, message, network, siteMessage, siteCode };
+root.ProviderError = { errMsg, message, network };
 
 })(typeof window !== 'undefined' ? window : this);

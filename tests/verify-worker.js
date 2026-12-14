@@ -116,7 +116,7 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
   { method: 'POST', body: b === undefined ? body() : b });
 
 (async () => {
-  const { handleApex, accessVerifier, ROLE_DEFAULTS, default: worker } = await import('file://' + require('path').resolve(__dirname, '..', 'src', 'worker', 'apex.js'));
+  const { handleApex, accessVerifier, default: worker } = await import('file://' + require('path').resolve(__dirname, '..', 'src', 'worker', 'apex.js'));
   TEAM_KEY = await keyPair('team-key-1');
   INTRUDER = await keyPair('intruder-key');
   CERTS.set(ISS + '/cdn-cgi/access/certs', { keys: [TEAM_KEY.jwk] });
@@ -232,11 +232,9 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
     const GOOD = await sign(claims());
 
     {
-      const config = { ...NORATE, SYSTOLE_ATTRIBUTION: 'Example' };
-      /* The owner's variable is set only for the guard's own checks: it also turns the role quotas on (below). */
-      const guarded = { ...config, APEX_OWNER_EMAIL: 'owner@example.org' };
+      const config = { ...NORATE, SYSTOLE_OWNER_EMAIL: 'owner@example.org', SYSTOLE_ATTRIBUTION: 'Example' };
       const call = (path, method, headers) => worker.fetch(new Request('https://systole.pages.dev' + path,
-        { method, headers }), guarded);
+        { method, headers }), config);
       const id = await call('/api/apex/identity', 'GET', jwt(GOOD));
       ok('identity is verified and never cached', id.headers.get('cache-control').includes('no-store') &&
         (await id.json()).email === claims().email);
@@ -244,11 +242,6 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
       ok('learner cannot mutate shared data', (await call('/shared', 'PUT', jwt(GOOD))).status === 403);
       const ownerToken = await sign(claims({ email: 'owner@example.org' }));
       ok('owner passes role check without enabling a write API', (await call('/shared', 'PUT', jwt(ownerToken))).status === 405);
-      /* One variable names the owner (REVIEW-2026-12-14 finding 9): the guard reads the one the roles read, and the second
-         name it used to read, which nothing set, makes no owner. */
-      const retired = { ...NORATE, SYSTOLE_OWNER_EMAIL: 'owner@example.org' };
-      ok('the retired SYSTOLE_OWNER_EMAIL names no owner', (await worker.fetch(new Request('https://systole.pages.dev/shared',
-        { method: 'PUT', headers: jwt(ownerToken) }), retired)).status === 403);
       ok('source maps are blocked', (await call('/app.js.map', 'GET', {})).status === 404);
       const { DatabaseSync } = require('node:sqlite');
       const sql = new DatabaseSync(':memory:');
@@ -1100,121 +1093,6 @@ head('role-aware AI quotas and authenticated session identity');
   const noAssets = { ASSETS: { fetch() { throw new Error('must not reach assets'); } } };
   ok('static asset writes are refused', (await worker.fetch(post('/index.html'), noAssets)).status === 403);
   ok('source maps are refused', (await worker.fetch(req('/app.js.map'), noAssets)).status === 404);
-}
-
-head('the site\'s own refusals carry a code, a quota of 0 is a quota, and a failed call is not charged (review findings 3 to 8)');
-{
-  const { DatabaseSync } = require('node:sqlite');
-  const mkdb = () => {
-    const sql = new DatabaseSync(':memory:');
-    const db = { prepare(q) { const stmt = sql.prepare(q);
-      return { run: () => stmt.run(), bind: (...a) => ({ first: () => stmt.get(...a), run: () => stmt.run(...a) }) }; } };
-    return { sql, db };
-  };
-  /* The clock is pinned mid-minute, so a minute turning over during the run cannot decide a check (a day turning over could not
-     either: the day is the pinned one). */
-  const realNow = Date.now, pinned = Math.floor(realNow() / 60000) * 60000 + 30000;   // this minute's half past, inside the tokens' lifetime
-  Date.now = () => pinned;
-  try {
-    const route = '/api/apex/gemini/stream?model=gemini-3-flash-preview';
-    const ownerToken = await sign(claims({ email: 'owner@example.org' }));
-    const withOwner = (r) => req(r.path, { method: r.method || 'POST', body: r.method === 'GET' ? undefined : body(), headers: { 'cf-access-jwt-assertion': ownerToken } });
-    const codeOf = async r => { try { return (await r.clone().json()).error?.code; } catch (_) { return undefined; } };
-    const base = () => { const { sql, db } = mkdb(); return { sql, env: { ...ENV, APEX_DB: db, APEX_OWNER_EMAIL: 'owner@example.org' } }; };
-    const calls = f => f.calls.length;
-
-    /* the codes, one per refusal the site makes for itself (findings 3 to 5) */
-    let { env } = base(); env = { ...env, APEX_GUEST_DAILY: '1', APEX_GUEST_RPM: '50' };
-    let f = stub();
-    await handleApex(post(route), env, f);
-    let r = await handleApex(post(route), env, f);
-    ok('the daily cap is a 429 coded site_daily_cap, and does not call the provider', r.status === 429 && await codeOf(r) === 'site_daily_cap' && calls(f) === 1, r.status + ' ' + await codeOf(r));
-    ({ env } = base()); env = { ...env, APEX_GUEST_RPM: '1' }; f = stub();
-    await handleApex(post(route), env, f);
-    r = await handleApex(post(route), env, f);
-    ok('the per-minute limit is a 429 coded site_rate', r.status === 429 && await codeOf(r) === 'site_rate', r.status + ' ' + await codeOf(r));
-    r = await handleApex(post(route), { ...ENV, APEX_OWNER_EMAIL: 'owner@example.org' }, stub());
-    ok('role quotas with no APEX_DB are a 503 coded site_quota_missing, not a message to be guessed at', r.status === 503 && await codeOf(r) === 'site_quota_missing', r.status + ' ' + await codeOf(r));
-    ({ env } = base()); const broken = { prepare() { throw new Error('D1 is down'); } };
-    r = await handleApex(post(route), { ...env, APEX_DB: broken }, stub());
-    ok('a counter that throws is a 503 coded site_quota_unavailable, which is worth retrying', r.status === 503 && await codeOf(r) === 'site_quota_unavailable', r.status + ' ' + await codeOf(r));
-    r = await handleApex(post(route), { ...ENV, GEMINI_API_KEY: undefined }, stub());
-    ok('a missing provider secret is coded site_no_key', r.status === 503 && await codeOf(r) === 'site_no_key', r.status + ' ' + await codeOf(r));
-
-    /* a quota of 0 (finding 8): none, where it used to read as the default */
-    for (const [name, value, who] of [['APEX_GUEST_DAILY', '0', 'guest'], ['APEX_GUEST_RPM', '0', 'guest'], ['APEX_OWNER_DAILY', '0', 'owner'], ['APEX_OWNER_RPM', '0', 'owner']]) {
-      ({ env } = base()); f = stub();
-      const call = who === 'owner' ? withOwner({ path: route }) : post(route);
-      r = await handleApex(call, { ...env, [name]: value }, f);
-      ok(`${name}=0 shuts ${who === 'owner' ? 'the owner' : 'a guest'} out: 429 site_blocked, provider not called`, r.status === 429 && await codeOf(r) === 'site_blocked' && calls(f) === 0, r.status + ' ' + await codeOf(r) + ' ' + calls(f));
-    }
-    ({ env } = base()); f = stub();
-    r = await handleApex(post(route), { ...env, APEX_DAILY_LIMIT: '0' }, f);
-    ok('APEX_DAILY_LIMIT=0 is a limit of none too', r.status === 429 && await codeOf(r) === 'site_blocked' && calls(f) === 0, r.status + ' ' + await codeOf(r));
-    for (const value of [undefined, '', '  ', 'abc', '-3', '2.5']) {
-      ({ env } = base()); f = stub();
-      r = await handleApex(post(route), { ...env, APEX_GUEST_DAILY: value, APEX_GUEST_RPM: value }, f);
-      ok(`a quota that is ${JSON.stringify(value)} is not 0: the default applies and the request is served`, r.status === 200 && calls(f) === 1, String(r.status));
-    }
-
-    /* a field left holding only spaces is unset, not 0: APEX_RPM read it as "no limit" and turned its limiter off */
-    {
-      const spaced = { ...ENV, APEX_RPM: '   ' }, tok = await sign(claims({ email: 'spaces@example.org' }));
-      const codes = []; f = stub();
-      for (let i = 0; i < 22; i++) codes.push((await handleApex(req(route, { method: 'POST', body: body(), headers: { 'cf-access-jwt-assertion': tok } }), spaced, f)).status);
-      ok('an APEX_RPM of spaces keeps the default limit (20 a minute): the 21st request is refused', codes.slice(0, 20).every(c => c === 200) && codes[20] === 429, codes.slice(18).join());
-    }
-
-    /* the numbers docs/IPAD.md quotes are the ones the Worker uses, and a guest's minute clears a tool turn (AGENTS.md: a sentence
-       with a number is guarded). The six is read from the loop that bounds a turn. */
-    {
-      const doc = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'IPAD.md'), 'utf8');
-      const row = name => { const m = new RegExp('^\\| `' + name + '` \\| (\\S+) \\|', 'm').exec(doc); return m ? m[1] : null; };
-      const turn = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'core', 'apexturn.js'), 'utf8');
-      const steps = +(/guard>=(\d+)/.exec(require('./_source.js').blankComments(turn)) || [])[1];
-      ok('the defaults in docs/IPAD.md are the Worker\'s', row('APEX_GUEST_RPM') === String(ROLE_DEFAULTS.guestRpm) && row('APEX_OWNER_RPM') === String(ROLE_DEFAULTS.ownerRpm) &&
-        row('APEX_GUEST_DAILY') === String(ROLE_DEFAULTS.guestDaily) && row('APEX_OWNER_DAILY') === String(ROLE_DEFAULTS.ownerDaily),
-        [row('APEX_GUEST_RPM'), row('APEX_OWNER_RPM'), row('APEX_GUEST_DAILY'), row('APEX_OWNER_DAILY')].join('/') + ' vs ' + JSON.stringify(ROLE_DEFAULTS));
-      ok('a guest\'s default minute is larger than the steps of one tool turn, and the docs say that number', steps === 6 && ROLE_DEFAULTS.guestRpm > steps && /up to six times/.test(doc), `steps ${steps}, guest ${ROLE_DEFAULTS.guestRpm}`);
-    }
-
-    /* one tool turn fits a guest's minute, and the model list is its own (finding 6) */
-    ({ env } = base()); f = stub();
-    const gen = [];
-    for (let i = 0; i < 9; i++) gen.push((await handleApex(post(route), env, f)).status);
-    ok('a guest\'s default minute holds a six-step tool turn and more: eight requests, then 429', gen.slice(0, 8).every(c => c === 200) && gen[8] === 429, gen.join());
-    ({ env } = base()); f = stub();
-    for (let i = 0; i < 12; i++) await handleApex(req('/api/apex/gemini/models'), env, f);
-    r = await handleApex(post(route), env, f);
-    ok('model-list calls do not use the minute a generation needs', r.status === 200, String(r.status));
-
-    /* a request the provider did not answer is not charged (finding 7) */
-    const refused = status => stub({ status, body: 'x', headers: new Map() });
-    for (const status of [503, 429]) {
-      ({ env } = base()); env = { ...env, APEX_GUEST_DAILY: '2', APEX_GUEST_RPM: '50' };
-      const bad = refused(status), good = stub();
-      const during = [];
-      for (let i = 0; i < 4; i++) during.push((await handleApex(post(route), env, bad)).status);
-      const after = [];
-      for (let i = 0; i < 3; i++) after.push((await handleApex(post(route), env, good)).status);
-      ok(`four ${status}s from the provider use none of a daily limit of two: two answers still follow, then the cap`,
-        during.every(c => c === status) && after.join() === '200,200,429', during.join() + ' | ' + after.join());
-    }
-    ({ env } = base()); env = { ...env, APEX_GUEST_DAILY: '2', APEX_GUEST_RPM: '50' };
-    const four = refused(400), outcomes = [];
-    for (let i = 0; i < 3; i++) outcomes.push((await handleApex(post(route), env, four)).status);
-    ok('a 400 is the caller\'s own request and keeps its unit', outcomes.join() === '400,400,429', outcomes.join());
-    {
-      const { sql, db } = mkdb(); const e = { ...ENV, APEX_DB: db, APEX_OWNER_EMAIL: 'owner@example.org', APEX_GUEST_DAILY: '5', APEX_GUEST_RPM: '50' };
-      const down = async () => { throw new Error('the provider did not answer'); };
-      let threw = false; try { await handleApex(post(route), e, down); } catch (_) { threw = true; }
-      const left = sql.prepare('SELECT n FROM apex_daily').get();
-      ok('a call that never got an answer is given back too, and the error still goes up', threw && left && left.n === 0, JSON.stringify(left));
-      const n = sql.prepare('SELECT n FROM apex_daily').get().n;
-      await handleApex(post(route), e, stub());
-      ok('and an answer is kept', sql.prepare('SELECT n FROM apex_daily').get().n === n + 1);
-    }
-  } finally { Date.now = realNow; }
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
