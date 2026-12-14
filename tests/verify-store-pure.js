@@ -29,6 +29,7 @@
 const fs = require('fs');
 const path = require('path');
 const { makeWeb, loadModule, settle } = require('./_fakeweb.js');
+const { makeIDB } = require('./_fakeidb.js');
 
 let passed = 0, failed = 0;
 const ok = (label, cond, detail = '') => {
@@ -625,6 +626,137 @@ function reload(prev, opts) {
     ok('and writes still go to localStorage, not the late database',
        String(web.ls.get(KEY) || '').indexOf('late') > -1 && web.db.get(KEY) === undefined,
        `ls=${web.ls.get(KEY)} db=${JSON.stringify(web.db.get(KEY))}`);
+  }
+
+  /* ── ONE TRANSACTION AT A TIME (tests/_fakeidb.js) ───────────────────────────
+     _fakeweb.js refuses every write or none. These fail, hold or hang one chosen
+     transaction or request, and a write lands only when its transaction completes,
+     as in a browser. The module's timers run their delays in a few milliseconds
+     (quick), so a bound is checked without being spent. */
+  const quick = (fn, ms) => setTimeout(fn, Math.min(ms, 30));
+  const idbWeb = o => { const idb = makeIDB(o), web = makeWeb({});
+    return { idb, ls: web.ls, web: { localStorage: web.localStorage, indexedDB: idb.indexedDB } }; };
+  const loadQuick = w => loadModule(fs, path, 'src/core/store.js', w.web, { setTimeout: quick }).Store;
+  const within = (p, ms, tag) => Promise.race([p, new Promise(res => setTimeout(() => res(tag), ms))]);
+  const HUNG = 'still waiting after 2 s';
+
+  head('the stand-in: an aborted transaction lands nothing');
+  {
+    /* Of the stand-in itself: two writes in one transaction, the second refused. A
+       browser lands neither; a stand-in that landed the first would let a check
+       below pass on data no browser would keep. */
+    const idb = makeIDB({ seed: { x: 0 }, onRequest: r => (r.key === 'b' ? new Error('ConstraintError') : null) });
+    const d = await new Promise(res => { const q = idb.indexedDB.open('t', 1); q.onsuccess = () => res(q.result); });
+    const t = d.transaction('kv', 'readwrite');
+    t.objectStore('kv').put(1, 'a'); t.objectStore('kv').put(2, 'b');
+    const how = await new Promise(res => { t.oncomplete = () => res('complete'); t.onabort = () => res('abort'); });
+    ok('it aborts, and the write before the refused one did not land', how === 'abort' && !idb.data.has('a'),
+       `${how}, a=${idb.data.get('a')}`);
+  }
+  head('a write whose request fails does not land, and falls back');
+  {
+    const w = idbWeb({ onRequest: r => (r.kind === 'put' ? new Error('QuotaExceededError') : null) });
+    const S = loadQuick(w);
+    await S.ready();
+    S.set(KEY, { work: 'refused by its own request' });
+    const flushed = await within(S.flush(), 2000, HUNG);
+    ok('the write that failed did not land in the database', !w.idb.data.has(KEY), JSON.stringify(w.idb.data.get(KEY)));
+    ok('flush() reports it as not durable in the database, and it fell back to localStorage',
+       flushed !== HUNG && String(w.ls.get(KEY) || '').indexOf('refused') > -1, `flush=${flushed} ls=${w.ls.get(KEY)}`);
+  }
+
+  head('migration deletes nothing it could not read back');
+  {
+    /* migrate() is copy → verify → delete. Here the copy lands and the read that
+       verifies it fails: the original in localStorage must stay. */
+    let reads = 0;
+    const w = idbWeb({ onRequest: r => (r.kind === 'get' && r.key === KEY && ++reads === 2 ? new Error('UnknownError') : null) });
+    w.ls.set(KEY, JSON.stringify({ a: 'only copy before the move' }));
+    const S = loadQuick(w);
+    const r = await S.ready();
+    ok('(the copy was written)', w.idb.data.has(KEY), JSON.stringify(w.idb.data.get(KEY)));
+    ok('the key is not reported as moved', r.migrated.indexOf(KEY) < 0, JSON.stringify(r.migrated));
+    ok('and localStorage still holds the original', String(w.ls.get(KEY) || '').indexOf('only copy') > -1, String(w.ls.get(KEY)));
+  }
+
+  head('migration does not write over a key it could not read');
+  {
+    /* A stamped local copy that is not whole is folded into the database's (merge),
+       never put over it. If the read of the database's copy fails, migrate() took it
+       as empty and put the local copy over it, dropping every entry only the database had. */
+    const seed = { [KEY]: { older: 1 } };
+    let failOnce = true;
+    const w = idbWeb({ seed, onRequest: r => (r.kind === 'get' && r.key === KEY && failOnce ? (failOnce = false, new Error('UnknownError')) : null) });
+    w.ls.set(KEY, JSON.stringify({ fresh: 1 }));
+    w.ls.set('accsap12.store.fellback', JSON.stringify([KEY]));
+    const S = loadQuick(w);
+    await S.ready();
+    ok('the database still has the entry only it held', !!(w.idb.data.get(KEY) || {}).older, JSON.stringify(w.idb.data.get(KEY)));
+    ok('and the local copy is kept, stamped, for the next launch', String(w.ls.get(KEY) || '').indexOf('fresh') > -1 &&
+       JSON.parse(w.ls.get('accsap12.store.fellback') || '[]').indexOf(KEY) > -1, String(w.ls.get(KEY)));
+  }
+
+  head('a write held open: flush() waits for it to land');
+  {
+    let release; const held = new Promise(res => { release = res; });
+    let holding = true;
+    const w = idbWeb({ onTransaction: t => (holding && t.mode === 'readwrite' ? (holding = false, held) : undefined) });
+    /* Real timers: a slow write is not a stopped one, and the bound below must not cut it off. */
+    const S = loadModule(fs, path, 'src/core/store.js', w.web).Store;
+    await S.ready();
+    S.set(KEY, { slow: 'but it gets there' });
+    const early = await within(S.flush(), 100, 'waiting');
+    ok('while the write is held, flush() has not resolved', early === 'waiting', String(early));
+    release();
+    const late = await within(S.flush(), 2000, HUNG);
+    ok('once it lands, flush() says it is durable', late === true, String(late));
+    ok('and the database has it, with nothing left in localStorage',
+       JSON.stringify(w.idb.data.get(KEY)) === '{"slow":"but it gets there"}' && w.ls.get(KEY) === undefined,
+       `db=${JSON.stringify(w.idb.data.get(KEY))} ls=${w.ls.get(KEY)}`);
+  }
+
+  for (const plan of ['hang', 'wedge']) {
+    head(`a write that never finishes (${plan === 'hang' ? 'no event until it is aborted' : 'no event at all, abort() included'})`);
+    {
+      /* WebKit has shipped transactions that fire none of complete, error or abort.
+         flush(), which an import awaits before saying it is done, waited on one for ever. */
+      let first = true;
+      const asked = [];
+      const w = idbWeb({ onTransaction: t => (first && t.mode === 'readwrite' ? (first = false, plan) : undefined) });
+      const S = loadModule(fs, path, 'src/core/store.js', w.web, { setTimeout: (fn, ms) => { asked.push(ms); return quick(fn, ms); } }).Store;
+      await S.ready();
+      S.set(KEY, { kept: 'the write the database never answered' });
+      const r = await within(S.flush(), 2000, HUNG);
+      ok('flush() settles instead of waiting for ever', r !== HUNG, String(r));
+      ok('and the value is kept in localStorage, stamped', String(w.ls.get(KEY) || '').indexOf('never answered') > -1 &&
+         JSON.parse(w.ls.get('accsap12.store.fellback') || '[]').indexOf(KEY) > -1, String(w.ls.get(KEY)));
+      ok('after a bound meant for a stopped backend (10-60 s), not a slow one', asked.some(ms => ms >= 10000 && ms <= 60000),
+         asked.join(', '));
+      ok('the stuck transaction was asked to abort', w.idb.transactions.some(t => t.mode === 'readwrite' && t.abortCalls > 0),
+         JSON.stringify(w.idb.transactions.map(t => [t.mode, t.state, t.abortCalls])));
+    }
+  }
+
+  head('a stored key the session could not read is not overwritten by what it writes');
+  {
+    /* Hydration reads each key. If that read fails, the session sees the key as
+       empty; the app then writes its whole value, built on nothing, and the
+       database's entries were gone. Here the database holds a note, the read
+       of it fails, and the session adds another. */
+    const seed = { [KEY]: { older: { t: 'written last week' } } };
+    const w = idbWeb({ seed, onRequest: r => (r.kind === 'get' && r.key === KEY ? new Error('UnknownError') : null) });
+    const S = loadQuick(w);
+    await S.ready();
+    const seen = S.get(KEY, {});
+    S.set(KEY, Object.assign({}, seen, { fresh: { t: 'added today' } }));
+    await within(S.flush(), 2000, HUNG);
+    const next = idbWeb({ seed: Object.fromEntries(w.idb.data) });
+    for (const [k, v] of w.ls) next.ls.set(k, v);
+    const B = loadQuick(next);
+    await B.ready();
+    const after = B.get(KEY, {});
+    ok('the next launch still has the note it could not read', !!after.older, JSON.stringify(after));
+    ok('and the one added in that session', !!after.fresh, JSON.stringify(after));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);
