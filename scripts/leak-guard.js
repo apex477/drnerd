@@ -43,7 +43,8 @@
  *                only knows the one path.
  *   2. NAME      an ACCSAP export by its filename, wherever it has been moved.
  *   2b. SECRET   signing keystores and local environment files, even when
- *                force-staged. The named example templates may be tracked.
+ *                force-staged. PEM, JKS and PKCS#12 are recognised by content.
+ *                The named environment example templates may be tracked.
  *   3. SIZE      anything over 1 MB. The largest file this repository legiti-
  *                mately tracks is app/systole.html, and CI runs --all-tracked,
  *                so the day anything tracked crosses the limit is a red check
@@ -192,17 +193,52 @@ const LOGHEAD = /^#\s*systole verify\s+—/;
  * carries the marker. It measured nothing this one does not.) */
 const PACKJSON = /"format"\s*:\s*"memorizer-pack"/;
 const NAME  = /ACCSAP|_super_v\d|question-bank|questions\.json$/i;
-const SECRET_NAME = /(?:\.(?:keystore|jks)$|^\.(?:env|dev\.vars)(?:\.|$))/i;
+const SECRET_NAME = /(?:\.(?:keystore|jks|p12|pem|key)$|^\.(?:env|dev\.vars)(?:\.|$))/i;
 const SECRET_EXAMPLES = new Set(['.env.example', '.dev.vars.example']);
+const PRIVATE_PEM = /^-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[ \t]*\r?$/m;
 const PAYLOAD = /const\s+(ALL_Q\s*=\s*\[|IMGS\s*=\s*\{)/;
 const B64IMG  = /data:image\/(?:webp|jpeg|png|gif);base64,/g;
 const B64_MANY = 8;
 
+// DER tag and length, read from the prefix. The value may extend past it.
+function derElement(head, at, tag) {
+  if (head[at] !== tag || at + 2 > head.length) return null;
+  let length = head[at + 1], start = at + 2;
+  if (length >= 0x80) {
+    const count = length & 0x7f;
+    if (!count || count > 4 || start + count > head.length) return null;
+    length = head.readUIntBE(start, count);
+    start += count;
+  }
+  return { start, end: start + length };
+}
+
+const PFX_V3 = Buffer.from([0x02, 0x01, 0x03]);
+const PKCS7_OID_PREFIX = Buffer.from('2a864886f70d0107', 'hex');
+
+function keystoreSignature(head, size) {
+  if (head.length >= 4 && head.readUInt32BE(0) === 0xfeedfeed) return 'a Java keystore';
+
+  // PKCS#12 PFX has no fixed byte prefix. Check its DER envelope, version
+  // and authSafe ContentInfo (PKCS#7 data or signedData) together.
+  const outer = derElement(head, 0, 0x30);
+  if (outer?.end !== size) return null;
+  const afterVersion = outer.start + PFX_V3.length;
+  if (!head.subarray(outer.start, afterVersion).equals(PFX_V3)) return null;
+  const authSafe = derElement(head, afterVersion, 0x30);
+  if (!authSafe || authSafe.end > size) return null;
+  const oid = derElement(head, authSafe.start, 0x06);
+  if (!oid || oid.end - oid.start !== PKCS7_OID_PREFIX.length + 1 ||
+      !head.subarray(oid.start, oid.end - 1).equals(PKCS7_OID_PREFIX) ||
+      ![1, 2].includes(head[oid.end - 1])) return null;
+  const content = derElement(head, oid.end, 0xa0);
+  return content?.end === authSafe.end ? 'a PKCS#12 keystore' : null;
+}
+
 /* Recognise a bank by structure. A damaged export may still carry questions,
    so do not require the importer to accept the entire file. One populated
    question is enough. Only report the file and matched rule. */
-function bankRow(entries) {
-  const cells = new Map(entries.map(([name, value]) => [BankImport.fieldOf(name), value]));
+function bankRow(cells) {
   const filled = value => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
   const hasAnswer = filled(cells.get('answer')) || filled(cells.get('ci'));
   const options = cells.get('options');
@@ -210,9 +246,11 @@ function bankRow(entries) {
   const hasOptionList = Array.isArray(options) && options.filter(option => {
     return filled(option) || (option && filled(option.t ?? option.text));
   }).length >= 2;
+  // A spreadsheet export may store all choices in a single cell.
+  const hasChoicesCell = filled(options) && filled(cells.get('ex'));
   // Packed banks can omit a stem, for instance for a question with only a figure.
   const packed = Array.isArray(options) && filled(cells.get('id')) && filled(cells.get('ch')) && filled(cells.get('ci'));
-  return hasAnswer && (hasLetteredOptions || hasOptionList) && (filled(cells.get('s')) || packed);
+  return hasAnswer && (hasLetteredOptions || hasOptionList || hasChoicesCell) && (filled(cells.get('s')) || packed);
 }
 
 function bankExport(text) {
@@ -221,8 +259,11 @@ function bankExport(text) {
     let data;
     try { data = JSON.parse(text); } catch (_) { return false; }
     const rows = Array.isArray(data) ? data : data?.questions;
-    return Array.isArray(rows) && rows.some(row =>
-      row && typeof row === 'object' && !Array.isArray(row) && bankRow(Object.entries(row)));
+    return Array.isArray(rows) && rows.some(row => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+      const cells = new Map(Object.entries(row).map(([name, value]) => [BankImport.fieldOf(name), value]));
+      return bankRow(cells);
+    });
   }
 
   const table = text.replace(/^(?:[ \t]*(?:\r\n|\r|\n))+/, '');
@@ -235,9 +276,14 @@ function bankExport(text) {
       const [header] = BankImport.parseDelimited(firstLine, sep);
       // Check the header before parsing the body. Reuse the importer's
       // quoting rules so delimiters and line breaks inside stems work.
-      if (!header || !bankRow(header.map(name => [name, 'present']))) continue;
+      const columns = new Map();
+      for (const [i, name] of (header || []).entries()) {
+        const field = BankImport.fieldOf(name);
+        if (field) columns.set(field, i);
+      }
+      if (!bankRow(new Map([...columns.keys()].map(field => [field, 'present'])))) continue;
       const [, ...rows] = BankImport.parseDelimited(table, sep);
-      if (rows.some(row => bankRow(header.map((name, i) => [name, row[i]])))) return true;
+      if (rows.some(row => bankRow(new Map([...columns].map(([field, i]) => [field, row[i]]))))) return true;
     } catch (_) {
       // Unclosed CSV quotes can also occur in ordinary text and source code.
     }
@@ -578,12 +624,15 @@ function inspect(file, src) {
      — 1 MB, then 200 KB — and a verify log is usually under both of them, so
      a check that waited for them would never run on the file it is for. One
      line is enough to recognise it and costs nothing on anything else. */
+  let prefix;
   if (st.size > 0) {
-    let head;
+    try { prefix = st.head(600); } catch (e) { cannot(`read ${file}`, e); }
+    const keyType = keystoreSignature(prefix, st.size);
+    if (keyType) return { rule: 'SECRET', why: `${keyType} must stay outside Git` };
     /* The first line that is not blank and not npm's own echo of the script
        (`npm run verify > 1.txt` starts with "> systole@… verify" lines). A
        file that only mentions the header further down is not a log. */
-    try { head = decode(st.head(600)).split(/\r?\n/).find(l => l.trim() && !/^> /.test(l)) || ''; } catch (e) { cannot(`read ${file}`, e); }
+    const head = decode(prefix).split(/\r?\n/).find(l => l.trim() && !/^> /.test(l)) || '';
     if (LOGHEAD.test(head))
       return { rule: 'LOG', why: 'a verify run log under another name — suite output quotes question text' };
   }
@@ -601,7 +650,7 @@ function inspect(file, src) {
     let kind;
     /* 256 bytes: every signature above, and an ftyp box with up to sixty
        compatible brands. It read 12, the major brand and no further. */
-    try { kind = imageMagic(st.head(256), st.size); } catch (e) { cannot(`read ${file}`, e); }
+    kind = imageMagic(prefix.subarray(0, 256), st.size);
     /* An SVG's root can sit behind a prolog or a comment of any length, so it
        is looked for in the whole text, which the rules below read anyway. This
        read the first 4 KB, and an SVG behind a 5 KB comment passed (found by
@@ -611,6 +660,9 @@ function inspect(file, src) {
       return { rule: 'IMAGE', why: `${kind || 'an image or PDF by its name'} — a figure or a split PDF is refused at any size; list a deliberate one in KNOWN_BINARIES` };
   }
   readText();
+
+  if (PRIVATE_PEM.test(text))
+    return { rule: 'SECRET', why: 'a PEM private key must stay outside Git' };
 
   /* FIGURES first, and unconditionally: it has no floor (rule 5's comment
      says why), so it runs on every file rule 3 let through, not just the

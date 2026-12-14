@@ -90,6 +90,10 @@ memorizer/samples/
 # Android upload keys, wherever Bubblewrap writes them, and local build output.
 *.keystore
 *.jks
+*.p12
+*.pem
+*.key
+/android/keys/
 /android/build/
 *.aab
 
