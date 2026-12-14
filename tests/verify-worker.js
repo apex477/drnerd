@@ -232,9 +232,11 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
     const GOOD = await sign(claims());
 
     {
-      const config = { ...NORATE, SYSTOLE_OWNER_EMAIL: 'owner@example.org', SYSTOLE_ATTRIBUTION: 'Example' };
+      /* The owner is named only for the guard's checks: with APEX_OWNER_EMAIL set the quota checks below would be in
+         role mode, and they are about APEX_DAILY_LIMIT alone. */
+      const config = { ...NORATE, SYSTOLE_ATTRIBUTION: 'Example' };
       const call = (path, method, headers) => worker.fetch(new Request('https://systole.pages.dev' + path,
-        { method, headers }), config);
+        { method, headers }), { ...config, APEX_OWNER_EMAIL: 'owner@example.org' });
       const id = await call('/api/apex/identity', 'GET', jwt(GOOD));
       ok('identity is verified and never cached', id.headers.get('cache-control').includes('no-store') &&
         (await id.json()).email === claims().email);
@@ -242,6 +244,11 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
       ok('learner cannot mutate shared data', (await call('/shared', 'PUT', jwt(GOOD))).status === 403);
       const ownerToken = await sign(claims({ email: 'owner@example.org' }));
       ok('owner passes role check without enabling a write API', (await call('/shared', 'PUT', jwt(ownerToken))).status === 405);
+      /* One variable names the owner (finding 9 of docs/REVIEW-2026-12-14.md): the guard reads APEX_OWNER_EMAIL, as
+         roles and quotas do, and the undocumented SYSTOLE_OWNER_EMAIL names no one. */
+      const legacy = await worker.fetch(new Request('https://systole.pages.dev/shared',
+        { method: 'PUT', headers: jwt(ownerToken) }), { ...NORATE, SYSTOLE_OWNER_EMAIL: 'owner@example.org' });
+      ok('SYSTOLE_OWNER_EMAIL alone names no owner: the one owner variable is APEX_OWNER_EMAIL', legacy.status === 403, String(legacy.status));
       ok('source maps are blocked', (await call('/app.js.map', 'GET', {})).status === 404);
       const { DatabaseSync } = require('node:sqlite');
       const sql = new DatabaseSync(':memory:');
@@ -1093,6 +1100,102 @@ head('role-aware AI quotas and authenticated session identity');
   const noAssets = { ASSETS: { fetch() { throw new Error('must not reach assets'); } } };
   ok('static asset writes are refused', (await worker.fetch(post('/index.html'), noAssets)).status === 403);
   ok('source maps are refused', (await worker.fetch(req('/app.js.map'), noAssets)).status === 404);
+}
+
+head('a quota of 0 is zero, and the site\'s own refusals are told as the site\'s');
+{
+  /* Findings 3, 4, 5 and 8 of docs/REVIEW-2026-12-14.md. The Worker's real responses are handed to what the app
+     says about them (src/core/providererror.js for Gemini, src/core/apexclaude.js for hosted Claude) and to the
+     app's retry (src/core/geminifetch.js), so a change of wording on either side is caught here. */
+  const P = require('../src/core/providererror.js').ProviderError;
+  const G = require('../src/core/geminifetch.js').GeminiFetch;
+  globalThis.ProviderError = P;                     // as the page has it; apexclaude.js looks it up when it is asked
+  const C = require('../src/core/apexclaude.js').ApexClaude;
+  const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const told = async r => { let j = null; try { j = await r.clone().json(); } catch (_) {}
+    return P.message(r, 'gemini', j, () => true, esc, Date.now); };
+  const claudeSays = async r => { try { return await C.failure(r.clone()); } catch (e) { return 'THREW: ' + e.message; } };
+  const sql = new (require('node:sqlite').DatabaseSync)(':memory:');
+  const db = { prepare(query) {
+    const stmt = sql.prepare(query);
+    return { run: () => stmt.run(), bind: (...args) => ({ first: () => stmt.get(...args), run: () => stmt.run(...args) }) };
+  } };
+  const env = { ...ENV, ANTHROPIC_API_KEY: 'fixture-server', APEX_DB: db, APEX_OWNER_EMAIL: 'owner@example.org' };
+  const route = '/api/apex/gemini/stream?model=gemini-3-flash-preview';
+  const ownerToken = await sign(claims({ email: 'owner@example.org' }));
+  const asOwner = () => req(route, { method: 'POST', body: body(), headers: { 'cf-access-jwt-assertion': ownerToken } });
+  const f = stub();
+
+  const shut = await handleApex(post(route), { ...env, APEX_GUEST_DAILY: '0' }, f);
+  ok('APEX_GUEST_DAILY=0 shuts guests out rather than giving them the default', shut.status === 403 && f.calls.length === 0,
+     `${shut.status}, provider called ${f.calls.length}x`);
+  ok('and the guest is told the site gives their account no study requests', /gives your account no study requests/.test(await told(shut)), await told(shut));
+  const rpm0 = await handleApex(post(route), { ...env, APEX_GUEST_RPM: '0' }, f);
+  ok('APEX_GUEST_RPM=0 shuts guests out too, rather than turning their limiter off', rpm0.status === 403 && f.calls.length === 0, String(rpm0.status));
+  const models0 = await handleApex(req('/api/apex/gemini/models'), { ...env, APEX_GUEST_DAILY: '0' }, f);
+  ok('a guest shut out cannot list models either', models0.status === 403 && f.calls.length === 0, String(models0.status));
+  ok('the owner is not shut out with the guests', (await handleApex(asOwner(), { ...env, APEX_GUEST_DAILY: '0', APEX_GUEST_RPM: '0' }, f)).status === 200);
+  ok('APEX_DAILY_LIMIT=0 shuts everyone out, the owner included', (await handleApex(asOwner(), { ...env, APEX_DAILY_LIMIT: '0' }, f)).status === 403);
+  const typo = await handleApex(asOwner(), { ...env, APEX_DAILY_LIMIT: 'fifty' }, f);
+  ok('an APEX_DAILY_LIMIT that is not a number still refuses, and names itself', typo.status === 503 && /APEX_DAILY_LIMIT/.test(await told(typo) + (await typo.clone().text())),
+     String(typo.status));
+  ok('a quota that is not a whole number still falls back to the default', (await handleApex(post(route), { ...env, APEX_GUEST_DAILY: 'fifty' }, f)).status === 200);
+
+  sql.exec('DELETE FROM apex_daily');
+  const one = { ...env, APEX_GUEST_DAILY: '1', APEX_GUEST_RPM: '100' };   // the minute is not what is measured here
+  await handleApex(post(route), one, f);
+  const cap = await handleApex(post(route), one, f);
+  const capSaid = await told(cap);
+  ok('the Worker\'s daily cap is told as the site\'s, reset at midnight UTC', cap.status === 429 && /this site’s daily allowance/.test(capSaid) && /midnight UTC/.test(capSaid), capSaid);
+  ok('not as Gemini\'s daily quota, reset at midnight Pacific', !/Pacific|AI Studio/.test(capSaid), capSaid);
+  const capRetry = { asked: 0 };
+  await G.fetch({ fetch: async () => { capRetry.asked++; return cap.clone(); }, setTimeout, clearTimeout, now: Date.now, random: () => 0,
+    abortError: () => new Error('abort') }, route, {});
+  ok('and the app does not ask again', capRetry.asked === 1, `${capRetry.asked} asked`);
+  const claudeCap = await handleApex(req('/api/apex/claude/stream?model=claude-sonnet-x', { method: 'POST',
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], max_tokens: 10 }) }), one, f);
+  const claudeCapSaid = await claudeSays(claudeCap);
+  ok('hosted Claude tells the same cap as the site\'s, reset at midnight UTC, not "wait"', claudeCap.status === 429 &&
+     /this site’s daily allowance/.test(claudeCapSaid) && !/Wait before trying again/.test(claudeCapSaid), claudeCapSaid);
+
+  const nodb = await handleApex(post(route), { ...env, APEX_DB: undefined }, f);
+  const nodbSaid = await told(nodb);
+  ok('with APEX_OWNER_EMAIL and no APEX_DB the app says the site\'s limits are not set up, not that Gemini is down',
+     nodb.status === 503 && /usage limits are not set up/.test(nodbSaid) && !/Gemini is temporarily unavailable/.test(nodbSaid), nodbSaid);
+  const nodbRetry = { asked: 0 };
+  await G.fetch({ fetch: async () => { nodbRetry.asked++; return nodb.clone(); }, setTimeout, clearTimeout, now: Date.now, random: () => 0,
+    abortError: () => new Error('abort') }, route, {});
+  ok('and the app does not retry that 503', nodbRetry.asked === 1, `${nodbRetry.asked} asked`);
+  const claudeNodb = await claudeSays(await handleApex(req('/api/apex/claude/models'), { ...env, APEX_DB: undefined }, f));
+  ok('nor does hosted Claude call it a connection problem', /usage limits are not set up/.test(claudeNodb) && !/Check the site connection/.test(claudeNodb), claudeNodb);
+  const claudeOther = await claudeSays(new Response(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }), { status: 529 }));
+  ok('any other hosted Claude refusal keeps its status and the provider\'s words', /\(529\)\. Overloaded\. /.test(claudeOther), claudeOther);
+  sql.close();
+  delete globalThis.ProviderError;
+}
+
+head('every variable the Worker reads is documented, with the Worker\'s defaults');
+{
+  /* Finding 9. The Worker is read with its comments blanked: they name variables it does not read. ASSETS is the
+     platform's own binding, not a setting. The literal model allowlist names are read through env[allowlist]. */
+  const fs = require('fs'), path = require('path');
+  const { blankComments } = require('./_source.js');
+  const src = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'worker', 'apex.js'), 'utf8'));
+  const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'IPAD.md'), 'utf8');
+  const read = new Set([...src.matchAll(/env\.([A-Z][A-Z0-9_]+)/g)].map(m => m[1]).filter(v => v !== 'ASSETS'));
+  for (const v of ['APEX_MODELS', 'APEX_CLAUDE_MODELS']) if (src.includes(`'${v}'`)) read.add(v);
+  const rows = new Map([...doc.matchAll(/^\| `([A-Z][A-Z0-9_]+)` \| ([^|]+) \|/gm)].map(m => [m[1], m[2].trim()]));
+  const missing = [...read].filter(v => !rows.has(v));
+  ok('docs/IPAD.md has a row for every variable the Worker reads', read.size > 10 && missing.length === 0, missing.join(', ') || `${read.size} variables`);
+  ok('and SYSTOLE_OWNER_EMAIL is no longer one of them', !read.has('SYSTOLE_OWNER_EMAIL'));
+  /* A default the table states as a number is the number the Worker falls back to: positiveInt(env.X, n), or a
+     named constant it is given. */
+  const consts = Object.fromEntries([...src.matchAll(/const ([A-Z_]+) = (\d+);/g)].map(m => [m[1], m[2]]));
+  const wrong = [...rows].filter(([, d]) => /^\d+$/.test(d)).filter(([v, d]) => {
+    const m = src.match(new RegExp('positiveInt\\(env\\.' + v + ', ([A-Z_]+|\\d+)\\)'));
+    return !m || (consts[m[1]] || m[1]) !== d;
+  }).map(([v, d]) => `${v} says ${d}`);
+  ok('each numeric default in the table is the Worker\'s', [...rows.values()].filter(d => /^\d+$/.test(d)).length >= 5 && wrong.length === 0, wrong.join(', '));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

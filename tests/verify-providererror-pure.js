@@ -17,6 +17,11 @@
  *   - a 429 is read for what kind it is before anything is said: a daily quota, no allowance at all, or a
  *     rate limit with a wait, the wait taken from the Retry-After header (seconds or a date) and
  *     otherwise from the body's RetryInfo, and no reset is invented when neither gives one;
+ *   - this site's own quotas (src/worker/apex.js) are told as the site's, never as Gemini's: its daily cap
+ *     resets at midnight UTC and counts tool steps and retries, its per-minute limit is reached by one
+ *     tool-heavy question, a missing quota database is the owner's to fix and not an outage, and an
+ *     account given no requests is told whom to ask; Google's own daily quota through the relay is still
+ *     Google's;
  *   - a retired model points at Connect, which rebuilds the menu, not at the menu;
  *   - the provider's words are escaped before they are written into the sentence, wherever they are;
  *   - the response is read as little as before the move: the header only on the rate-limit branch, the
@@ -102,7 +107,7 @@ head('a refusal from this site\'s own relay is the site\'s, not the fellow\'s ke
      /site/.test(site) && /midnight UTC/.test(site) && !/Google|Pacific/.test(site), site);
   ok('a direct provider daily limit still uses Pacific time', /Pacific/.test(say(429, cap)));
   ok('the site owner handles an unavailable daily quota',
-     /site owner/.test(say(503, err('Daily quota unavailable.'), { relay: true })));
+     /site owner/.test(say(503, err('APEX_OWNER_EMAIL is set but no APEX_DB database is bound, so study requests cannot be counted. Bind a D1 database as APEX_DB, or remove APEX_OWNER_EMAIL.'), { relay: true })));
   const cfg = say(503, err('This deployment has no GEMINI_API_KEY set.'), { relay: true });
   ok('a relay that is misconfigured is the site owner\'s to repair', /relay needs attention/.test(cfg) && /site owner/.test(cfg) && /personal key is not required/.test(cfg), cfg);
   ok('each of the relay\'s own faults reads that way',
@@ -110,8 +115,39 @@ head('a refusal from this site\'s own relay is the site\'s, not the fellow\'s ke
   ok('the same words from the provider itself are not the site\'s fault', /temporarily unavailable/.test(say(503, err('This deployment has no GEMINI_API_KEY set.'))));
   ok('a relay fault it does not know is an outage like any other', /Gemini is temporarily unavailable/.test(say(502, err('upstream closed'), { relay: true })));
   const limit = say(429, err('Too many requests in a minute.'), { relay: true });
-  ok('the site\'s own request limit is said to be the site\'s', /This site’s request limit was reached/.test(limit) && /replacing your Gemini key will not fix/.test(limit), limit);
+  ok('the site\'s own request limit is said to be the site\'s', /This site’s request limit was reached/.test(limit) && /A different key or model will not lift this site limit/.test(limit), limit);
+  ok('and says that one question with study tools makes several requests', /a question that uses study tools makes several requests/.test(limit), limit);
   ok('and the same words from the provider are the provider\'s rate limit', /Gemini’s quota or rate limit/.test(say(429, err('Too many requests in a minute.'))));
+}
+
+head('this site\'s own quotas are the site\'s, not Gemini\'s');
+{
+  /* The Worker's words, as src/worker/apex.js writes them. tests/verify-worker.js passes the Worker's real
+     responses through message() too, so a change of wording on either side is caught there. */
+  const CAP = 'Daily study request limit reached. Resets at midnight UTC.';
+  const cap = say(429, err(CAP), { relay: true });
+  ok('the site\'s daily cap says the site\'s allowance, reset at midnight UTC',
+     /this site’s daily allowance of study requests/.test(cap) && /midnight UTC/.test(cap), cap);
+  ok('and is not told as Gemini\'s daily quota: no midnight Pacific, no AI Studio, no project',
+     !/Pacific|AI Studio|project|daily quota was reached/.test(cap), cap);
+  ok('it says retries and each step of a tool turn count against it', /each step of a question that uses study tools/.test(cap) && /each automatic retry/.test(cap), cap);
+  const google = say(429, err('Quota exceeded for metric: generate_content_free_tier_requests',
+    [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }]), { relay: true });
+  ok('Google\'s own daily quota through the relay is still Google\'s, reset at midnight Pacific',
+     /daily quota was reached for the hosted key’s project/.test(google) && /midnight Pacific/.test(google), google);
+  ok('the same words straight from the provider are not the site\'s', !/this site/i.test(say(429, err(CAP))));
+  const NO_DB = 'APEX_OWNER_EMAIL is set but no APEX_DB database is bound, so study requests cannot be counted. Bind a D1 database as APEX_DB, or remove APEX_OWNER_EMAIL.';
+  const nodb = say(503, err(NO_DB), { relay: true });
+  ok('a relay with no quota database says the site\'s limits are not set up, for everyone, not that Gemini is down',
+     /usage limits are not set up/.test(nodb) && /off for everyone/.test(nodb) && /site owner/.test(nodb) && !/Gemini/.test(nodb), nodb);
+  ok('and so does a daily limit the relay cannot read',
+     /usage limits are not set up/.test(say(503, err('APEX_DAILY_LIMIT is not a whole number. Fix it in the Cloudflare dashboard, or remove it.'), { relay: true })));
+  const down = say(503, err('The shared usage counter is temporarily unavailable. Try again shortly.'), { relay: true });
+  ok('a counter that failed for a moment is the site\'s, and worth trying again', /usage counter did not answer/.test(down) && /Try again shortly/.test(down) && !/Gemini/.test(down), down);
+  const none = say(403, err('This site gives your account no study requests.'), { relay: true });
+  ok('an account the site gives no requests is told so, and whom to ask', /gives your account no study requests/.test(none) && /site owner/.test(none) && !/refused to pass/.test(none), none);
+  ok('site() answers nothing for words that are not the site\'s',
+     safely(() => P.site(429, 'Quota exceeded per day') === '' && P.site(503, 'overloaded') === '' && P.site(429, '') === '' && P.site(503, null) === ''));
 }
 
 head('a key that was refused, a key that was blocked, a permission the project lacks');
