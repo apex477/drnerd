@@ -72,6 +72,12 @@ async function main() {
   await checkLevel('hero', models.hero, 1024);
   await checkLevel('inspect', models.inspect, 2048);
   const viewer = blankComments(fs.readFileSync(path.resolve(__dirname, '../src/ui/medical-viewer.mjs'), 'utf8'));
+  const host = blankComments(fs.readFileSync(path.resolve(__dirname, '../src/ui/medicalheart.js'), 'utf8'));
+  ok('only Home reduces the reflection map from 256 to 128',
+    viewer.includes('reflectionSize = 256') && viewer.includes('{size: reflectionSize}') &&
+    host.includes('reflectionSize: 128, signal: v.controller.signal') && host.split('reflectionSize:').length===2);
+  ok('the viewer releases the entire reflection target',
+    viewer.includes('scene.environment = environment.texture;') && viewer.includes('environment.dispose();'));
   ok('viewer never reads pixels', !/\bgetImageData\b/.test(viewer));
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) process.exitCode = 1;
