@@ -26,14 +26,11 @@
      · breathing changes the pressure in the chest. The pulmonary vessels feel it; the chambers feel it
        through a pericardium that transmits it, and not through a rigid one (constriction).
 
-   NOT YET REPRODUCED: constriction's breathing signs. The rigid pericardium is modelled, but the run gives
-   the mitral E wave about a 4% fall on inspiration where the textbook gives 25% or more, and the wedge
-   does not fall apart from the LV; the pulmonary veins refill from the PA within a fraction of a breath.
-   VALIDATION holds constriction to its catheter signs alone, and nothing checks what rigidity does to
-   breathing until a model reproduces it (docs/ROADMAP.md, S8). A septum with its own mechanics was tried
-   in place of the share-of-pressure term below. It shifts toward the LV on inspiration and fills the two
-   ventricles reciprocally, but it shrinks the E wave's fall and gives no discordance, so it was not
-   adopted (the roadmap's S8 entry has the run).
+   Deep inspiration couples the abdomen and lung to the beds outside the sac. The diaphragm raises
+   pressure on the systemic venous reservoir, driving return even when the rigid sac shields the RA.
+   Inflating the lung increases the load across the pulmonary bed, delaying refill of the pulmonary
+   veins. Both effects disappear in the breath-held cycle used by the views. The coefficients are
+   fitted teaching values for a deep breath, not estimates for an individual (S8, ROADMAP-NOTES.md).
 
    Units: mmHg, mL, seconds, mL/s.
 
@@ -87,11 +84,16 @@ const NORMAL = {
   resp: { period: 4, depth: 5, mean: -3 },             // chest pressure: its mean, and how far it falls at full inspiration
 };
 
+/* The same manoeuvre for the two pericardial lesions and their normal control. Per mmHg of pleural
+   pressure fall, abdominal is the effective venous pressure rise in mmHg and inflation the fractional
+   rise in pulmonary resistance. Quiet breathing keeps the original fixed bed properties. */
+const DEEP_BREATH = { depth: 10, abdominal: 0.14, inflation: 0.13 };
+
 /* Each lesion is a change from normal, nothing else. */
 const PRESETS = {
   normal: {},
-  /* The same heart breathing as hard as the tamponade below: the control for its pulsus. */
-  dyspnoea: { resp: { depth: 10 } },
+  /* The normal heart breathing as hard as the two pericardial presets below. */
+  dyspnoea: { resp: { ...DEEP_BREATH } },
   /* Chronic lesions carry the remodelling they cause: AS's concentric hypertrophy (a stronger, somewhat stiffer LV,
      and its wall, which only the 3D heart reads), AR's dilated, compliant LV, MS's dilated atrium, chronic MR's
      large LA and dilated LV, HFpEF's hypertensive LV. */
@@ -109,9 +111,12 @@ const PRESETS = {
   hfref: { lv: { ees: 0.6, vd: 50, p0: 0.6, v0: 90, lam: 0.02 }, stressed: 1750 },
   hfpef: { lv: { lam: 0.060, p0: 0.30, ees: 3.2 }, wall: 1.2, stressed: 1650 },
   /* Fluid in the sac, a breathless patient, and the veins tightened to keep the pressure up. */
-  tamponade: { peri: { fluid: 600, s: 25 }, stressed: 1800, resp: { depth: 10 } },
-  /* A small, stiff sac that does not pass the chest's pressure on, and the fluid the kidneys keep. */
-  constriction: { peri: { v0: 340, s: 25, k: 1.0, rigid: true }, stressed: 2450 },
+  tamponade: { peri: { fluid: 600, s: 25 }, stressed: 1800, resp: { ...DEEP_BREATH } },
+  /* A rigid sac, retained fluid, a stiffer pulmonary arterial bed and a more compliant LA.
+     The sac's volume scale, arterial compliance and atrial passive curve are fitted together
+     to retain rapid early filling and pressure equalisation during respiratory discordance. */
+  constriction: { peri: { v0: 340, s: 21, k: 1.0, rigid: true }, stressed: 2450,
+    pul: { ca: 1.5 }, la: { lam: 0.031 }, resp: { ...DEEP_BREATH } },
 };
 
 /* The PV loop's interventions on the normal heart, each one change from it, under physio.js's ids (Physio.INTERVENTIONS
@@ -230,7 +235,7 @@ function evaluate(p, y, t) {
   const eVr = act(tb - p.pr, p.rv);
   const ph = (t % p.resp.period) / p.resp.period;
   const insp = 0.5 * (1 - Math.cos(2 * Math.PI * ph));            // 0 at end-expiration, 1 at full inspiration
-  const pth = p.resp.mean - p.resp.depth * insp;
+  const swing = p.resp.depth * insp, pth = p.resp.mean - swing;
 
   const lv = chamberP(p.lv, y[0], eV), la = chamberP(p.la, y[1], eA), rv = chamberP(p.rv, y[2], eVr), ra = chamberP(p.ra, y[3], eA);
   const heart = y[0] + y[1] + y[2] + y[3] + p.peri.fluid;
@@ -240,7 +245,8 @@ function evaluate(p, y, t) {
   const plv = lv.p + p.septum * rv.passive + around;
   const prv = rv.p + p.septum * lv.passive + around;
   const pla = la.p + around, pra = ra.p + around;
-  const psa = y[4] / p.sys.ca, psv = y[5] / p.sys.cv;
+  const psa = y[4] / p.sys.ca, psv = y[5] / p.sys.cv + (p.resp.abdominal || 0) * swing;
+  const pulmonaryR = p.pul.r * (1 + (p.resp.inflation || 0) * swing);
   const ppa = y[6] / p.pul.ca + pth, ppv = y[7] / p.pul.cv + pth;
 
   let qmv, qav, qtv, qpv, dyn = null;
@@ -259,7 +265,7 @@ function evaluate(p, y, t) {
     qpv = outQ(p.valves.pulmonic, p.pul.zc, prv - ppa);
   }
   const qs = (psa - psv) / p.sys.r, qsv = (psv - pra) / p.sys.rv;
-  const qp = (ppa - ppv) / p.pul.r, qpvn = (ppv - pla) / p.pul.rv;
+  const qp = (ppa - ppv) / pulmonaryR, qpvn = (ppv - pla) / p.pul.rv;
   const dy = [qmv - qav, qpvn - qmv, qtv - qpv, qsv - qtv, qav - qs, qs - qsv, qpv - qp, qp - qpvn];
   const s = { plv, pla, prv, pra, pao: psa + p.sys.zc * qav, psv, ppa: ppa + p.pul.zc * qpv, ppv, pperi: around, pth, insp, qmv, qav, qtv, qpv, qs, eV, eA };
   if (dyn) { for (const x of dyn) dy.push(x); s.zmv = y[12]; s.zav = y[13]; s.ztv = y[14]; s.zpv = y[15]; }
@@ -495,6 +501,8 @@ const VALIDATION = [
   ['constriction', 'lvRvEdpGap', 0, 5, 'LV and RV end-diastolic pressures within 5 mmHg'],
   ['constriction', 'rvEdpOverSys', 1 / 3, I, 'RV end-diastolic pressure over a third of RV systolic'],
   ['constriction', 'raMean', 12, I, 'right atrial pressure high'],
+  ['constriction', 'eVariation', 0.25, 1, 'mitral E falls by at least a quarter on inspiration'],
+  ['constriction', 'raInspMinusExp', 0, I, 'Kussmaul sign: RA pressure fails to fall on inspiration'],
   ['constriction', 'earlyFill', 0.75, I, 'dip and plateau: nearly all filling in early diastole'],
 ];
 

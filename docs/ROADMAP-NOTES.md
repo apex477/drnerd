@@ -1960,9 +1960,9 @@ only where two pressures cross. Its beds are three-element Windkessels, and a
 pericardium holds the chambers and any fluid. Breathing reaches the chambers
 only through a pericardium that passes it on. Each lesion is a change from
 normal, run to a steady state and held by `Circulation.VALIDATION` to its
-textbook ranges (verify-circulation-pure). Not yet reproduced: constriction's
+textbook ranges (verify-circulation-pure). At this stage the engine lacked constriction's
 breathing signs (the mitral E wave falls a few percent where the textbook has a
-quarter or more), so constriction is held to its catheter signs alone.
+quarter or more). The deep-breath model below closes this gap.
 *The Wiggers view, wired:* `Circulation.cycle(preset)` gives one steady beat
 with the chest held still, its valve events measured where the pressures cross
 and its phases between them. The Wiggers view offers each lesion as a chip and
@@ -2019,9 +2019,8 @@ return raised the normal RA on inspiration, which is wrong.
     heart gains only a few millilitres, since no extra venous return reaches an
     RA the rigid sac shields.
   - The softer septa moved HFpEF and HFref out of their filling-pressure rows.
-- **What remains open:** constriction's breathing signs need inspiratory filling
-  of the right heart from outside the sac, which the model does not yet have.
-  Until then, constriction stays held to its catheter signs.
+- **What the experiment left open:** how inspiration drives right-heart filling
+  from outside the sac.
 *The 3D heart, wired (the owner asked for it on Home, 2026-11-19):*
 `Circulation.heartSpec(preset)` reads a lesion off the engine's beat against
 the normal one (each chamber's size, how deeply the ventricles squeeze, how far
@@ -2087,8 +2086,24 @@ conduction views, and ambient mode's loop.
   textbook's, and asks the preload intervention for the 10 mL of stroke that
   physio.js's suite asks of its drawn loop.
 
-Next: right-heart filling from outside the sac on inspiration, for
-constriction (the septum was tried, above, and does not reach it). The split build lifts
+*Deep respiration, fitted and checked (December 2026).* The normal deep-breath
+control, tamponade and constriction now use the same pressure swing. Diaphragm
+descent compresses the systemic venous reservoir outside the sac. Lung inflation
+raises resistance across the pulmonary bed and slows pulmonary venous refill.
+Both act through pressure and flow in the closed loop. Constriction also uses
+a stiffer sac and pulmonary arterial bed and a more compliant left atrium.
+
+- The mitral E peak falls by at least a quarter in constriction and by less
+  than a tenth in the matched control. On inspiration LV systolic pressure
+  falls, RV systolic pressure rises and mean RA pressure fails to fall.
+- `verify-circulation-pure` removes the abdominal push, the inflation load and
+  the sac's shielding in separate runs. It checks venous return, the opposite
+  pressure changes and the E wave alongside the original catheter ranges.
+- These are fitted teaching presets. The respiratory signs apply to the
+  simulated deep breaths. The single-beat Home and Labs views still hold
+  breathing at rest and cannot show a comparison across breaths.
+
+The split build lifts
 src/ui/wiggers.js too (it was the shell's last kilobyte): the shell is at 278 KB
 of 288.
 

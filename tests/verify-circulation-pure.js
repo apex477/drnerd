@@ -56,6 +56,35 @@ head('each lesion\'s defining finding is not the normal heart\'s');
   ok('and a normal heart breathing as hard as the tamponade has no pulsus paradoxus', M.dyspnoea.pulsus < 10 && M.tamponade.pulsus >= 10, `${fmt(M.dyspnoea.pulsus)} against ${fmt(M.tamponade.pulsus)}`);
 }
 
+head('constriction during a deep breath');
+{
+  const c = M.constriction, control = M.dyspnoea;
+  const variant = changes => C.measure(C.simulate({ ...C.params('constriction'), ...changes }));
+  const { resp, peri } = RUNS.constriction.p;
+  const free = variant({ peri: { ...peri, rigid: false } });
+  const unassisted = C.simulate({ ...C.params('constriction'), resp: { ...resp, abdominal: 0 } });
+  const noPush = C.measure(unassisted);
+  // Integrate systemic venous return over the inspiratory half of the pressure swing.
+  const returned = r => r.psv.reduce((ml, p, i) =>
+    ml + (r.insp[i] >= 0.5 ? (p - r.pra[i]) * r.dt / r.p.sys.rv : 0), 0);
+  const noLoad = variant({ resp: { ...resp, inflation: 0 } });
+  const discordant = m => m.lvSysInspMinusExp < 0 && m.rvSysInspMinusExp > 0;
+  ok('the same deep breath in a normal heart keeps mitral variation under 10% and lowers RA and both systolic pressures',
+     JSON.stringify(resp) === JSON.stringify(RUNS.dyspnoea.p.resp) && Math.abs(control.eVariation) < 0.10 &&
+     control.raInspMinusExp < 0 && control.lvSysInspMinusExp < 0 && control.rvSysInspMinusExp < 0);
+  ok('systolic discordance on inspiration: LV falls while RV rises', discordant(c),
+     'LV ' + fmt(c.lvSysInspMinusExp) + ', RV ' + fmt(c.rvSysInspMinusExp));
+  ok('passing chest pressure through the same sac loses both discordance and the quarter fall in E',
+     discordant(c) && !discordant(free) && c.eVariation >= 0.25 && free.eVariation < 0.25, fmt(free.eVariation));
+  ok('abdominal compression brings more blood into the RA near full inspiration',
+     returned(RUNS.constriction) > returned(unassisted),
+     fmt(returned(RUNS.constriction)) + ' against ' + fmt(returned(unassisted)) + ' mL');
+  ok('without abdominal compression RA falls and RV systolic no longer rises',
+     c.raInspMinusExp >= 0 && noPush.raInspMinusExp < 0 && c.rvSysInspMinusExp > 0 && noPush.rvSysInspMinusExp <= 0);
+  ok('without the lung inflation load the venous push alone cannot reproduce both signs',
+     c.eVariation >= 0.25 && discordant(c) && noLoad.eVariation < 0.25 && !discordant(noLoad));
+}
+
 head('blood is kept, and the run has settled');
 {
   const lost = Object.keys(RUNS).map(p => [p, Math.abs(RUNS[p].conserved.end - RUNS[p].conserved.start)]);
