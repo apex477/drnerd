@@ -711,9 +711,12 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     await page.fill('#annoQ', 'bold');
     await page.waitForTimeout(150);
     const x = await page.evaluate(() => ({ text: document.querySelector('.anno-text').textContent, kids: document.querySelectorAll('#annoList .anno-text img, #annoList .anno-text script').length,
-      bold: document.querySelectorAll('#annoList .anno-text b').length, xss: window.__xss === undefined }));
+      bold: document.querySelectorAll('#annoList .anno-text b').length, xss: window.__xss === undefined,
+      marks: [...document.querySelectorAll('#annoList .anno-text mark')].map(m => m.textContent) }));
     ok('a note with markup in it is shown as the characters it is, and runs nothing', x.text === evil && x.kids === 0 && x.xss, JSON.stringify({ kids: x.kids, xss: x.xss, text: x.text.slice(0, 40) }));
-    ok('typing a word of it marks the word and still makes no markup of the note', x.bold <= 1 && x.kids === 0, JSON.stringify(x.bold));
+    /* The word is in the note once, written as <b>bold</b>: it is marked once, as written, and no <b> is made of it. This read
+       "x.bold <= 1", which a page that marked nothing also satisfied (REVIEW-2026-12-14 finding 16). */
+    ok('typing a word of it marks the word, once, and still makes no markup of the note', same(x.marks, ['bold']) && x.bold === 0 && x.kids === 0, JSON.stringify({ marks: x.marks, bold: x.bold, kids: x.kids }));
     const amp = 'Ampicillin & gentamicin "quoted" it\'s 39 mg';
     await page.evaluate(([a, amp]) => { NOTES[a] = [{ id: 'n' + Date.now().toString(36), x: .1, y: .1, text: amp, color: '' }]; saveJSON(NOTE_KEY, NOTES); goAnnotations(); }, [A, amp]);
     await drawn('#annoList .anno-row'); await settle();
