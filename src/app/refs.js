@@ -212,10 +212,16 @@ function viewed(notes,id){ return (id&&notes.find(r=>r.id===id))||null; }
    names reached through env (REF_STORE_ENV): REF by getter and setter, REF_KEY, SEEN, reloadingForRestore, Store,
    NoteRecall, NoteReviews, FSRS and RefAssets (or undefined) by getter, and saveJSON, invalidateIndex, md, todayISO and
    adoptRefs as arrows into the page's names. Date, Math and localStorage are the browser's. Each save is synchronous. */
+let noteSeq=0;
 function addNote(title,body,tags,source,env){
   /* Date.now() alone collides when a whole chapter is imported in one tick —
-     every note in the file would land on the same id and the last would win. */
-  const r={id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+     every note in the file would land on the same id and the last would win.
+     Four random characters did not settle it: Math.random() can print fewer
+     than four after its "0.", and two draws can match. A count of the notes
+     this page has made keeps one tick's ids apart; the random part keeps two
+     devices' apart. */
+  noteSeq=(noteSeq+1)%1679616;
+  const r={id:'r'+Date.now().toString(36)+noteSeq.toString(36).padStart(4,'0')+Math.random().toString(36).slice(2,6).padEnd(4,'0'),
            title:title||'',body:body||'',tags:tags||'',source:source||'',ts:Date.now()};
   env.REF.push(r); env.saveJSON(env.REF_KEY,env.REF); env.invalidateIndex(); return r;
 }
