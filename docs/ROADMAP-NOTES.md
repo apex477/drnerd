@@ -2231,8 +2231,6 @@ same: they are the project's, not a reminder.
 | P4 public host | (you) | | Legal contact and date, byline, Pages project without Access or secrets, first deploy |
 | P5, P6 Android and Play | (you) | | Package id, signing key, Play signing SHA-256, developer account, listing |
 | P7 public budget | (you) | | Choose `PUBLIC_BUDGET_BYTES`; until then the suite reports and enforces nothing |
-| R1 | `opus` | `high` | Green source SHA, private gate, deploy, live check; close or replace #374 |
-| REVIEW-2026-12-14 findings 10–14 | `sonnet` | `high` | Ignore rules, leak-guard shapes, `publicProblems`, PowerShell commands |
-| REVIEW-2026-12-14 findings 15–17 | `sonnet` | `high` | Scans through `tests/_source.js`, waits through `tests/_render.js` |
+| R1 | `opus` | `high` | Green source SHA, private gate, deploy, live check; #374 was closed as stale on 14 December, so the new run is the record |
 | A whole-repository review like this one | `fable` | `high` | Once a quarter |
 | Watching a PR, reading CI | `sonnet` | `low` | `haiku` `low` to read one log |
