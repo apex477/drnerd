@@ -6,7 +6,8 @@
    took, why you think you missed it, how the last mock block went and how long is left to the exam. The app
    keeps nearly all of that (the review log, the mock history, the exam date) and showed it only on the
    Progress screen. This turns it into the few plain lines a tutor can use, and into the list of recent misses
-   a tutor can explain. No DOM, no clock, no storage: bare Node can test it. ES2015.
+   a tutor can explain. No DOM, no clock, no storage: bare Node can test it. ES2015. (It asks no clock: now is given. Days
+   are counted by the calendar of the machine's own zone, as the fellow's day is, so new Date(t) reads the zone in ago().)
 
      standing({ log, mocks, flagged, daysLeft, now })   lines about how they answer: certain and wrong, why they miss,
                                                         pace, the last mock block, the exam, what they flagged
@@ -68,11 +69,20 @@ function clip(s, n) {
   return t.length > n ? t.slice(0, n - 1).replace(/\s+$/, '') + '…' : t;
 }
 
+/* Calendar days from t's local date to now's. A local day is not always twenty-four hours (it is twenty-three or twenty-five
+   twice a year), and a miss at 23:00 is yesterday's at 08:00 the next morning, so the dates are compared, not the elapsed
+   time: the year, month and day each is read as the local date and put on the UTC calendar, where every day is DAY_MS
+   (AGENTS.md, "Step days by the calendar"). */
+function calendarDays(t, now) {
+  const a = new Date(t), b = new Date(now);
+  return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY_MS);
+}
+
 /* How long ago, in the words a person says it. A time in the future (a clock set back) is "recently". */
 function ago(t, now) {
   if (!finite(t) || !finite(now)) return '';
-  const d = Math.floor((now - t) / DAY_MS);
-  if (d < 0) return 'recently';
+  if (t > now) return 'recently';
+  const d = calendarDays(t, now);
   if (d === 0) return 'today';
   if (d === 1) return 'yesterday';
   if (d < 14) return d + ' days ago';

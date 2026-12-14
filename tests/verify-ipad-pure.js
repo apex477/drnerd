@@ -561,6 +561,13 @@ head('iPadOS standalone safe areas, fast sequential taps, cold-start chrome and 
      /\.ambient-stage\{width:min\(88vw,1100px\);height:min\(72vh,720px\);height:min\(72dvh,720px\);display:flex\}/.test(shellCode),
      'inline overlays & ambient-stage');
 
+  /* The owner's study-attribution footer (build-pwa.js, showStudyAttribution) is fixed to the bottom-left corner: it keeps clear
+     of the home indicator and of the left edge (REVIEW-2026-12-14, Low). Its z-index (90, under the app's sheets) is left as it
+     was: whether an attribution line should show over a sheet is a decision of the owner's, not a measurement. */
+  const attributionFooter = (pwaCode.match(/const footer = [\s\S]*?;\n/) || [''])[0];
+  ok('the study-attribution footer carries the bottom and the left safe-area inset',
+     /bottom:calc\(env\(safe-area-inset-bottom/.test(attributionFooter) && /left:calc\(env\(safe-area-inset-left/.test(attributionFooter), attributionFooter.slice(0, 90));
+
   /* 4. Initial theme-color unified & pre-paint script updates meta[name="theme-color"]. */
   const shellMeta = (shellRaw.match(/<meta name="theme-color" content="([^"]+)">/) || [])[1];
   const pwaTheme = (pwaCode.match(/theme_color:\s*'([^']+)'/) || [])[1];
