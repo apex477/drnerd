@@ -51,7 +51,7 @@ button,summary{cursor:pointer} :focus-visible{outline:2px solid var(--teal);outl
 
 <section aria-labelledby="map-heading">
   <h2 id="map-heading">Work lanes</h2>
-  <p class="muted">Initial milestone assessment at <a href="https://github.com/drfahadkhan477-lab/drnerd/commit/911fe15f">911fe15f</a>, 29 November 2026. Statuses brought up to date at <a href="https://github.com/drfahadkhan477-lab/drnerd/commit/6da2172">6da2172</a>, 5 December 2026. The detailed notes hold the evidence for each. Open PR activity is refreshed below.</p>
+  <p class="muted">Initial milestone assessment at <a href="https://github.com/drfahadkhan477-lab/drnerd/commit/911fe15f">911fe15f</a>, 29 November 2026. Statuses brought up to date at <a href="https://github.com/drfahadkhan477-lab/drnerd/commit/1b9eaca0">1b9eaca0</a>, 14 December 2026 (<a href="https://github.com/drfahadkhan477-lab/drnerd/blob/master/docs/REVIEW-2026-12-14.md">the review</a>). The detailed notes hold the evidence for each. Open PR activity is refreshed below.</p>
   <div class="summary" id="counts" aria-label="Milestone totals"></div>
   <div class="toolbar">
     <label>Search milestones <input id="search" type="search" placeholder="ID, title or description"></label>
@@ -124,10 +124,14 @@ button,summary{cursor:pointer} :focus-visible{outline:2px solid var(--teal);outl
   <h2 id="owner-heading">Waiting on the owner</h2>
   <p class="muted">Steps no session can take. Each unblocks the item named.</p>
   <ul>
-    <li><b>F8</b> Create the Apex D1 database and bind it as APEX_DB in Pages.</li>
+    <li><b>F8</b> Create the Apex D1 database, bind it as APEX_DB in Pages, and set APEX_OWNER_EMAIL.</li>
+    <li><b>P4</b> The legal pages' contact address and date, the byline, and a public Pages project with no Access and no secrets.</li>
+    <li><b>P5, P6</b> The Android package id, upload key and Play signing fingerprint; a Play developer account.</li>
+    <li><b>P7</b> The public shell's byte limit.</li>
+    <li><b>HB5</b> An iPad session with Inspect the engine.</li>
     <li><b>A1, A2</b> Configure the Anthropic secret on a current Pages deployment, then capture live cache counters.</li>
     <li><b>A3, A6</b> Approve the budget for a live evaluation sample and a live notes batch.</li>
-    <li><b>E5</b> Battery readings from a real iPad study session.</li>
+    <li><b>E5, H4</b> Battery readings from a real iPad study session; they also decide whether live 3D is on by default.</li>
     <li><b>S7</b> A CPSP table of specifications for FCPS-II Cardiology, if CPSP or a supervisor shares one. Not publicly available.</li>
     <li><b>S9, S3</b> Two weeks of real study, so the readings can choose the next feature.</li>
     <li><b>R1</b> Choose a green source commit for the private gate and the Access-protected deploy.</li>
@@ -140,7 +144,7 @@ button,summary{cursor:pointer} :focus-visible{outline:2px solid var(--teal);outl
   <ul>
     <li><b>Home</b>: a words-alone pearl, the question of the day, a live mastery bullseye and a still beating heart; the welcome on the first day; the pearl and question in one card on an upright iPad mini; the greeting on one line. <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/566">#566</a> <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/571">#571</a> <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/572">#572</a> <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/573">#573</a> <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/579">#579</a></li>
     <li><b>Hero heart</b>: the scanned heart carries the current. <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/569">#569</a></li>
-    <li><b>Shell budget</b>: raised to 320 KiB, with the scanned heart's stub gone. <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/570">#570</a></li>
+    <li><b>Shell budget</b>: raised to 320 KiB, with the scanned heart's stub gone, then to 340 KiB (<a href="https://github.com/drfahadkhan477-lab/drnerd/pull/681">#681</a>). <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/570">#570</a></li>
     <li><b>Accessibility and tooling</b>: axe-core 4.14.1 and the names it asked for; a deterministic ambient test; one guide for every agent, a pre-push hook and three subagents; unused CSS variables found by a lint. <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/550">#550</a> <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/563">#563</a> <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/568">#568</a></li>
     <li><b>Media</b>: the four-chamber echo re-encoded, smaller and still readable on iPadOS 13. <a href="https://github.com/drfahadkhan477-lab/drnerd/pull/564">#564</a></li>
   </ul>
@@ -168,7 +172,8 @@ const github = 'https://github.com/' + repository;
 const api = 'https://api.github.com/repos/' + repository;
 const lanes = {
   F: 'Product fixes', E: 'Engineering', D: 'Design and iPad',
-  A: 'Apex', S: 'Study and physiology', R: 'Release'
+  A: 'Apex', S: 'Study and physiology', H: 'Heart and design plan',
+  P: 'Public app', X: 'Review findings', R: 'Release'
 };
 const states = { done: 'Done', partial: 'Partially done', open: 'Remaining', deferred: 'Conditional' };
 const rows = `
@@ -179,7 +184,7 @@ F4|done|Landscape ECG clearance|Moved the ECG strip clear of the heart.|#456
 F5|done|Safari storage and backup guidance|Documented browser storage limits and added Home Screen and backup guidance.
 F6|done|Remove retired patch references|Recovered the rationale from the old build chain.
 F7|done|Separate session and question numbers|The quiz distinguishes position in the session from the bank item number.
-F8|partial|Shared Apex rate limiting|The optional D1 limiter shipped. Verify the production APEX_DB binding before expanding access.
+F8|partial|Shared Apex rate limiting|The D1 limiter shipped, and since #696 and #697 the role-aware daily quotas run on it: once APEX_OWNER_EMAIL is set, APEX_DB is required and a missing binding turns Apex off. Bind it in Pages and set the owner email.|#696 #697
 F9|done|Apex data-use decision|The owner accepted the documented Gemini arrangement and its licensing uncertainty. See the notes before changing provider data use.
 E1|done|Extract application modules|Every screen draws from a module, and every top-level function of the shell is a call into a module or stays the page's for a reason the design gives: parts 4, 6 and 7 are done as designed, and <code>verify-e1done-pure</code> holds it. The panel below lists what moved.|#458 #510 #519 #525 #534 #535 #536 #543 #552 #559 #562 #574 #575 #576 #578 #580 #581 #584 #585 #588 #589 #592 #594 #595 #596 #604 #616 #617 #618 #620 #625 #627 #630
 E2|done|Delegated actions and split CSP|Action delegation and split-build script policy shipped.
@@ -193,8 +198,8 @@ D2|done|Measure text contrast|Contrast was read in every screen and theme state,
 D3|done|Figure layout on iPad|Wide quiz layouts support a usable figure column.
 D4|done|Home focal point|Keep the live heart and remove empty first-run study figures.|#460
 D5|done|Floating-control clearance|Clearance at rest is the accepted rule. The tablet keeps the floating Apex control.
-D6|done|Supported themes, each kept correct|Auto, Daylight, Midnight and Contrast, with Nocturne and Monitor rebuilt as whole palettes at the owner's request. The contrast and ink sweeps read every one. Legacy selections migrate.|#459 #560
-A1|partial|Apex provider routing|Gemini and Claude adapters share outcomes. Hosted Claude reads thinking blocks and names refusals; Gemini has thinking, caching and the relay's tools. The owner chose Gemini alone for live work, so hosted Claude's live validation is set aside.|#493 #494 #522 #555 #561
+D6|done|Supported themes, each kept correct|The four kept in November, Nocturne and Monitor rebuilt, and the shelf the owner asked for in December, Foundry among them. src/core/themes.js holds the list and verify-theme its count. The contrast and ink sweeps read every one.|#459 #560 #684 #685
+A1|partial|Apex provider routing|Gemini and Claude adapters share outcomes. The owner chose Gemini alone for live work. A retired Gemini model is now refreshed once at run time.|#703
 A2|partial|Measure prompt-cache usage|Claude breakpoint, paired coverage and offline reporting shipped. Capture live provider counters before claiming savings.|#495 #496 #504 #506
 A3|partial|Evaluate Apex answers|Synthetic capture, scoring and runner checkpoints shipped. Run the live sample with Gemini once a key and a request limit are set, and score claims against the rubric.|#497 #499 #500 #501 #502 #505 #509
 A4|deferred|Check citations in the app|Proceed if A3 finds unsupported claims often enough to justify the extra pass.|A3
@@ -210,7 +215,25 @@ S7|partial|Readiness with uncertainty|Per-chapter readiness intervals shipped an
 S8|partial|Shared circulation and physiology|Shared models are wired into Home and Labs. The normal EDPVR now matches the textbook; the septum was tried for constriction's breathing signs and not adopted. Continue validating lesions against reference values.|#394 #471 #531 #533
 S9|partial|Measure actual study activity|Local, aggregate-only reporting and due completion shipped. Use real study data to choose the next improvement.|#478 #479 #482 #483 #492
 S10|done|A miss comes back|A first-try miss is dealt again at the deck's end and leaves the missed list only after right answers on two days. Measure its effect with S9's numbers.|#593 #597
-R1|open|Certify and deploy a private release|Choose a green source SHA, run the private gate and verify the live deployment. PR 374 is an older validation record.
+R1|open|Certify and deploy a private release|Choose a green source SHA, run the private gate and verify the live deployment. PR 374 is a stale record: close it or replace it with a new run.|#374
+H1|done|Heart finish baked into the GLB|The metal and polish are read at build time; no runtime loop.|#690
+H2|done|Heart levels of detail|Home draws the smaller texture; only Inspect loads the larger.|#698 #699
+H3|done|Gear and needle as parts|The gear and needle are pivots of their own, cut from the bundled model.|#700
+H4|partial|Live 3D on demand|Shipped off by default. E5's battery readings decide the default.|#700 E5
+HA|done|Design plan A to D: hero, physiology, placement, palettes|Home hero, the beat as ejection, the gauge, PEA, one placement table, stage tokens, Labs hues, Foundry, the theme picker and Auto pairs, night palettes without sheen.|#669 #674 #675 #676 #680 #684 #685
+HB5|partial|Inspect the engine|Done in the cloud. An iPad session remains.|#686
+HF|done|Design fixtures|Contact sheets, synthetic figures, stress text and the bank's real lengths, with no real text.|#678 #679 #688 #701
+P1|done|Public build|npm run build:public makes the app with no bank and no relay.|#668
+P2|done|Import a bank, Home without notes|A user's CSV or JSON bank is imported in the app; Home works with no notes.|#671
+P4|partial|Public host|Code complete: legal pages, headers, upload. Owner: contact address and date in the legal pages, byline, a Pages project with no Access and no secrets, first deploy.|#691
+P5|partial|Android Trusted Web Activity|Scaffold and Digital Asset Links done. Owner: package id, upload key, Play signing SHA-256, rebuild with it.|#694
+P6|open|Google Play|Developer account, listing, data safety, content rating, closed test.|P5
+P7|partial|Public size budget|The size is measured and reported; no limit is enforced until the owner chooses one.|#692
+X0|done|Security: attribution and quotas|Verified session attribution and role-aware per-minute and daily quotas. Backup confirms before writing and detects an interrupted restore.|#696 #697 #702
+X1|open|CI skips public-browser for app/ and assets/|Those changes reach verify-bankstore and the heart budgets. See REVIEW-2026-12-14, finding 1.
+X2|open|Apex quota messages and settings|The site's daily cap reads as Google's; hosted Claude loses the Worker's text; a quota of 0 cannot be set; two variables name the owner. Findings 3 to 9.|F8
+X3|open|Build and release safety nets|The serve command in PUBLIC-APP serves dist; keystore and secret ignores; placeholder legal text and missing icons pass the public build. Findings 2 and 10 to 14.|P4 P5
+X4|open|Checks that can pass without measuring|Raw source scans outside tests/_source.js, fixed sleeps instead of tests/_render.js. Findings 15 to 17.
 `.trim().split('\n').map(line => {
   const [id, state, title, detail, references = ''] = line.split('|');
   return { id, state, title, detail, references: references.split(' ').filter(Boolean) };

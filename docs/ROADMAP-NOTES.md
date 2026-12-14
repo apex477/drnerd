@@ -30,6 +30,29 @@ The owner chose to make Systole a public app: import-only questions, Apex
 with the user's own key, Google Play first. `docs/PUBLIC-APP.md` is that
 plan and its order; its first PR adds `npm run build:public`.
 
+**On 14 December 2026** (master at `1b9eaca0`, through #703): a whole-repository
+review, `docs/REVIEW-2026-12-14.md`, holds the status of every lane and the
+findings, ranked. Since 9 December:
+- **Public app:** steps 2 and 3 are done (#671). Step 4's code (#691), step
+  5's TWA scaffold (#694) and step 7's size report (#692) are in. What
+  remains of them is the owner's.
+- **Design plan:** sections A to F, and H1 to H4, are done (#669–#690,
+  #698–#701). H4's live 3D is off until E5's battery readings, and B5 waits
+  on an iPad session.
+- **Apex:** flagged keys no longer reach retrieval (#693). Verified attribution
+  and role-aware quotas are in (#696, #697), so F8's `APEX_DB` is now
+  required once `APEX_OWNER_EMAIL` is set. A retired Gemini model is
+  refreshed once (#703).
+- **Backup:** it confirms before it writes and detects an interrupted restore
+  (#702).
+- **Shell budget:** raised to 340 KiB (#681).
+
+The review's first findings:
+- CI skips the public-browser job for `app/` and `assets/` changes that the job
+  reads.
+- `PUBLIC-APP.md`'s serve command serves `dist/`.
+- The site's daily cap is reported as Google's.
+
 ## How this review was done
 
 - **Read:** `AGENTS.md`, every page in `docs/`, `tasks/lessons.md`, the shell
@@ -1621,6 +1644,10 @@ light, one dark and the high-contrast one) and retire or freeze the rest. The
 owner's decision.
 *Done:* Auto, Daylight, Midnight and Contrast, with Nocturne and Monitor rebuilt as whole palettes at the owner's request; the
 contrast and ink sweeps read every one, and legacy selections migrate (#459, #560).
+*Since (December 2026):* the shelf grew again at the owner's request, Foundry
+among them: `src/core/themes.js` holds the list, and `verify-theme` and
+`tests/verify-stats.js` hold its count. DESIGN-PLAN D2 to D4 hold the shelves,
+the picker and Auto's pairs (#684, #685, #687).
 
 *Decided and done (24 November 2026; the owner handed the choice to Claude):*
 the floor is what is kept, Auto, Daylight, Midnight and Contrast, because the
@@ -2168,31 +2195,28 @@ same: they are the project's, not a reminder.
 
 | Item | Model | Effort | Note |
 | --- | --- | --- | --- |
-| F9 | (you) | | A decision, not a task; A1 follows if you change provider or tier |
-| E1 map and first two moves | `fable` | `xhigh` | The dependency map of the shell's globals; one module per PR |
-| E1 each screen after | `opus` | `high` | Follow E1's map; Chromium and WebKit before and after, measured |
-| E2 | `opus` | `high` | After E1's screens; needs the CSP suite's injected-handler check |
-| E3 | `opus` | `medium` | Never rename a job's `name:` (branch protection) |
-| E4 analysis | `opus` | `high` | Reading the CI logs for it: `haiku`, `low` |
-| E5 | `sonnet` | `medium` | Needs your iPad battery readings from a real session |
+| F8 | (you) | | Bind `APEX_DB` and set `APEX_OWNER_EMAIL`; with role quotas on, a missing binding turns Apex off |
+| E5 | `sonnet` | `medium` | Needs your iPad battery readings; they also decide H4's default |
 | E6 design | `fable` | `xhigh` | Only if you study on two devices |
 | E6 build | `opus` | `high` | |
-| E7 | `sonnet` | `high` | Then an `opus` `high` session to review the cryptography |
-| D2 | `opus` | `high` | The contrast sweep; F1 is its first finding |
-| D3 | `opus` | `high` | Measure in WebKit at iPad sizes |
-| A1 | `opus` | `high` | The provider seam and a Claude adapter behind the Worker |
+| A1 | `opus` | `high` | Gemini alone for live work, by your choice; Claude stays behind the seam |
 | A2 | `opus` | `medium` | Claim savings only from reported cached tokens |
 | A3 design | `fable` | `high` | The judge and the adversarial cases |
 | A3 runs | `sonnet` | `medium` | Spends your API credit; approve the budget first |
 | A4, A5 | `opus` | `high` | Only after A3 shows the need |
-| A6 | `opus` | `high` | Your own notes only, unless F9 allows more |
-| S1 | `opus` | `high` | Changes the scheduler's contract and the oracle's scope |
-| S2 | `opus` | `high` | Then a `fable` `high` session to review the mathematics |
-| S3 | `fable` | `xhigh` | Fitting and validation design; an `opus` `high` session implements |
-| S4, S5, S9 | `sonnet` | `medium` | |
-| S6 | `opus` | `high` | |
-| S7 model | `fable` | `high` | You supply the blueprint weights |
-| S7 screen | `sonnet` | `medium` | |
+| A6 | `opus` | `high` | Your own notes only |
+| S3 | `fable` | `xhigh` | After S9 has data; an `opus` `high` session implements |
+| S7 exam-wide score | `fable` | `high` | Needs a CPSP table of specifications |
 | S8 | `fable` | `xhigh` | Validation tables per lesion; an `opus` `high` session wires the views |
+| S9 | `sonnet` | `medium` | Real study data chooses the next feature |
+| B5 iPad session | (you) | | DESIGN-PLAN B5, on a real iPad |
+| P4 public host | (you) | | Legal contact and date, byline, Pages project without Access or secrets, first deploy |
+| P5, P6 Android and Play | (you) | | Package id, signing key, Play signing SHA-256, developer account, listing |
+| P7 public budget | (you) | | Choose `PUBLIC_BUDGET_BYTES`; until then the suite reports and enforces nothing |
+| R1 | `opus` | `high` | Green source SHA, private gate, deploy, live check; close or replace #374 |
+| REVIEW-2026-12-14 findings 1, 2 | `opus` | `high` | CI's skip of public-browser; the serve command. Inject and watch the check fail |
+| REVIEW-2026-12-14 findings 3–9 | `opus` | `high` | One Worker and error-message change; `tests/verify-worker.js` |
+| REVIEW-2026-12-14 findings 10–14 | `sonnet` | `high` | Ignore rules, leak-guard shapes, `publicProblems`, PowerShell commands |
+| REVIEW-2026-12-14 findings 15–17 | `sonnet` | `high` | Scans through `tests/_source.js`, waits through `tests/_render.js` |
 | A whole-repository review like this one | `fable` | `high` | Once a quarter |
 | Watching a PR, reading CI | `sonnet` | `low` | `haiku` `low` to read one log |
