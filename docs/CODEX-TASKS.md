@@ -5,7 +5,7 @@ public host scaffolding (#691), shell measurement (#692) and Android scaffolding
 See [the roadmap](ROADMAP.html) for outstanding public release work under P.
 For the current P7 result, run `node tests/verify-publicbudget-pure.js`. The `Public shell` line reports the
 combined gzipped bytes of `index.html` and `app.js`. The per-part figures use separate compression and
-cannot be summed to get that total. The owner still needs to set the public limit.
+cannot be summed to get that total. The owner chose reporting without a public limit.
 
 Four tasks for Codex, picked because each has a tight specification, a check that can be seen to fail, and its own
 files. Each block below is a whole prompt: paste one into one Codex task on one account. Re-read the code before acting:

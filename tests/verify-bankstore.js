@@ -102,7 +102,7 @@ async function checkHost(browser) {
         ok('public output contains each legal page', pages.every(name =>
           fs.existsSync(path.join(dist, 'legal', name + '.html'))));
       }
-      verifyOutput(dist, { allowPlaceholders: true });
+      verifyOutput(dist);
       const policy = fs.readFileSync(path.join(dist, '_headers'), 'utf8')
         .match(/^\s*Content-Security-Policy: (.+)$/m)[1];
       const ctx = await browser.newContext({ serviceWorkers: 'block' });

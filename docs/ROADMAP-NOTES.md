@@ -2226,9 +2226,9 @@ same: they are the project's, not a reminder.
 | S8 | `fable` | `xhigh` | Validation tables per lesion; an `opus` `high` session wires the views |
 | S9 | `sonnet` | `medium` | Real study data chooses the next feature |
 | B5 iPad session | (you) | | DESIGN-PLAN B5, on a real iPad |
-| P4 public host | (you) | | Legal contact and date, byline, Pages project without Access or secrets, first deploy |
+| P4 public host | (you) | | Pages project without Access or secrets, first deploy |
 | P5, P6 Android and Play | (you) | | Package id, signing key, Play signing SHA-256, developer account, listing |
-| P7 public budget | (you) | | Choose `PUBLIC_BUDGET_BYTES`; until then the suite reports and enforces nothing |
+| P7 public size | Done | | Report only, by owner choice. See `verify-publicbudget-pure`. |
 | R1 | `opus` | `high` | Green source SHA, private gate, deploy, live check; #374 was closed as stale on 14 December, so the new run is the record |
 | A whole-repository review like this one | `fable` | `high` | Once a quarter |
 | Watching a PR, reading CI | `sonnet` | `low` | `haiku` `low` to read one log |

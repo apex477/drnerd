@@ -293,7 +293,32 @@ check whose FAIL evidence matters (the default for real work).
   paints nothing since the island design, so the navy and paper rules in `cardiac.css` and `home.css`, and `gnav.css`'s
   override of them, are gone; the bar's computed style was the same before and after on Home, Labs, Chapters, a question
   and the installed app, in Daylight, Midnight and Contrast, at tablet and phone widths.
-- T5.7 and T5.8 are the owner's: they need the licensed export, the Cloudflare login and the iPad.
+- T5.7 and T5.8 are the owner's: they need the licensed export, the Cloudflare login and the iPad. A cloud session cannot reach the
+  laptop's `drnerd` folder (Remote Control does not offer it to cloud sessions), so what follows is the runbook for doing them there.
+  Checked from a cloud session on 14 December 2026: master's public CI was green in both engines at `0020303`, and an unauthenticated
+  request to `systole-9hq.pages.dev` (both `/` and `/systole.html`) was redirected to the Cloudflare Access login, so Access still
+  stands in front of the address the iPad opens.
+
+**T5.7 on the laptop** (AGENTS.md's standing permission covers this build and this deploy, nothing else):
+1. `git switch master && git pull`; note the SHA (`git rev-parse HEAD`). Merge the UI-revamp PRs that should ship first, or note
+   which are left out.
+2. `npm ci && npm run doctor`; the doctor must find the export and both browsers.
+3. The gate: `npm run release -- <path to the export>`. Deploy only on `CERTIFIED`. `INCOMPLETE` or `NOT CERTIFIED` stops here;
+   a suite that failed in the full run but passed alone is still a failed step (`docs/BUILD.md`, "The whole release, as one command").
+4. `node scripts/private-layout-check.js build/systole.html --engine webkit` (`docs/BUILD.md`, "Real content, before a deploy").
+5. Check `build/release-report.md` names the SHA from step 1, then upload `dist/` to the Pages project `systole`
+   (`systole-9hq.pages.dev`), not `systole-public`.
+6. Signed out, open the address: it must stop at the Access login. Signed in, open `#selftest` on the iPad (`docs/BUILD.md`,
+   "Checking a build on the device itself").
+7. Record the SHA, the report's dist root and the verdict in `docs/ROADMAP-NOTES.md`; counts and digests only, never report lines
+   that could quote a question.
+
+**T5.8 on the iPad**, the session `docs/IPAD.md` describes in "Measuring battery: the #frames line", on the build T5.7 deployed:
+- Before: battery %, time, other apps closed. Open the Home Screen app with `#frames`.
+- Study as usual for 30-40 minutes; afterwards note battery % and time, the screens used, and any canvas the line showed at full
+  rate.
+- Answer the discovery doc's questions (`docs/ux-discovery/2026-10-27-systole-discovery.md`), item 3 above all: what went ignored.
+- Repeat once without `#frames`. The readings unblock E5's frame budget and H4's default (`docs/ROADMAP-NOTES.md`).
 
 **Sequence.** T0 first. In Phase 1, the lint (T1.1) first; the two bug fixes wait for your T0.3 decision. Phase 2 and the capsule work (T3.1-T3.2) can run in
 parallel sessions: they touch disjoint files (T2: `home.js`, `cardiac.css`, `home.css` and three suites; T3: new files plus `buildNav` hunks). T3.3 waits for #435.

@@ -7,7 +7,7 @@ const { blankComments } = require('./_source.js');
 const { buildPublic, publicProblems } = require('../scripts/build-public.js');
 
 const ROOT = path.join(__dirname, '..');
-// Master exceeded the split shell's 340 KiB. Await the owner's public allowance.
+// Owner decision: report the public transfer size without enforcing a limit.
 const PUBLIC_BUDGET_BYTES = null;
 
 // verify-pwa's meter is local to its browser run. Lift both declarations as
@@ -31,7 +31,7 @@ function reportParts(html, js, gzip) {
     parts.push([name, gzip(body)]);
   }
   for (const file of ['zipread.js', 'bankpack.js', 'bankimport.js', 'bankstore.js']) {
-    const code = fs.readFileSync(path.join(ROOT, 'src', 'core', file), 'utf8');
+    const code = require('../scripts/strip-comments').strip(fs.readFileSync(path.join(ROOT, 'src', 'core', file), 'utf8'), true);
     if (html.includes(code)) parts.push([file + ' (inside bank modules)', gzip(code)]);
   }
   console.log('Largest inline parts of index.html, gzipped separately (bytes, non-additive)');
@@ -45,7 +45,7 @@ function check(out) {
   // suites always measure. Never read or replace an existing build/public.
   buildPublic(out, []);
   const dist = path.join(out, 'dist');
-  const problems = publicProblems(dist, { allowPlaceholders: true });
+  const problems = publicProblems(dist);
   if (problems.length) throw new Error(problems.join(', '));
   console.log('  PASS  public build produced the code-only shell');
   passed++;
@@ -56,7 +56,7 @@ function check(out) {
   if (!Number.isSafeInteger(wireBytes) || wireBytes <= 0)
     throw new Error('invalid transfer byte count');
   reportParts(html, js, gzip);
-  if (PUBLIC_BUDGET_BYTES === null) console.log('Public transfer limit awaits the owner.');
+  if (PUBLIC_BUDGET_BYTES === null) console.log('Public transfer size is report-only.');
   else if (wireBytes >= PUBLIC_BUDGET_BYTES)
     throw new Error(wireBytes + ' bytes must be under ' + PUBLIC_BUDGET_BYTES + ' bytes');
 }
