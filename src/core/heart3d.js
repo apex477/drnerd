@@ -1829,10 +1829,11 @@ void main(){
   const rvAxis = norm(sub(A.rv.base, A.rv.apex));
 
   function draw(dt) {
-    if (!fit()) return;
+    if (S.dead || S.lost || !fit()) return;
     if (S.autoRotate) S.yaw += dt * 0.00016;
     const c = withLesion(cycle(S.t, S.rhythm, S.cyc), S.lesion);
     if (S.onCycle) S.onCycle(c);
+    if (S.dead || S.lost) return;
 
     const eye = [S.target[0] + Math.sin(S.yaw) * Math.cos(S.pitch) * S.dist,
                  S.target[1] + Math.sin(S.pitch) * S.dist + 1.2,
@@ -2047,34 +2048,44 @@ void main(){
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function loop(now) {
-    if (S.dead) return;
+    if (S.dead || S.lost || S.raf === null) return;
+    const frame = S.raf;
     if (S.last === null) S.last = now;
     let dt = now - S.last; S.last = now;
     if (dt > 80) dt = 80;
     S.t += dt;
     draw(dt);
-    S.raf = requestAnimationFrame(loop);
+    // onCycle can stop, restart or destroy the instance during draw.
+    if (S.raf === frame) S.raf = requestAnimationFrame(loop);
   }
 
   /* ── interaction: drag to turn it over, wheel or pinch to come closer ── */
-  let drag = null, pinch = null;
+  const previousTouch = canvas.style.touchAction;
+  const listeners = [];
+  function listen(type, handler, options) {
+    canvas.addEventListener(type, handler, options);
+    listeners.push([type, handler, options]);
+  }
+  let drag = null;
   canvas.style.touchAction = 'none';
-  canvas.addEventListener('pointerdown', e => {
+  listen('pointerdown', e => {
+    if (drag) return;
     canvas.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, y: e.clientY };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     S.autoRotate = false;
   });
-  canvas.addEventListener('pointermove', e => {
-    if (!drag) return;
+  listen('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
     S.yaw -= (e.clientX - drag.x) * 0.008;
     S.pitch = Math.max(-1.2, Math.min(1.2, S.pitch + (e.clientY - drag.y) * 0.006));
     drag.x = e.clientX; drag.y = e.clientY;
     if (reduced) draw(0);
   });
-  const endDrag = () => { drag = null; };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
-  canvas.addEventListener('wheel', e => {
+  const endDrag = e => { if (drag && drag.id === e.pointerId) drag = null; };
+  listen('pointerup', endDrag);
+  listen('pointercancel', endDrag);
+  listen('lostpointercapture', endDrag);
+  listen('wheel', e => {
     e.preventDefault();
     S.dist = Math.max(13, Math.min(48, S.dist + e.deltaY * 0.03));
     if (reduced) draw(0);
@@ -2110,8 +2121,8 @@ void main(){
       vertices: (outer.positions.length + cav.positions.length) / 3,
     },
     get lost() { return !!S.lost; },
-    start() { if (!S.raf && !S.dead && !S.lost) { if (reduced) { fit(); draw(0); } else S.raf = requestAnimationFrame(loop); } return api; },
-    stop() { if (S.raf) cancelAnimationFrame(S.raf); S.raf = null; S.last = null; return api; },
+    start() { if (S.raf === null && !S.dead && !S.lost) { if (reduced) { draw(0); } else S.raf = requestAnimationFrame(loop); } return api; },
+    stop() { if (S.raf !== null) cancelAnimationFrame(S.raf); S.raf = null; S.last = null; return api; },
     /* GIVING THE CONTEXT BACK IS PART OF DYING. Stopping the loop and setting
        a dead flag leaves the WebGL2 context attached to the canvas, alive,
        until the canvas is collected — and collection is not something a
@@ -2127,8 +2138,16 @@ void main(){
        an extension, and an already-lost context has nothing to give back, so
        both cases are tolerated rather than assumed. */
     destroy() {
-      api.stop();
+      if (S.dead) return;
       S.dead = true;
+      api.stop();
+      for (const [type, handler, options] of listeners) {
+        canvas.removeEventListener(type, handler, options);
+      }
+      listeners.length = 0;
+      if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id);
+      drag = null;
+      canvas.style.touchAction = previousTouch;
       try {
         const ext = gl.getExtension('WEBGL_lose_context');
         /* isContextLost() ALONE IS NOT ENOUGH ON WEBKIT. It caps a page at
@@ -2166,7 +2185,7 @@ void main(){
      line at the mount site, and mountHeroHeart3d already falls back to the
      static SVG heart when WebGL is unavailable, so there is a correct thing
      on screen in the meantime. */
-  canvas.addEventListener('webglcontextlost', function (ev) {
+  listen('webglcontextlost', function (ev) {
     ev.preventDefault();
     /* A context we released ourselves in destroy() also arrives here, and it
        is not a loss anybody should hear about: onLost exists to make a mount
@@ -2178,7 +2197,7 @@ void main(){
     api.stop();
     if (typeof opts.onLost === 'function') { try { opts.onLost(); } catch (_) {} }
   });
-  canvas.addEventListener('webglcontextrestored', function () {
+  listen('webglcontextrestored', function () {
     S.lost = false;
     if (typeof opts.onRestored === 'function') { try { opts.onRestored(); } catch (_) {} }
   });

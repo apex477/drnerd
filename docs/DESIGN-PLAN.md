@@ -1,7 +1,7 @@
 # Systole design plan: the brass heart, themes, layout and fixtures
 
-> **Status, 13 December 2026** (master at `fc14923`): sections A to E are done in the cloud, F2 has its cloud half
-> (#688). What is left is in section H below. The rest of this document is the plan as written on 9 December.
+> **Status, 14 December 2026** (master at `1b9eaca`): sections A to F and H1 to H4 are done (H1 and H2 #690, #698,
+> #699; H3 and H4 #700; F2 #701). What is left needs the iPad or the laptop, in section H below. The rest of this document is the plan as written on 9 December.
 
 > Proposed plan, 9 December 2026. Surveyed on the synthetic build of `faacbdd` in Chromium at iPad and phone sizes;
 > rechecked against master at `6627900` before it was committed. File and line references will drift: re-read the
@@ -231,7 +231,7 @@ the end.
 | D3 Picker with previews | Cloud | Accessibility and tap suites | opus, high | |
 | D4 Auto pairs | Cloud | The pre-paint map holds each pair | opus, high | Yes or no |
 | D5 Night-safe decoration | Cloud | No sheen; chroma cap measured | sonnet, medium | |
-| F1–F4 Fixtures | Cloud (F2: laptop, numbers only) | As in section E | sonnet or opus | Run F2 |
+| F1–F4 Fixtures | Cloud (F2: laptop, numbers only) | As in section E | sonnet or opus | Done |
 
 ## G. Decisions for the owner
 
@@ -244,16 +244,17 @@ the end.
 6. Auto pairs.
 7. Contrast on pixels: `verify-contrast` was removed at the owner's request; D1 and D2 lean on pure checks.
 
-## H. What is left, and who does it (13 December 2026)
+## H. What is left, and who does it (14 December 2026)
 
 | Item | Where | Who |
 |---|---|---|
-| H1 Bake the metal map at build time | Cloud: the bundled GLB is CC BY and in the repository, so the bake needs no R2 | Codex, CX-1 PR 1 (`docs/CODEX-TASKS.md`) |
-| H2 Hero 1024 px and Inspect 2048 px levels | Cloud, from the bundled 2048 px colour | Codex, CX-1 PR 2, after PR 1 |
-| H3 Gears and needle as their own nodes | Cloud, Blender's bpy | Done (owner said yes) |
-| H4 Live 3D beat on demand | Cloud, then iPad | Done behind a setting; E5's readings decide any default |
+| H1 Bake the metal map at build time | Cloud: the bundled GLB is CC BY and in the repository, so the bake needs no R2 | Done (#690) |
+| H2 Hero 1024 px and Inspect 2048 px levels | Cloud, from the bundled 2048 px colour | Done (#698, #699) |
+| H3 Gears and needle as their own nodes | Cloud, Blender's bpy | Done (#700; owner said yes) |
+| H4 Live 3D beat on demand | Cloud, then iPad | Done behind a setting (#700); E5's readings decide any default |
+| E5 Battery readings | iPad, `#frames` (`docs/IPAD.md`) | Owner, one session of 30 minutes or more |
 | B5 Inspect the engine on a real iPad | iPad | Owner, one session |
-| F2 Real lengths, laptop half | Laptop, private export, numbers only | Owner's laptop session |
+| F2 Real lengths, laptop half | Laptop, private export, numbers only | Done (#701; owner ran it) |
 
 The re-run of H1's bake against the R2 master happens on the laptop at the next private build; nothing else here needs it.
 
