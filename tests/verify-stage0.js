@@ -40,9 +40,6 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   const errors = [], external = [];
   onDeath(() => ({ section, checks: passed + failed, errors,
                    events: events.length ? events.join(', ') : 'none' }));
-  const page = watch(await browser.newPage({ viewport: { width: 430, height: 900 } }), events);
-  page.on('pageerror', e => errors.push(e.message));
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   /* The guarantee is that the app has no THIRD-PARTY network dependency — no
      Google Fonts, no CDN — so a hospital portal or a plane cannot stall it.
      For the single-file build that means nothing but file:// and data: may
@@ -53,11 +50,15 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
      reaches a network, so it is the page's own, as file: and data: are. WebKit reports its loads as requests. */
   const isOwn = u => u.startsWith('file://') || u.startsWith('data:') || u.startsWith('blob:') ||
                      (ownOrigin && u.startsWith(ownOrigin));
-  page.on('request', r => { if (!isOwn(r.url())) external.push(r.url()); });
-
-  await page.route('**', route => {
-    isOwn(route.request().url()) ? route.continue() : route.abort();
-  });
+  async function freshPage() {
+    const p = watch(await browser.newPage({ viewport: { width: 430, height: 900 } }), events);
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    p.on('request', r => { if (!isOwn(r.url())) external.push(r.url()); });
+    await p.route('**', route => isOwn(route.request().url()) ? route.continue() : route.abort());
+    return p;
+  }
+  let page = await freshPage();
 
   // Instrument observers before any page script runs.
   await page.addInitScript(() => {
@@ -242,13 +243,17 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     leak.made + ' created, ' + leak.gone + ' disconnected, ' + leak.live + ' live hosts');
 
   head('practice records, review schedules');
-  await page.evaluate(() => localStorage.clear());
+  // A localStorage clear leaves the IndexedDB mirror behind and can trigger
+  // recovery on reload. Start the practice checks with both stores empty.
+  await page.close();
+  page = await freshPage();
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   /* The Stage 1 build injects app.js only after its content fetch resolves,
      so 'load' no longer implies the app has booted. Wait for it explicitly —
      a no-op on the single-file build, where this is already true. */
   await booted(page);
-  await page.waitForTimeout(1200);
+  // Boot paints before the store finishes loading the review log.
+  await page.evaluate(async () => { await Store.ready(); });
   const practice = await page.evaluate(() => {
     (S.resume = {}, startQuiz)('Pericardial Disease');
     const q = S.questions[0];
@@ -275,16 +280,16 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     const before = LOG.length;
     rateReview(4);
     return { card: S.srs[q.id], entry: LOG[before], day: S.daily[day],
-             persisted: JSON.parse(localStorage.getItem(KEY)).daily[day], answers: a + 1, correct: c + 1 };
+             persisted: JSON.parse(localStorage.getItem(KEY))?.daily?.[day], answers: a + 1, correct: c + 1 };
   });
   ok('rating schedules the card', !!review.card && review.card.reps === 1);
   ok('card records its last-review date', !!(review.card && review.card.last), review.card.last);
   ok('log captures grade and prior state',
     review.entry.g === 4 && review.entry.m === 'review' && review.entry.reps === 0);
   ok('rating a review after restoring a day with no rated count persists the first rating and keeps its answer counts',
-    review.day.r === 1 && review.persisted.r === 1 &&
+    review.day?.r === 1 && review.persisted?.r === 1 &&
       review.persisted.a === review.answers && review.persisted.c === review.correct,
-    JSON.stringify(review.persisted));
+    JSON.stringify(review.persisted) || 'no saved day');
 
   head('durable storage and backup state');
   await page.evaluate(() => {
