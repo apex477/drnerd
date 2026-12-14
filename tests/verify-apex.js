@@ -8,7 +8,7 @@
 'use strict';
 const path = require('path');
 const { launch, isEngineNoise } = require('./_engine');
-const { booted, watchTransitions, resized, settled } = require('./_render.js');
+const { booted, watchTransitions, resized, settled, transitionDone, quiet } = require('./_render.js');
 const { onDeath } = require('./_deathnote.js');
 
 const target = process.argv[2];
@@ -50,7 +50,14 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
      so 'load' no longer implies the app has booted. Wait for it explicitly —
      a no-op on the single-file build, where this is already true. */
   await booted(page);
-  await page.waitForTimeout(1200);
+  /* Boot, then the page quiet: no sleep (REVIEW-2026-12-14 finding 17). quiet() resolves false rather than throwing if it
+     never does, and what follows still asserts. */
+  await quiet(page);
+
+  /* After a render() the new markup arrives in a view transition's callback, later. Each wait below is for that
+     transition to have finished (watchTransitions, above, installed it before the page loaded), which is a precondition:
+     what the next line reads is still the thing under test. */
+  const committed = () => transitionDone(page);
 
   head('rebrand: Braunwald is gone from every UI-facing string');
   const strings = await page.evaluate(() => {
@@ -93,7 +100,8 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   // sequence that orphans a renderer on a detached canvas unless mount checks
   // node identity rather than just truthiness.
   await page.evaluate(() => { goLab(); render(); });
-  await page.waitForTimeout(1200);
+  await settled(page, () => S.screen === 'lab', { label: "S.screen === 'lab'" });
+  await committed(); await quiet(page);
   const mounted = await page.evaluate(() => ({
     hasCanvas: !!document.getElementById('physioCanvas'),
     live: !!physio,
@@ -133,7 +141,8 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   });
   ok('view buttons switch the diagram', viewSwitch.view === 'pv' && viewSwitch.live);
   await page.evaluate(() => { document.querySelector('[data-physio-view="wiggers"]').click(); });
-  await page.waitForTimeout(400);
+  /* Back to Wiggers is set-up for what follows, not a result: wait for the diagram to say so. */
+  await settled(page, () => !!physio && physio.view() === 'wiggers', { label: "the diagram's view to be Wiggers" });
 
   /* Sinus tachycardia is 130 bpm against sinus's 68, so if setLab reaches the
      diagram the cycle gets shorter — which is the only thing worth asserting
@@ -142,15 +151,16 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     setLab('tachy'); render();
     return { labKind };
   });
-  await page.waitForTimeout(700);
+  await committed();
   const rate = await page.evaluate(() => ({ hr: RHYTHMS[labKind].hr, live: !!physio }));
   ok('picking a rhythm reaches the diagram rate too',
      rhythmSync.labKind === 'tachy' && rate.hr === 130 && rate.live, `${rate.hr} bpm`);
   await page.evaluate(() => { setLab('sinus'); render(); });
-  await page.waitForTimeout(400);
+  await committed();
 
   await page.evaluate(() => { goHome(); render(); });
-  await page.waitForTimeout(400);
+  await settled(page, () => S.screen === 'home', { label: "S.screen === 'home'" });
+  await committed();
   const torndown = await page.evaluate(() => ({ physio, canvasGone: !document.getElementById('physioCanvas') }));
   ok('the diagram is torn down when leaving the lab', torndown.physio === null);
   ok('canvas removed from the DOM', torndown.canvasGone);
@@ -158,7 +168,8 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   // remount, then navigate through several other screens — the loop must not
   // leak or keep animating against a detached canvas
   await page.evaluate(() => { goLab(); render(); });
-  await page.waitForTimeout(400);
+  await settled(page, () => S.screen === 'lab', { label: "S.screen === 'lab'" });
+  await committed();
   const cyclesOk = await page.evaluate(async () => {
     goHome(); render();
     openSearch(); runSearch('amyloid'); render();

@@ -183,7 +183,12 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
     }, qid);
     captured.length = 0; queued.length = 0;
     await page.evaluate(() => fire('one more'));
-    await page.waitForTimeout(1600);
+    /* Waited for, not slept for: the request is captured on this side of the page, so poll for it, then for the turn to end
+       (aiBusy), after which storage has been trimmed. This read after a fixed 1600 ms, which a slow turn failed (REVIEW-
+       2026-12-14 finding 17). Neither wait throws: a turn that never sends a request, or never ends, is left for the
+       assertions below to fail on, as they would have. */
+    for (const end = Date.now() + 20000; Date.now() < end && !captured.some(Boolean);) await page.waitForTimeout(50);
+    await page.waitForFunction(() => aiBusy === false, null, { timeout: 20000 }).catch(() => {});
     const req = captured.find(Boolean);
     /* Gemini carries the conversation in `contents`, each turn a role plus an
        array of parts, and the system prompt travels separately in
