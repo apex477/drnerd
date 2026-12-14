@@ -284,7 +284,9 @@ check whose FAIL evidence matters (the default for real work).
 - T3.4, done (December 2026) in `verify-homepager` rather than a suite of its own, beside the capsule checks it extends: at each
   tested width, a tap at the centre of each item reaches it and the Apex button keeps off the capsule; the lit capsule slides where
   motion is allowed and jumps where it is reduced; and the capsule stays in the bar and usable with the Apex panel docked open and at
-  the largest text size. Contrast is `verify-contrast`'s (T5.1) and nothing moving under a blur is `verify-glassbudget`'s (T5.2).
+  the app's largest text size, which scales only question text, so that check guards against a rule carrying it to the bar (the
+  system text size is not set). Nothing moving under a blur is `verify-glassbudget`'s (T5.2). The capsule's contrast is measured by
+  no suite: `verify-contrast`, which T5.1 extended, was removed with the contrast sliders (#603).
   The two "no tab bar" titles now say "no tab strip over the pager", which is what they count (`.home-tabs`, `role="tab"`).
 - T2.4, done (December 2026): two `home.css` rules the cascade always overrode are gone (Home's `.nav` 104 px left padding and
   the 280 px landscape `.lab-card` height), measured identical without them; `.door-ic [data-icon]` had already gone, and the

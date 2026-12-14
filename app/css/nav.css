@@ -1,5 +1,5 @@
 /* ═══ NAVIGATION ═══ */
-/* The colour spans the viewport; the contents keep the measure. Fixed, not
+/* The bar spans the viewport; the contents keep the measure. Fixed, not
    sticky: a fixed element reaches both edges without 100vw, and 100vw counts
    the scrollbar, which on a desktop would have added a horizontal scroll. */
 /* #navbar, in one place (UI-REVAMP T4.2). The owner's choice of November 2026 (design B of two): the top bar is one frosted,
