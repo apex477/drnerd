@@ -338,6 +338,35 @@ head('the tool exchange: the model\'s own parts back, and the answers');
   ok('and what goes back is contents Gemini reads as it is', safely(() => same(G.contents(back), [{ role: 'model', parts: back[0].parts }, { role: 'user', parts: back[1].parts }])) === true);
 }
 
+head('hosted Claude says what this site said when it refuses (review finding 4)');
+{
+  /* apexclaude.js hangs itself on its global and asks it for ProviderError, so it runs in a context that has both. */
+  const vm = require('vm');
+  const run = (status, body, text) => {
+    const ctx = { ProviderError: require('../src/core/providererror.js').ProviderError, encodeURIComponent };
+    ctx.fetch = async () => ({ ok: status < 400, status,
+      clone: () => ({ json: async () => { if (text) throw new SyntaxError('not JSON'); return body; } }), json: async () => body });
+    vm.createContext(ctx);
+    vm.runInContext(require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'core', 'apexclaude.js'), 'utf8'), ctx);
+    return ctx.ApexClaude.request(() => {}, 'stream', 'claude-test', { messages: [] }, undefined).then(() => 'RETURNED', e => e.message);
+  };
+  let ran = 0; const okc = (...a) => { ran++; ok(...a); }; globalThis.__hostedClaudeRan = () => ran;
+  const site = (code, message) => ({ error: { code, message } });
+  /* Its promise is awaited before the tally, below: a floating one would let the run end without its checks. */
+  globalThis.__hostedClaudeChecks = (async () => {
+    const cap = await run(429, site('site_daily_cap', 'Daily study request limit reached. Resets at midnight UTC.'));
+    okc('a daily cap says midnight UTC, not "wait before trying again", which does not help until then', /midnight UTC/.test(cap) && !/Wait before trying again/.test(cap), cap);
+    const none = await run(503, site('site_quota_missing', 'The shared usage counter is not configured.'));
+    okc('a missing usage counter is not "check the site connection"', /not set up/.test(none) && /site owner/.test(none) && !/Check the site connection/.test(none), none);
+    const blocked = await run(429, site('site_blocked', 'x'));
+    okc('a quota of none says so', /no Apex requests/.test(blocked), blocked);
+    const theirs = await run(429, { type: 'error', error: { type: 'rate_limit_error', message: 'Number of requests has exceeded your rate limit' } });
+    okc('a refusal that is not the site\'s keeps the old sentence, with its status', theirs === 'Hosted Claude request failed (429). Wait before trying again.', theirs);
+    okc('so does one that is not JSON', await run(502, null, true) === 'Hosted Claude request failed (502). Check the site connection and model access.');
+    okc('and an answer is returned as it was', await run(200, {}) === 'RETURNED');
+  })().catch(e => ok('the Claude request check ran', false, String(e && e.message || e)));
+}
+
 head('Claude Messages completion and task tiers');
 {
   const C = require('../src/core/apexclaude.js').ApexClaude;
@@ -705,6 +734,8 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
       ok('a model can be called with a key typed, or through the hosted relay, and not otherwise',
          mk({ key: 'k' }).W.ready(mk({ key: 'k' }).env) === true && mk({ hosted: true }).W.ready(mk({ hosted: true }).env) === true && mk().W.ready(mk().env) === false);
       ok('the page keeps both as one line', cnt('function switchProvider(p){ ApexWire.switchProvider(p,APEX_CHAT_ENV); }') === 1 && cnt('const apexReady=()=>ApexWire.ready(APEX_CHAT_ENV);') === 1); }
+    await globalThis.__hostedClaudeChecks;
+    ok('the six hosted-Claude refusal checks all ran', globalThis.__hostedClaudeRan && globalThis.__hostedClaudeRan() === 6, String(globalThis.__hostedClaudeRan && globalThis.__hostedClaudeRan()));
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed ? 1 : 0);
   })().catch(err => { console.log('  FAIL  the 7p checks threw before the tally  → ' + err.message); process.exit(1); });

@@ -83,7 +83,13 @@ async function request(checkSession,op,model,body,signal){
   const path='/api/apex/claude/'+op+(model?'?model='+encodeURIComponent(model):'');
   const r=await fetch(path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal}:{});
   checkSession(r);
-  if(!r.ok) throw new Error('Hosted Claude request failed ('+r.status+'). '+(r.status===429?'Wait before trying again.':'Check the site connection and model access.'));
+  if(!r.ok){
+    /* The Worker's own refusals say what they are (error.code); the same sentences as Gemini's relay, from the one place
+       (providererror.js). Without that a daily cap read "Wait before trying again", which does not help until midnight UTC,
+       and a missing usage database read "Check the site connection" (REVIEW-2026-12-14, finding 4). */
+    let site=''; try{ site=root.ProviderError&&root.ProviderError.siteMessage?root.ProviderError.siteMessage(await r.clone().json()):''; }catch(_){}
+    throw new Error(site||'Hosted Claude request failed ('+r.status+'). '+(r.status===429?'Wait before trying again.':'Check the site connection and model access.'));
+  }
   return r;
 }
 async function connect(checkSession){

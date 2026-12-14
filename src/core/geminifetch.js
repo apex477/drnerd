@@ -41,6 +41,10 @@ async function geminiFetch(env,url,init={},onRetry){
     let j=null; try{ j=await r.clone().json(); }catch(_){}
     const detail=JSON.stringify(j||{});
     if(/per.?day|daily|billing|GEMINI_API_KEY|ACCESS_AUD|ACCESS_TEAM_DOMAIN/i.test(detail)) return r;
+    /* This site's own refusals that waiting does not clear: a daily cap, a quota of none, a counter that is not set up (which
+       once matched nothing above and was asked for twice more) and a missing secret. A per-minute limit or a counter that
+       did not answer is worth another try, as before. */
+    if(/"code":"site_(?:daily_cap|blocked|quota_missing|no_key)"|usage counter is not configured/.test(detail)) return r;
     const h=r.headers.get('retry-after');
     let delay=null;
     if(h!==null){ const n=Number(h); delay=Number.isFinite(n)?Math.max(0,n*1000):Math.max(0,Date.parse(h)-env.now()); }

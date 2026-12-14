@@ -241,6 +241,44 @@ the per-isolate limiter answers instead. Do this before you share the URL with
 anyone. (Workers' own rate-limiting binding is not offered to Pages projects,
 and KV is eventually consistent and write-limited, which is why it is D1.)
 
+#### Roles and daily quotas
+
+To give yourself a larger allowance than the people you share the site with, set
+`APEX_OWNER_EMAIL` to your own Access address (Settings → Environment variables).
+It is the one variable that names the owner: it chooses the owner and guest
+roles, and it is the owner the Worker's guard on shared content checks. A request
+from that address, as Access signed it, is the owner's; every other signed-in
+address is a guest. (`SYSTOLE_OWNER_EMAIL`, which an earlier guard read, is not
+used and can be removed.)
+
+Setting it turns the role quotas on, and they need `APEX_DB` (above): with no
+database bound, every Apex request on the site is refused with a message that says
+the usage counter is not set up, until you bind one. All five are optional:
+
+| Variable | Default | What it limits |
+|---|---|---|
+| `APEX_GUEST_RPM` | 8 | a guest's requests to the provider in one minute |
+| `APEX_OWNER_RPM` | 20 | the owner's, in one minute |
+| `APEX_GUEST_DAILY` | 50 | a guest's requests in one day |
+| `APEX_OWNER_DAILY` | 300 | the owner's, in one day |
+| `APEX_DAILY_LIMIT` | none | a cap on every role, whichever is lower wins |
+
+- **Zero is a quota.** `APEX_GUEST_DAILY=0` (or `APEX_GUEST_RPM=0`) gives guests
+  nothing, and they are told to ask you. A blank, or a value that is not a whole
+  number, is treated as unset and the default applies.
+- **The day is a UTC day.** A daily limit resets at midnight UTC, and a guest who
+  reaches it is told so, and that waiting will not change it.
+- **One Apex tool turn can ask the provider up to six times**, so a guest's
+  per-minute default (8) is set above that. Lowering `APEX_GUEST_RPM` below six
+  can cut a multi-tool answer off partway. The model list the settings screen
+  builds is counted in a minute of its own, so it does not use up a turn's.
+- **A request the provider did not answer is not charged.** The daily count is
+  taken before the call, and given back if the provider refuses it for load (a
+  429 or a 5xx) or does not answer; a request the provider answered, or refused
+  as the caller's own mistake (another 4xx), keeps its unit. The per-minute count
+  is not given back. A guest is not shown their remaining daily count while they
+  work; they learn of the limit when they reach it.
+
 The platform limit that binds is Cloudflare Pages' per-file ceiling — labelled
 "25 MiB" but enforced at **25,000,000 bytes**. The note figures are the files
 that approach it, so they ship **one file per unit** (`content/refs-images/<unit>.json`):
