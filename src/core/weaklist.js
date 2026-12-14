@@ -11,9 +11,15 @@
         dealt again there it would follow itself with its answer still on screen (a question opened alone, from
         search or Apex, is such a deck).
 
-          retries(mode)               whether a deck of this mode deals a miss again
+        ONE EXCEPTION, ALSO MEMORIZER'S (memorizer/src/study.js, rateWith): a review deals again a miss answered
+        Certain. A confident wrong answer is the most dangerous kind of miss, so it is asked again before the review
+        ends, and its rating is Again whatever is pressed (src/app/quiz.js). The retry is still not logged, scored or
+        rated: the first answer and its Again are the review.
+
+          retries(mode, cf)           whether a deck of this mode deals a miss again, given how sure the reader was
+          certainMiss(mode, ok, cf)   a review's miss answered Certain (cf CERTAIN, Calib.BANDS)
           isRetry(questions, i)       the question at i was dealt earlier in the same deck
-          shouldRetry(questions, i, mode, ok)
+          shouldRetry(questions, i, mode, ok, cf)
                                       a miss at i, on its first showing, in a deck that retries, not its last
                                       question, and not already dealt again further on
 
@@ -54,7 +60,13 @@
 const NO_RETRY = ['due', 'exam', 'mockreview'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-function retries(mode) { return typeof mode === 'string' && NO_RETRY.indexOf(mode) < 0; }
+/* Calib.BANDS' Certain, as Calib.certainWrong reads it. */
+const CERTAIN = 3;
+function certainMiss(mode, ok, cf) { return mode === 'due' && !ok && cf === CERTAIN; }
+function retries(mode, cf) {
+  if (mode === 'due') return cf === CERTAIN;
+  return typeof mode === 'string' && NO_RETRY.indexOf(mode) < 0;
+}
 
 function idAt(questions, i) { const q = questions && questions[i]; return q ? q.id : undefined; }
 
@@ -65,8 +77,8 @@ function isRetry(questions, i) {
   return false;
 }
 
-function shouldRetry(questions, i, mode, ok) {
-  if (ok || !retries(mode)) return false;
+function shouldRetry(questions, i, mode, ok, cf) {
+  if (ok || !retries(mode, cf)) return false;
   const id = idAt(questions, i);
   if (id === undefined || i >= questions.length - 1 || isRetry(questions, i)) return false;
   for (let k = i + 1; k < questions.length; k++) if (idAt(questions, k) === id) return false;
@@ -120,6 +132,6 @@ function choose(row, reason) {
   row.wa = 0;
 }
 
-root.WeakList = { retries, isRetry, shouldRetry, credit, cleanRight, suggestReason, suggest, choose, NO_RETRY };
+root.WeakList = { retries, certainMiss, isRetry, shouldRetry, credit, cleanRight, suggestReason, suggest, choose, NO_RETRY, CERTAIN };
 
 })(typeof window !== 'undefined' ? window : this);

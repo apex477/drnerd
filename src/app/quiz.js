@@ -162,6 +162,12 @@ function isRetry(questions,i){
   for(let k=0;k<i;k++) if(questions[k]&&questions[k].id===q.id) return true;
   return false;
 }
+/* The answer on screen is a review's miss answered Certain, on its first showing (WeakList.certainMiss): its one rating
+   is Again, and it is dealt again before the review ends. Read from S alone, as isRetry is. */
+function certainMissHere(S){
+  const q=S.questions[S.qIdx], a=S.answers[S.qIdx];
+  return !!q&&!!a&&S.mode==='due'&&a.selected!=null&&a.selected!==q.ci&&a.cf===3&&!isRetry(S.questions,S.qIdx);
+}
 
 /* What the quiz is, in the words the results screen's heading uses (roadmap D1): the chapter when it has one, else the
    kind of session. The question screen itself has no heading: it opens on the question (the owner's choice, November
@@ -236,12 +242,15 @@ function screenHtml(S, LOG, CH_COLORS, kit){
   const flagOn=S.flagged.has(q.id);
   const flagBtn=`<button class="btn btn-flag${flagOn?' on':''}" id="qFlag" type="button" data-action="toggleFlag" aria-pressed="${flagOn}"
     title="Flag this question to come back to it (F)">${icon('flag','icon-sm')}<span class="btn-flag-l">Flag</span></button>`;
-  const reviewing = answered && S.mode==='due' && !alreadyRated;
+  /* A retry in a review is not rated again: the first answer was. It moves on like a practice question. */
+  const reviewing = answered && S.mode==='due' && !alreadyRated && !isRetry(questions,qIdx);
+  const certainMiss = reviewing && certainMissHere(S);
   /* A review session's action row is empty until the card is rated, and rating moves on: the Flag button is in the prompt,
      where "right, but I do not trust it" is felt. */
   const rateRow = reviewing ? `<div class="rate-prompt anim-pop">
-      <div class="rate-q">How well did you know this — before you saw the options?</div>
-      <div class="rate-row">${RATINGS.map(([key,label,grade,col])=>
+      <div class="rate-q">${certainMiss?'Certain, and wrong: this is rated Again, and comes back before this review ends.'
+        :'How well did you know this — before you saw the options?'}</div>
+      <div class="rate-row">${RATINGS.filter(r=>!certainMiss||r[2]===1).map(([key,label,grade,col])=>
         `<button class="rate-btn" style="--rc:${col}" data-action="rateReview" data-grade="${grade}">
            <span class="rate-label">${label}</span>
            <span class="rate-sched">${fmtInterval(fsrsPreview(S.srs[q.id],grade,q.id).ivl)}</span>
@@ -322,7 +331,7 @@ function select(doc,idx,env){
   /* A reason read from the answer, kept as a suggestion on the first answer's row (rule 3). */
   if(!ok) try{ if(W.suggest(env.log(),q.id,W.suggestReason({cf,retryMissed:retry}))) env.saveLog(); }catch(_){}
   /* And a first miss is dealt once more, at the end of the deck. */
-  if(W.shouldRetry(S.questions,S.qIdx,S.mode,ok)) S.questions.push(q);
+  if(W.shouldRetry(S.questions,S.qIdx,S.mode,ok,cf)) S.questions.push(q);
   S.selected=idx;S.answered=true;
   S.answers[S.qIdx]={selected:idx,rated:false,cf};
   env.recordResume();env.save();env.render();
@@ -450,6 +459,9 @@ function rate(grade,env){
   const S=env.state();
   const q=S.questions[S.qIdx]; if(!q||!S.answered) return;
   const ans=S.answers[S.qIdx]; if(ans&&ans.rated) return;   // the rate-row is gone once true; this is the second line of defence
+  if(isRetry(S.questions,S.qIdx)) return;                   // the first answer was rated; its retry is not
+  /* A review's miss answered Certain is Again, whatever was pressed: the voice session and the keys reach here too. */
+  if(certainMissHere(S)) grade=1;
   const observed=env.observe(env.today());
   if(observed) env.progress().creditDueReview(observed.queue,q.id);
   env.logReview(q,grade,grade>=2,'review');
