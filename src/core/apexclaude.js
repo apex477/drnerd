@@ -79,17 +79,23 @@ function reader(on){
   },finish(){return outcome(ended&&open===null&&!(reason==='tool_use'&&invalidTool)?reason:'',raw);}};
   return st;
 }
+/* What a refused hosted-Claude request says. It used to drop the relay's words and say only "wait" or "check the
+   connection": a daily cap was told to wait (nothing changes until midnight UTC) and a missing quota database to check
+   the connection. The site's own refusals are told by ProviderError.site(), as Gemini's are; anything else keeps the
+   status and the relay's or Anthropic's own words. Plain text: the panel escapes it when it writes it. */
+async function failure(r){
+  let j=null; try{ j=await r.json(); }catch(_){}
+  const P=typeof ProviderError!=='undefined'?ProviderError:null, d=P?P.errMsg(j):'';
+  const own=P?P.site(r.status,d):'';
+  if(own) return own;
+  const said=d?' '+d.slice(0,300).replace(/\s*$/,'').replace(/([^.!?])$/,'$1.'):'';
+  return 'Hosted Claude request failed ('+r.status+').'+said+' '+(r.status===429?'Wait before trying again.':'Check the site connection and model access.');
+}
 async function request(checkSession,op,model,body,signal){
   const path='/api/apex/claude/'+op+(model?'?model='+encodeURIComponent(model):'');
   const r=await fetch(path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal}:{});
   checkSession(r);
-  if(r.status===429||r.status===503){
-    let j=null;
-    try{ j=await r.json(); }catch(_){} // Keep generic guidance for non-JSON responses.
-    const quota=root.ProviderError.hostedQuota(r.status,root.ProviderError.errMsg(j));
-    if(quota) throw new Error(quota);
-  }
-  if(!r.ok) throw new Error('Hosted Claude request failed ('+r.status+'). '+(r.status===429?'Wait before trying again.':'Check the site connection and model access.'));
+  if(!r.ok) throw new Error(await failure(r));
   return r;
 }
 async function connect(checkSession){
@@ -119,5 +125,5 @@ async function turn(q,wire,extra,explainOnly,env){
   const stream=await env.readApexStream(r,adapter.reader);
   return {...stream.finish(),provider:'claude'};
 }
-root.ApexClaude={pick,systemBlocks,exchange,reader,outcome,connect,request,turn};
+root.ApexClaude={pick,systemBlocks,exchange,reader,outcome,connect,request,failure,turn};
 })(typeof window!=='undefined'?window:this);

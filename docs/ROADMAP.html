@@ -231,7 +231,7 @@ P6|open|Google Play|Developer account, listing, data safety, content rating, clo
 P7|partial|Public size budget|The size is measured and reported; no limit is enforced until the owner chooses one.|#692
 X0|done|Security: attribution and quotas|Verified session attribution and role-aware per-minute and daily quotas. Backup confirms before writing and detects an interrupted restore.|#696 #697 #702
 X1|done|CI skipped public-browser for app/ and assets/|Those changes reach verify-bankstore and the heart budgets, so they run it now; verify-cichanges-pure follows the requires. The serve command in PUBLIC-APP served dist; serve.js now refuses extra arguments. Findings 1 and 2.
-X2|open|Apex quota messages and settings|The site's daily cap reads as Google's; hosted Claude loses the Worker's text; a quota of 0 cannot be set; two variables name the owner. Findings 3 to 9.|F8
+X2|done|Apex quota messages and settings|The site's own limits are told as the site's (daily cap at midnight UTC, missing APEX_DB not retried), for hosted Claude too; tool steps and retries are said to count; a quota of 0 is zero; APEX_OWNER_EMAIL alone names the owner, and docs/IPAD.md lists every Worker variable. Findings 3 to 9.|#709
 X3|open|Build and release safety nets|Keystore and secret ignores; placeholder legal text and missing icons pass the public build; POSIX-only owner commands. Findings 10 to 14.|P4 P5
 X4|open|Checks that can pass without measuring|Raw source scans outside tests/_source.js, fixed sleeps instead of tests/_render.js. Findings 15 to 17.
 `.trim().split('\n').map(line => {

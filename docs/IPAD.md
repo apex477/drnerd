@@ -241,6 +241,57 @@ the per-isolate limiter answers instead. Do this before you share the URL with
 anyone. (Workers' own rate-limiting binding is not offered to Pages projects,
 and KV is eventually consistent and write-limited, which is why it is D1.)
 
+#### Worker settings, and owner and guest quotas
+
+Every variable the Worker (`src/worker/apex.js`) reads is listed here; set
+them under the Pages project's Settings → Variables and Secrets.
+`tests/verify-worker.js` fails when the Worker reads one this table does not
+list, or when a default below differs from the Worker's.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `GEMINI_API_KEY` | none | The hosted Gemini key (a secret). |
+| `ANTHROPIC_API_KEY` | none | The hosted Claude key (a secret). Without it, Claude is not offered. |
+| `ACCESS_TEAM_DOMAIN` | none | The Access team the Worker checks signed tokens against. |
+| `ACCESS_AUD` | none | The Access application's audience tag. |
+| `APEX_ALLOW_UNAUTHENTICATED` | unset | Exactly `yes` serves callers with no Access identity, for `wrangler dev` only. Ignored once `APEX_OWNER_EMAIL` is set. |
+| `APEX_MODELS` | `gemini-` names | Regular expression of Gemini model IDs the Worker lists and accepts. |
+| `APEX_CLAUDE_MODELS` | `claude-` names | The same for Claude. |
+| `APEX_MAX_OUTPUT` | 4096 | Output tokens one request may ask for, for both providers. |
+| `APEX_DB` | unbound | A D1 database binding, the shared counter (above). |
+| `APEX_RPM` | 20 | Requests a minute per caller, when `APEX_OWNER_EMAIL` is unset. `0` turns this limiter off. |
+| `APEX_OWNER_EMAIL` | unset | The owner's Access address. Setting it turns on owner and guest quotas, and it alone names the owner for every owner check. Requires `APEX_DB`. |
+| `APEX_OWNER_LABEL` | `SYSTOLE_ATTRIBUTION`, then `Systole` | The name shown as the owner of the study material. |
+| `SYSTOLE_ATTRIBUTION` | unset | The older name of `APEX_OWNER_LABEL`, read only when that is unset. |
+| `APEX_OWNER_RPM` | 20 | The owner's requests a minute. |
+| `APEX_OWNER_DAILY` | 300 | The owner's model requests a UTC day. |
+| `APEX_GUEST_RPM` | 5 | Each other signed-in person's requests a minute. |
+| `APEX_GUEST_DAILY` | 50 | Each other signed-in person's model requests a UTC day. |
+| `APEX_DAILY_LIMIT` | unset | One daily cap for everyone, with or without roles; with roles, the lower of the two applies. Requires `APEX_DB`. |
+
+How the quotas behave:
+
+- A quota of `0` means zero: `APEX_GUEST_DAILY=0` or `APEX_GUEST_RPM=0` shuts
+  guests out, and they are told the site gives their account no study
+  requests. A value that is not a whole number falls back to the default,
+  except `APEX_DAILY_LIMIT`, which then refuses every request and names
+  itself.
+- With `APEX_OWNER_EMAIL` set and no `APEX_DB`, every request is refused and
+  the app says the site's usage limits are not set up. It does not retry.
+- The daily count resets at midnight UTC, not at Google's midnight Pacific,
+  and the app says which limit was reached.
+- **What counts.** The per-minute limit counts every call to the relay,
+  model lists included. The daily limit counts every model request and is
+  charged before the provider answers, so one question can spend several:
+  each step of a question that uses study tools is a request, and the app
+  retries an overloaded Gemini (`src/core/geminifetch.js`). The guest
+  per-minute default is below the step limit of one turn
+  (`src/core/apexturn.js`), so a guest's tool-heavy question can be refused
+  partway; the guest is told that study-tool questions make several requests
+  and each counts. If guests ask such questions, set `APEX_GUEST_RPM` above
+  that step limit plus the retries. The charge stays before the answer, so
+  that a burst of parallel requests cannot all pass before any is counted.
+
 The platform limit that binds is Cloudflare Pages' per-file ceiling — labelled
 "25 MiB" but enforced at **25,000,000 bytes**. The note figures are the files
 that approach it, so they ship **one file per unit** (`content/refs-images/<unit>.json`):

@@ -647,9 +647,13 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
         return '';
       }
       ok('Claude gives the site reset time', /midnight UTC/.test(await refused(429, 'Daily study request limit reached. Resets at midnight UTC.')));
-      ok('Claude identifies a site quota outage', /site owner/.test(await refused(503, 'Daily quota unavailable.')));
-      ok('Claude keeps generic guidance for unreadable or unknown errors',
-         /Wait before/.test(await refused(429)) && !/private detail/.test(await refused(503, 'private detail')));
+      /* The Worker no longer says "Daily quota unavailable." (#709 names the variable instead), so the outage is asked in its words. */
+      ok('Claude identifies a site quota outage', /site owner/.test(await refused(503, 'APEX_OWNER_EMAIL is set but no APEX_DB database is bound, so study requests cannot be counted. Bind a D1 database as APEX_DB, or remove APEX_OWNER_EMAIL.')));
+      /* #709: a refusal that is not the site's own is said with the relay's own words and the generic guidance after them (the
+         panel escapes it: apexpanel.js writes an err message through e()). This held that unknown words were NOT shown. */
+      const unknown = await refused(503, 'private detail');
+      ok('Claude keeps generic guidance for unreadable errors, and says the words of an unknown one before it',
+         /Wait before/.test(await refused(429)) && /private detail/.test(unknown) && /Check the site connection/.test(unknown), unknown);
     }
     { const w = world(), asked = [];
       const adapter = { systemBlocks: (p, c) => ['blocks', p, c], reader: 'READER',
