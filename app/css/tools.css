@@ -19,13 +19,15 @@
 #homePage2 .lab-doors .door-wide{grid-column:1/-1}
 #homePage2 .lab-doors .door[data-action="openSearch"]{--tool:var(--accent-2);--tool-ink:var(--teal-ink)}
 #homePage2 .lab-doors .door[data-action="goRefs"]{--tool:var(--warning);--tool-ink:var(--amber-ink)}
-#homePage2 .lab-doors .door[data-action="goMemory"]{--tool:var(--purple);--tool-ink:var(--purple)}
+/* --purple is one value for every palette, so Memory's ink (--memory-ink, set with the mixes below) is mixed toward the
+   palette's text: darker on the light ones and lighter on the dark ones, where the bare violet sat dim on the dark tile. */
+#homePage2 .lab-doors .door[data-action="goMemory"]{--tool:var(--purple);--tool-ink:var(--memory-ink)}
 #homePage2 .lab-doors .door[data-action="goAnnotations"]{--tool:var(--danger);--tool-ink:var(--red-ink)}
 
 /* The wash and the rim take the tool's hue. */
-#homePage2 .lab-doors .door{border-color:color-mix(in srgb,var(--tool) 24%,var(--border2));
+#homePage2 .lab-doors .door{--memory-ink:color-mix(in srgb,var(--purple) 60%,var(--text));border-color:color-mix(in srgb,var(--tool) 24%,var(--border2));
   background:linear-gradient(160deg,color-mix(in srgb,var(--tool) 9%,var(--card)),var(--card) 70%)}
-@supports not (color:color-mix(in srgb,red,blue)){#homePage2 .lab-doors .door{border-color:var(--border2);background:var(--card)}}
+@supports not (color:color-mix(in srgb,red,blue)){#homePage2 .lab-doors .door{--memory-ink:var(--purple);border-color:var(--border2);background:var(--card)}}
 #homePage2 .lab-doors .door-ic{padding:10px;border-radius:13px;color:var(--tool-ink);border:0;
   background:color-mix(in srgb,var(--tool) 15%,transparent);box-shadow:inset 0 1px 0 var(--gl-rim)}
 /* Before Safari 16.2 every tool's icon is the theme's one ink on the one pale tint: the fallback names only tokens set on :root. */

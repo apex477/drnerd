@@ -132,6 +132,9 @@ function renderNow(env){
   /* The bar is painted into its own fixed header rather than into the screen:
      inside #app it could never be wider than the reading column. */
   const bar=document.getElementById('navbar');
+  /* on-home is set before the bar is drawn: gnavSync measures the bar's room, and Home's rules for it (a wider padding,
+     the italic subtitle) still applied when leaving Home, so an inner screen kept a capsule judged by Home's bar. */
+  document.body.classList.toggle('on-home',S.screen==='home');
   if(bar){ bar.innerHTML=env.buildNav(); env.gnavSync(); }
   /* Which screen is up, readable from CSS. The home screen is cards and wants
      the whole iPad; every other screen is prose and keeps its measure. */
@@ -140,8 +143,8 @@ function renderNow(env){
   if(env.offlineJob.counted||env.offlineJob.busy) env.offlinePaint();
   app.classList.toggle('again',again);
   env.display();
-  /* The Apex button is outside #app; on Home it shares the foot of the screen with the pages' tab bar (home.css). */
-  document.body.classList.toggle('on-home',S.screen==='home');
+  /* The Apex button is outside #app; on Home it shares the foot of the screen with the pages' tab bar (home.css); on-home
+     is set above, before the bar. */
   env.syncApexBrain();
   document.body.classList.toggle('rating-active',
     S.screen==='quiz'&&S.answered&&S.mode==='due');

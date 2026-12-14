@@ -41,7 +41,10 @@ const SIZES = [[1180, 820], [834, 1194], [1024, 768], [744, 1133], [390, 844]];
         hasTouch: true, isMobile: w < 700, reducedMotion: 'reduce', serviceWorkers: 'block' });
       const page = await ctx.newPage(); await watchTransitions(page);
       await page.goto('file://' + BUILD, { waitUntil: 'load', timeout: 200000 }); await booted(page);
-      await page.evaluate(t => { try { setTheme(t); } catch (_) {} try { dismissHello(); } catch (_) {} }, theme);
+      /* The theme is set and read back: a failed switch, swallowed, stored every reading under a theme never applied. The
+         hello card is optional (a returning profile has none), so only its absence is let pass. */
+      const applied = await page.evaluate(t => { setTheme(t); if (typeof dismissHello === 'function') dismissHello(); return themeDef().id; }, theme);
+      if (applied !== theme) throw new Error(`ui-baseline: asked for the ${theme} theme, the page has ${applied}`);
       const key = `${w}x${h}`; const rec = out.sizes[key] = out.sizes[key] || {};
       for (const [name, go] of Object.entries(INNER)) {
         try { await page.evaluate(go); } catch (e) { rec[name] = { error: String(e.message).slice(0, 120) }; continue; }

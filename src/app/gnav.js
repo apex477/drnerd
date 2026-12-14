@@ -93,11 +93,13 @@ function gnavSync(env){
   const ind=nav.querySelector('.gnav-ind'), btn=nav.querySelector('.gnav-it[aria-current="page"]');
   if(!btn){ ind.classList.remove('on'); gnavLast=null; return; }
   const to={x:btn.offsetLeft,w:btn.offsetWidth};
-  if(gnavLast&&env.homeMotionOK()&&(gnavLast.x!==to.x||gnavLast.w!==to.w)){
-    ind.style.transition='none'; ind.style.width=gnavLast.w+'px'; ind.style.transform='translateX('+gnavLast.x+'px)';
-    void ind.offsetWidth; ind.style.transition='';
-  }
-  ind.style.width=to.w+'px'; ind.style.transform='translateX('+to.x+'px)'; ind.classList.add('on');
+  /* buildNav draws a fresh indicator on every render, at width 0 and unlit, so it is placed with its transition off: lit
+     where it last stood when it is to slide (motion allowed, and the lit item moved), else straight where it belongs. Set
+     with the transition on, a fresh one grew in from the capsule's left edge on every render, the lit item unmoved. */
+  const slide=!!gnavLast&&env.homeMotionOK()&&(gnavLast.x!==to.x||gnavLast.w!==to.w), from=slide?gnavLast:to;
+  ind.style.transition='none'; ind.style.width=from.w+'px'; ind.style.transform='translateX('+from.x+'px)'; ind.classList.add('on');
+  void ind.offsetWidth; ind.style.transition='';
+  if(slide){ ind.style.width=to.w+'px'; ind.style.transform='translateX('+to.x+'px)'; }
   gnavLast=to;
 }
 
@@ -106,9 +108,18 @@ function gnavGo(k,env){
   /* On Home's pager the page glides and focus stays on the capsule; from any other screen Home opens on that page. */
   /* Home's first page has no capsule, so a press of its Home item would leave focus on a button that is gone: env.homeOpen(0)
      glides there and hands focus to the door of the page that was left, as Brain's and Labs' own Home button did. */
-  if(env.S().screen==='home'){ if(p===0) env.homeOpen(0); else env.homeGo(p); } else { env.homePage=p; env.goHome(); }
+  /* Read before navigating: goHome sets S.screen to 'home' at once, but the header is redrawn later, inside the view
+     transition, so a check made after it focused the old capsule's button, which the redraw then removed. */
+  const onHome=env.S().screen==='home';
+  const was=document.querySelector('#gnav [data-go="'+k+'"]');
+  if(onHome){ if(p===0) env.homeOpen(0); else env.homeGo(p); } else { env.homePage=p; env.goHome(); }
   /* Kept, not assumed: WebKit (Safari, so the iPad) gives a clicked button no focus, so the pressed item is focused here. */
-  if(env.S().screen==='home'&&p!==0){ const b=document.querySelector('#gnav [data-go="'+k+'"]'); if(b&&document.activeElement!==b) b.focus({preventScroll:true}); }
+  if(onHome&&p!==0){ const b=document.querySelector('#gnav [data-go="'+k+'"]'); if(b&&document.activeElement!==b) b.focus({preventScroll:true}); }
+  /* From another screen the new header's item is focused once the redraw has drawn it (a frame at a time, two seconds at
+     most), so the keyboard stays on the capsule rather than falling to the page. */
+  if(!onHome&&p!==0){ let n=0; const offer=()=>{ const b=document.querySelector('#gnav [data-go="'+k+'"]');
+    if(b&&b!==was&&!b.closest('[hidden]')){ if(document.activeElement!==b) b.focus({preventScroll:true}); } else if(++n<120) requestAnimationFrame(offer); };
+    requestAnimationFrame(offer); }
 }
 
 function buildNav(env){

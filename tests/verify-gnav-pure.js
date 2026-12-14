@@ -97,7 +97,9 @@ head('the page\'s side');
   ok('no getter or setter of GNAV_ENV is called as a function', accessors.length > 0 && calledAccessors.length === 0, J(calledAccessors));
   /* The header drawn and kept in step through the page's own GNAV_ENV, not a stand-in: the module over the env as the page builds it. */
   const drawn = (() => { try {
-    const dc = { calls: [], document: { getElementById: () => null, body: { classList: { toggle() {} } } } }; dc.window = dc; vm.createContext(dc);
+    /* querySelector and requestAnimationFrame because gnavGo reads the pressed item before navigating and, from another
+       screen, offers focus to the new one a frame later (both return nothing here, so no focus is given). */
+    const dc = { calls: [], requestAnimationFrame: () => 0, document: { getElementById: () => null, querySelector: () => null, body: { classList: { toggle() {} } } } }; dc.window = dc; vm.createContext(dc);
     vm.runInContext(GRAW + "\nvar S={screen:'study',sessionTotal:4,sessionCorrect:3,focusMode:false}, TOTAL_Q=9, homePage=2; function icon(n){ return '['+n+']'; }\n"
       + ['homeMotionOK', 'homeOpen', 'homeGo', 'goHome'].map(n => `function ${n}(){ calls.push('${n}'); }`).join('\n') + "\nfunction themeIsDark(){ return false; }\n" + genv.replace(/^const /, 'var '), dc);
     const html = vm.runInContext('GNav.buildNav(GNAV_ENV)', dc); vm.runInContext('GNav.gnavSync(GNAV_ENV)', dc); vm.runInContext("S.screen='stats'; GNav.gnavGo('brain',GNAV_ENV)", dc);
@@ -115,7 +117,7 @@ head('the page\'s side');
      && /function mark\(env\)\{[\s\S]*?env\.gnavSync\(\);\s*\}/.test(blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'home.js'), 'utf8'))));
   ok('ACTIONS names gnavGo, with the destination from the button', /gnavGo:el=>gnavGo\(el\.dataset\.go\)/.test(code));
   const fn = (moved.match(/function gnavGo\(k\)\{[\s\S]*?\n\}/) || [''])[0];
-  ok('gnavGo: Home, Brain and Labs glide the pager there (Home through homeOpen, which hands focus back to the door that was used), or open Home on that page', /\{home:0,brain:1,labs:2\}\[k\]/.test(fn) && /if\(S\.screen==='home'\)\{ if\(p===0\) homeOpen\(0\); else homeGo\(p\); \} else \{ homePage=p; goHome\(\); \}/.test(fn), fn.replace(/\s+/g, ' ').slice(0, 200));
+  ok('gnavGo: Home, Brain and Labs glide the pager there (Home through homeOpen, which hands focus back to the door that was used), or open Home on that page', /\{home:0,brain:1,labs:2\}\[k\]/.test(fn) && /const onHome=S\.screen==='home';[\s\S]*if\(onHome\)\{ if\(p===0\) homeOpen\(0\); else homeGo\(p\); \} else \{ homePage=p; goHome\(\); \}/.test(fn), fn.replace(/\s+/g, ' ').slice(0, 200));
   ok('the session score beside it is spoken as what it is, not as bare numbers (docs/UI-REVAMP.md, D)',
      /<div class="score-pill" role="img" aria-label="This session: \$\{S\.sessionCorrect\} of \$\{S\.sessionTotal\} correct, \$\{p\}%"/.test(moved));
   ok('gnavSync shows it only where the module says and only from 700px, and folds Home\'s search while it is up', /GNav\.gnavShown\(S\.screen,page,!!S\.focusMode\)&&!\(window\.matchMedia&&matchMedia\('\(max-width:699px\)'\)\.matches\)/.test(moved) && /classList\.toggle\('has-gnav',want\)/.test(moved));

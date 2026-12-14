@@ -701,6 +701,9 @@ function pagerSync(env){
   const w=pg.clientWidth||1, f=Math.max(0,Math.min(2,pg.scrollLeft/w));
   pg.querySelectorAll('.home-page').forEach((el,i)=>el.style.setProperty('--hp-d',Math.min(1,Math.abs(f-i)).toFixed(4)));
   const i=Math.round(f);
+  /* During go()'s glide the page is already the target (go marked it); the pages it passes are not current, so they do
+     not move the capsule, the search or the back buttons. The glide's last frame syncs once, its tween then over. */
+  if(env.homeTween&&root.dataset.page) return;
   if(i!==env.homePage||!root.dataset.page){ env.homePage=i; env.homeMark(); }
 }
 /* The current page is the one a screen reader reads; the others are inert until a door brings them in, so Tab never
@@ -717,7 +720,7 @@ function mark(env){
   if(env.homePage===1){ env.homeFillBrain(); env.StatsScreen.survey(env.STATS_ENV); }
   env.syncHomeMotion();
   /* The header's capsule follows the page: shown on Brain and Labs, lit on the one in view (it runs when the page changes,
-     not on every frame of a glide). */
+     and a glide changes it once, at its start: pagerSync leaves the pages it passes alone). */
   if(typeof env.gnavSync==='function') env.gnavSync();
 }
 /* The gauge and the chapter bars fill when the Brain page is first seen, not while it is off to the side. */
