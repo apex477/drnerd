@@ -998,11 +998,35 @@ const restore = `(text) => new Promise((resolve, reject) => {
   {
     const context = await browser.newContext();
     const vp = watch(await context.newPage(), events, 'store-versionchange');
+    /* An upgrade also completes when nothing holds the database open, so the
+       upgrade alone does not show that Store's close ran. Record every
+       connection the page opens, and whether each one saw versionchange and
+       was closed. */
+    await vp.addInitScript(() => {
+      const conns = window.__idbConns = [];
+      const open = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (name) {
+        const req = open.apply(this, arguments);
+        req.addEventListener('success', () => {
+          const d = req.result, rec = { name, closed: false, versionchange: false };
+          conns.push(rec);
+          d.addEventListener('versionchange', () => { rec.versionchange = true; });
+          const close = d.close;
+          d.close = function () { rec.closed = true; return close.apply(this, arguments); };
+        });
+        return req;
+      };
+    });
     await boot(vp);
     await vp.evaluate(() => new Promise(resolve => {
       if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 2000 });
       else requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     }));
+    const held = await vp.evaluate(() => {
+      window.__heldBefore = window.__idbConns.filter(c => c.name === Store.DB_NAME && !c.closed);
+      return window.__heldBefore.length;
+    });
+    ok('Store holds an open IndexedDB connection before the upgrade', held >= 1, `open connections: ${held}`);
     const upgrade = await vp.evaluate(() => new Promise(resolve => {
       const timer = setTimeout(() => resolve({ status: 'not measured: no upgrade event' }), 10000);
       function finish(result) {
@@ -1021,6 +1045,10 @@ const restore = `(text) => new Promise((resolve, reject) => {
     ok('Store closes db on versionchange so an IndexedDB upgrade completes without blocking',
        upgrade.status === 'upgraded' && upgrade.version === 2,
        JSON.stringify(upgrade));
+    const closedHeld = await vp.evaluate(() => window.__heldBefore.map(c => ({ versionchange: c.versionchange, closed: c.closed })));
+    ok('the connection Store held saw versionchange and was closed',
+       closedHeld.length >= 1 && closedHeld.every(c => c.versionchange && c.closed),
+       JSON.stringify(closedHeld));
     await context.close();
   }
 
