@@ -27,7 +27,7 @@
  * repository, published under the owner's name — and git history is not
  * something you can quietly take back.
  *
- * SEVEN RULES, in the order they fire. Each names what it is for, because a
+ * REFUSAL RULES. Each names what it is for, because a
  * guard that refuses without saying why gets disabled the first time it is
  * inconvenient:
  *
@@ -42,6 +42,8 @@
  *                `verify.js > 1.txt` produces identical content and rule 1
  *                only knows the one path.
  *   2. NAME      an ACCSAP export by its filename, wherever it has been moved.
+ *   2b. SECRET   signing keystores and local environment files, even when
+ *                force-staged. The named example templates may be tracked.
  *   3. SIZE      anything over 1 MB. The largest file this repository legiti-
  *                mately tracks is app/systole.html, and CI runs --all-tracked,
  *                so the day anything tracked crosses the limit is a red check
@@ -70,6 +72,8 @@
  *                one — not the question bank, the owner's own textbook, which
  *                the prompt carries page by page. Recognised by content, at
  *                any size: see PACKJSON below.
+ *   7. BANK      rows of questions with choices and an answer in a table or
+ *                JSON export, even under a generic name and below PAYLOAD's floor.
  *
  * THE ESCAPE HATCH IS TYPED, ONCE, PER PATH. Same bargain as PENDING_RECORD in
  * scripts/verify.js: a blanket --force would be used the first time rule 3
@@ -80,6 +84,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
+const { BankImport } = require('../src/core/bankimport.js');
 
 /* A failure to look is not a pass. Enumerating files or reading one the
    guard was asked about exits 2, never 0 with "0 file(s) checked". */
@@ -187,9 +192,58 @@ const LOGHEAD = /^#\s*systole verify\s+—/;
  * carries the marker. It measured nothing this one does not.) */
 const PACKJSON = /"format"\s*:\s*"memorizer-pack"/;
 const NAME  = /ACCSAP|_super_v\d|question-bank|questions\.json$/i;
+const SECRET_NAME = /(?:\.(?:keystore|jks)$|^\.(?:env|dev\.vars)(?:\.|$))/i;
+const SECRET_EXAMPLES = new Set(['.env.example', '.dev.vars.example']);
 const PAYLOAD = /const\s+(ALL_Q\s*=\s*\[|IMGS\s*=\s*\{)/;
 const B64IMG  = /data:image\/(?:webp|jpeg|png|gif);base64,/g;
 const B64_MANY = 8;
+
+/* Recognise a bank by structure. A damaged export may still carry questions,
+   so do not require the importer to accept the entire file. One populated
+   question is enough. Only report the file and matched rule. */
+function bankRow(entries) {
+  const cells = new Map(entries.map(([name, value]) => [BankImport.fieldOf(name), value]));
+  const filled = value => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
+  const hasAnswer = filled(cells.get('answer')) || filled(cells.get('ci'));
+  const options = cells.get('options');
+  const hasLetteredOptions = Array.from(BankImport.LETTERS).filter((_, i) => filled(cells.get('opt' + i))).length >= 2;
+  const hasOptionList = Array.isArray(options) && options.filter(option => {
+    return filled(option) || (option && filled(option.t ?? option.text));
+  }).length >= 2;
+  // Packed banks can omit a stem, for instance for a question with only a figure.
+  const packed = Array.isArray(options) && filled(cells.get('id')) && filled(cells.get('ch')) && filled(cells.get('ci'));
+  return hasAnswer && (hasLetteredOptions || hasOptionList) && (filled(cells.get('s')) || packed);
+}
+
+function bankExport(text) {
+  const first = text.trimStart()[0];
+  if (first === '[' || first === '{') {
+    let data;
+    try { data = JSON.parse(text); } catch (_) { return false; }
+    const rows = Array.isArray(data) ? data : data?.questions;
+    return Array.isArray(rows) && rows.some(row =>
+      row && typeof row === 'object' && !Array.isArray(row) && bankRow(Object.entries(row)));
+  }
+
+  const table = text.replace(/^(?:[ \t]*(?:\r\n|\r|\n))+/, '');
+  const end = table.search(/[\r\n]/);
+  if (end < 0) return false;
+  const firstLine = table.slice(0, end);
+  for (const sep of [',', '\t', ';']) {
+    if (!firstLine.includes(sep)) continue;
+    try {
+      const [header] = BankImport.parseDelimited(firstLine, sep);
+      // Check the header before parsing the body. Reuse the importer's
+      // quoting rules so delimiters and line breaks inside stems work.
+      if (!header || !bankRow(header.map(name => [name, 'present']))) continue;
+      const [, ...rows] = BankImport.parseDelimited(table, sep);
+      if (rows.some(row => bankRow(header.map((name, i) => [name, row[i]])))) return true;
+    } catch (_) {
+      // Unclosed CSV quotes can also occur in ordinary text and source code.
+    }
+  }
+  return false;
+}
 
 /* RULE 3b: A FIGURE, OR A SPLIT PDF, AT THE SIZE THEY REALLY ARE.
    The header has always said .gitignore is not enough because someone
@@ -513,6 +567,9 @@ function inspect(file, src) {
     return { rule: 'PATH', why: 'its output quotes question text' };
   if (NAME.test(path.basename(p)))
     return { rule: 'NAME', why: 'the filename is an ACCSAP export, wherever it has been moved to' };
+  const base = path.basename(p);
+  if (SECRET_NAME.test(base) && !SECRET_EXAMPLES.has(base))
+    return { rule: 'SECRET', why: 'a signing keystore or local environment file must stay outside Git' };
 
   const st = src === undefined ? diskSource(file) : src;
   if (!st) return null;
@@ -565,6 +622,8 @@ function inspect(file, src) {
     return { rule: 'FIGURES', why: 'it is a figure dump, whatever it has been called' };
   if (st.size > PAYLOAD_SNIFF_BYTES && PAYLOAD.test(text))
     return { rule: 'PAYLOAD', why: 'it carries the question bank, not a reference to it' };
+  if (bankExport(text))
+    return { rule: 'BANK', why: 'it contains question-bank rows; keep the export in an ignored local directory' };
   return null;
 }
 
@@ -613,7 +672,7 @@ if (commits) console.error(`
 Deleting it in a later commit does not take it out of what the push sends:
 every commit named above must be rewritten (git rebase -i) before pushing.`);
 console.error(`
-This repository is public and the question bank is not yours to publish.
+This repository is public. Keep licensed content and secrets out of it.
 git history is not something you can quietly take back.
 
 If one of these is genuinely safe, add its exact path to ALLOW in

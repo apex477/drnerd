@@ -157,7 +157,7 @@ head('freeze-shell writes app/ only when every check holds');
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freeze-'));
   const root = path.join(dir, 'repo');
-  for (const rel of [SRC, ASSET, 'scripts/leak-guard.js']) {
+  for (const rel of [SRC, ASSET, 'scripts/leak-guard.js', 'src/core/bankimport.js']) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, rel), path.join(root, rel));
   }
