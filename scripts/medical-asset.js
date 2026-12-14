@@ -8,9 +8,11 @@ const { execFileSync } = require('node:child_process');
 const bundled = path.resolve(__dirname, '../assets/medical-heart/heart.glb');
 const maxBytes = 3 * 1024 * 1024;
 const maxTriangles = 90000;
+/* Each level's measured size plus at most 5% (verify-heartasset-pure), measured again for the model with its gear and
+   needle as parts (H3: hero 2,566,432 bytes, inspect 2,880,992). */
 const levels = {
-  hero: {size: 1024, maxBytes: 2900000},
-  inspect: {size: 2048, maxBytes}
+  hero: {size: 1024, maxBytes: 2690000},
+  inspect: {size: 2048, maxBytes: 3020000}
 };
 
 function inspect(bytes) {

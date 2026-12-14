@@ -77,7 +77,29 @@ function releaseModel(model) {
    the large gear on the right atrium, and the aortic arch. */
 const PARTS = {gauge: [.205, .08, -.347], exhaust: [.023, .925, .217], gears: [.38, .13, .505], vessels: [.256, .535, -.03]};
 
-export async function mount(canvas, modelUrl, { signal, onVent, onError, lights, reflectionSize = 256 } = {}) {
+/* The parts cut out of the scan (tools/heart-parts.py; docs/DESIGN-PLAN.md, H3): each a pivot whose local z is its axis.
+   The needle points at twelve in its own frame, so a turn of -degrees about z puts it where MedicalHeart.needle() says;
+   at rest it reads 0 mmHg (-120 degrees). A GLB without them draws as before. */
+const REST_NEEDLE = -120;
+function poser(model) {
+  const pivots = {};
+  for (const name of ['Gear', 'Needle']) {
+    const node = model.getObjectByName(name);
+    if (node) pivots[name] = {node, rest: node.quaternion.clone()};
+  }
+  const turn = (name, radians) => {
+    const p = pivots[name];
+    if (!p || !Number.isFinite(radians)) return;
+    p.node.quaternion.copy(p.rest);
+    p.node.rotateZ(radians);
+  };
+  const at = {needle: REST_NEEDLE, gear: 0};
+  return {names: Object.keys(pivots), at,
+    needle: deg => { if (Number.isFinite(deg)) at.needle = deg; turn('Needle', -deg * Math.PI / 180); },
+    gear: radians => { if (Number.isFinite(radians)) at.gear = radians; turn('Gear', radians); }};
+}
+
+export async function mount(canvas, modelUrl, { signal, onVent, onError, lights, reflectionSize = 256, needle = REST_NEEDLE } = {}) {
   const aborted = () => new DOMException('Heart viewer closed', 'AbortError');
   if (signal?.aborted) throw aborted();
   // Ask for the context here: with none, three logs an error before it throws, and the page's fallback is quiet.
@@ -209,6 +231,8 @@ export async function mount(canvas, modelUrl, { signal, onVent, onError, lights,
     const span = Math.max(size.x, size.y, size.z);
     if (!Number.isFinite(span) || span <= 0) throw new Error('Invalid heart model bounds');
     model.position.sub(bounds.getCenter(new Vector3()));
+    const pose = poser(model);
+    pose.needle(needle);
     heart.add(model);
     heart.scale.setScalar(2 / span);
     heart.updateMatrixWorld(true);
@@ -216,6 +240,22 @@ export async function mount(canvas, modelUrl, { signal, onVent, onError, lights,
     for (const x of [drawn.min.x, drawn.max.x]) for (const y of [drawn.min.y, drawn.max.y]) for (const z of [drawn.min.z, drawn.max.z])
       corners.push(new Vector3(x, y, z));
     resize();
+    /* Which parts the model carries, and the draw calls its last frame took: the scan is one, each part one more
+       (verify-heroheart-pure holds the GLB to four at most). */
+    let frames = 0;
+    // The width of the colour it draws (H2: the hero's 1024 px, Inspect's 2048 px).
+    const colourPx = () => { let w = 0; model.traverse(n => { const im = n.material?.map?.image; if (im && !w) w = im.width; }); return w; };
+    dispose.parts = () => ({names: pose.names.slice(), calls: renderer.info.render.calls, frames, needle: pose.at.needle, gear: pose.at.gear,
+      colour: colourPx()});
+    /* The live heart (docs/DESIGN-PLAN.md, H4): the needle at a pressure's angle and the gear turned to an angle, then one
+       draw. The caller decides when; the viewer never draws a frame on its own. */
+    dispose.frame = ({needle: deg, gear} = {}) => {
+      if (disposed) return;
+      pose.needle(deg);
+      pose.gear(gear);
+      frames++;
+      renderer.render(scene, camera);
+    };
     observer = new ResizeObserver(resize);
     observer.observe(canvas);
     // A theme changed: light the heart again, one draw, at the size it already has.
@@ -229,8 +269,9 @@ export async function mount(canvas, modelUrl, { signal, onVent, onError, lights,
        whether it faces the reader. The parts are points on the scan, in the dial's centred model coordinates, found as
        the dial was: the front-most vertex under a pixel of a render (the gauge came out within .007 of B3's dial). */
     const turn = heart.rotation.y;
-    dispose.orbit = ({yaw = 0, pitch = 0, zoom = 1} = {}) => {
+    dispose.orbit = ({yaw = 0, pitch = 0, zoom = 1, needle: deg} = {}) => {
       if (disposed) return null;
+      if (deg !== undefined) pose.needle(deg);
       heart.rotation.set(Math.max(-.6, Math.min(.6, pitch)), turn + yaw, 0);
       heart.updateMatrixWorld(true);
       const z = Math.max(1, Math.min(2.5, zoom));

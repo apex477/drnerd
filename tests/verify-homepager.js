@@ -193,8 +193,12 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
         } finally { delete gl.drawElements; delete gl.drawArrays; }
       }, change);
       await page.evaluate(() => setTheme('midnight'));
+      /* One draw is one frame of the model: a call for each of its parts (H3: the body, the gear and the needle), as the
+         viewer counted its own last frame. */
+      const frame = await page.evaluate(() => MedicalHeart.model()?.calls);
       const idle = await draws(null), relit = await draws('nocturne'), same = await draws(null);
-      ok('a theme change lights the heart again with one draw, and thirty frames without one draw nothing', idle === 0 && relit === 1 && same === 0, JSON.stringify({ idle, relit, same }));
+      ok('a theme change lights the heart again with one draw, and thirty frames without one draw nothing',
+         frame >= 1 && frame <= 4 && idle === 0 && relit === frame && same === 0, JSON.stringify({ frame, idle, relit, same }));
       /* And the light is the theme's: with the page's own grounds blacked out and motion still, the heart drawn in
          Nocturne is not the heart drawn in Midnight, and Midnight again is the same pixels as before. */
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -274,6 +278,46 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     /* Inspect the engine (docs/DESIGN-PLAN.md, B5), opened from Settings' Home heart: the heart's tap pauses it, so its
        menu is not reachable over the mechanical heart. The inspector reports its draws, where each part stands and
        which card is open (MedicalHeart.inspected); every claim below is read from the page as well where it can be. */
+    /* H4 (docs/DESIGN-PLAN.md): Settings' "Beating, live 3D" draws the model while it moves, at most 30 times a second,
+       with the needle (a part of the model since H3) at the pressure and the gear a tooth on with each R wave; the 2D
+       gauge steps aside. Frames are the viewer's own count (MedicalHeart.model().frames): a frame not drawn is not counted.
+       Where software GL draws the page under 30 frames a second, the bound below cannot fail: the throttle itself is held
+       in verify-heroheart-pure (liveDue, at 60 and 120 Hz).
+       Two seconds and twenty animation frames, whichever ends later, as above. */
+    if (loaded) {
+      head('the live heart (H4)');
+      // A precondition, as for B4 above: Home's rhythm rotation is held, so each window is the rhythm under test.
+      await page.evaluate(() => { clearInterval(heroRotateTimer); heroRotateTimer = -1; });
+      const liveWindow = rhythm => page.evaluate(async k => {
+        if (k) heroMon.setRhythm(k);
+        await new Promise(r => setTimeout(r, 1500));
+        const m0 = MedicalHeart.model(), t0 = performance.now(), degs = [], gears = new Set(); let frames = 0, inked = 0;
+        const end = t0 + 2000;
+        while (performance.now() < end || frames < 20) {
+          await new Promise(r => requestAnimationFrame(r)); frames++;
+          const m = MedicalHeart.model(); degs.push(m.needle); gears.add(m.gear.toFixed(3));
+          if (MedicalHeart.gauge().drawn) inked++;
+        }
+        const m1 = MedicalHeart.model(), secs = (performance.now() - t0) / 1000;
+        return { drawn: m1.frames - m0.frames, perSecond: +((m1.frames - m0.frames) / secs).toFixed(1), swing: +(Math.max(...degs) - Math.min(...degs)).toFixed(1),
+          gears: gears.size, inked, needle: m1.needle };
+      }, rhythm);
+      const before = await page.evaluate(() => ({ live: MedicalHeart.live(), frames: MedicalHeart.model().frames }));
+      await page.evaluate(() => setHeartMotion('live'));
+      const sinus = await liveWindow('sinus');
+      ok('live 3D: the model is drawn while it beats, at most 30 times a second, and the 2D gauge steps aside',
+         before.live === false && sinus.drawn >= 5 && sinus.perSecond <= 30.5 && sinus.inked === 0, JSON.stringify({ before, sinus }));
+      ok('live 3D: the model\'s own needle turns with the pressure, and its gear turns with the beats',
+         sinus.swing > 60 && sinus.gears > 5, JSON.stringify(sinus));
+      const pea = await liveWindow('pea'), asys = await liveWindow('asystole');
+      ok('live 3D: in PEA the gear still turns and the needle rests; in asystole nothing moves, so nothing is drawn',
+         pea.gears > 5 && pea.swing < 1 && asys.drawn === 0 && asys.gears === 1, JSON.stringify({ pea, asys }));
+      await page.evaluate(() => setHeartMotion('on'));
+      const after = await liveWindow('sinus');
+      ok('Beating again: the model is not drawn per frame, its needle rests at 0 mmHg, and the 2D gauge draws',
+         after.drawn === 0 && after.needle === -120 && after.inked >= 20 && (await page.evaluate(() => MedicalHeart.live())) === false, JSON.stringify(after));
+      await page.evaluate(() => { heroRotateTimer = null; heroMon.setRhythm('sinus'); syncHomeMotion(); });
+    }
     if (loaded) {
       head('Inspect the engine');
       const insp = () => page.evaluate(() => MedicalHeart.inspected());
@@ -294,6 +338,10 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
          opened.box && !opened.settings && opened.full && opened.ready === true && opened.draws === 1, JSON.stringify(opened));
       ok('the gauge, the exhaust, the gears and the pipes each have a hotspot a finger can take, on its part',
          opened.spots.length === 4 && opened.spots.every(p => p.shown && p.off <= 1.5), JSON.stringify(opened.spots));
+      // H3: the GLB's gear and needle are pivots the viewer found, and the frame drew the model in four calls at most.
+      const model = (await insp()).model;
+      ok('the model carries its gear and needle as parts, and its frame took four draw calls at most',
+         !!model && JSON.stringify(model.names) === '["Gear","Needle"]' && model.calls >= 1 && model.calls <= 4, JSON.stringify(model));
       await page.waitForTimeout(1200);
       const idle = await insp();
       ok('left alone it draws nothing more: no frame loop', idle && idle.draws === opened.draws, `${opened.draws} → ${idle && idle.draws}`);

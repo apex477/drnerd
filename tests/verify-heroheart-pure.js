@@ -431,9 +431,20 @@ head('the split build packages a small local mechanical model');
   const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
   const primitives = doc.meshes.flatMap(mesh => mesh.primitives);
   const triangles = primitives.reduce((n, p) => n + doc.accessors[p.indices ?? p.attributes.POSITION].count / 3, 0);
-  ok('the home model needs one draw primitive and stays within the mobile mesh and transfer budgets',
-     primitives.length === 1 && triangles > 0 && triangles <= 90000 && bytes.length <= 3 * 1024 * 1024,
-     `${triangles} triangles, ${bytes.length} bytes`);
+  ok('the home model stays within the mobile mesh and transfer budgets, in four draws at most',
+     primitives.length >= 1 && primitives.length <= 4 && triangles > 0 && triangles <= 90000 && bytes.length <= 3 * 1024 * 1024,
+     `${primitives.length} primitives, ${triangles} triangles, ${bytes.length} bytes`);
+  /* H3 (docs/DESIGN-PLAN.md; tools/heart-parts.py): the gear and the needle are parts of their own, each a pivot holding no
+     mesh with one child that does, and every part draws from the scan's one material, so the texture stays one. */
+  const named = n => doc.nodes.find(node => node.name === n);
+  const pivot = n => { const p = named(n); return !!p && p.mesh === undefined && (p.children || []).length === 1 && doc.nodes[p.children[0]].mesh !== undefined; };
+  ok('the gear and the needle are named pivots, each turning one mesh of its own, beside the body',
+     pivot('Gear') && pivot('Needle') && named('Body')?.mesh !== undefined
+     && new Set(['Body', 'GearMesh', 'NeedleMesh'].map(n => named(n)?.mesh)).size === 3,
+     doc.nodes.map(n => n.name).join(' '));
+  ok('every part draws from the one material, its one colour and that colour\'s finish',
+     doc.materials.length === 1 && doc.textures.length <= 2 && primitives.every(p => p.material === 0), `${doc.materials.length} materials, ${doc.textures.length} textures`);
+
   ok('the GLB embeds the credited artist’s texture and has no external decoder requirement',
      doc.images.length === 2 && doc.images[0].mimeType === 'image/jpeg' && Number.isInteger(doc.images[0].bufferView)
      && doc.asset.extras.author.includes('Brian Trepanier') && doc.asset.extras.license.includes('CC-BY-4.0')
@@ -519,6 +530,16 @@ head('the mechanical heart beats on the cardiac cycle: the pump is the ventricle
     ok('the needle\'s scale: 0 mmHg at -120 degrees, 75 straight up, 150 at +120, held to the dial\'s ends',
        typeof needle === 'function' && needle(0) === -120 && needle(75) === 0 && needle(150) === 120 && needle(300) === 120 && needle(-5) === -120,
        typeof needle === 'function' ? [0, 75, 150, 300, -5].map(needle).join(', ') : 'no needle()');
+    /* H4: the live heart's throttle. Over ten seconds of animation frames at 60 and at 120 Hz, a frame drawn whenever one
+       is due: the mean time between drawn frames is a thirtieth of a second at least (30 a second at most), and not much
+       more (every second frame at 60 Hz, every fourth at 120). The browser suite cannot see this where software GL runs
+       the page under 30 frames a second, so it is held here. */
+    const due = box.MedicalHeart.liveDue, gap = hz => { const at = []; let last = -Infinity;
+      for (let i = 0; i < 10 * hz; i++) { const t = i * 1000 / hz; if (due(last, t)) { last = t; at.push(t); } }
+      return (at[at.length - 1] - at[0]) / (at.length - 1); };
+    const g60 = typeof due === 'function' ? gap(60) : 0, g120 = typeof due === 'function' ? gap(120) : 0;
+    ok('the live heart draws at most 30 frames a second, at 60 Hz and at 120 Hz',
+       [g60, g120].every(g => g >= 1000 / 30 - 1e-6 && g <= 1000 / 28), `a frame every ${g60.toFixed(2)} ms at 60 Hz, ${g120.toFixed(2)} ms at 120 Hz`);
     const peak = Math.max(...beat.map(c => c.pressure)), fastPeak = Math.max(...fast.map(c => c.pressure));
     ok('the gauge peaks at the ventricle\'s systolic pressure and starts each beat near its end-diastolic one',
        Math.abs(peak - d.lvSys) < 2 && Math.abs(beat[0].pressure - d.lvEdp) < 3, `peak ${peak.toFixed(1)} of ${d.lvSys}; at R ${beat[0].pressure.toFixed(1)} of ${d.lvEdp}`);
