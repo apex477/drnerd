@@ -510,10 +510,6 @@ body{background-image:
   radial-gradient(ellipse at 94% 52%,color-mix(in srgb,var(--navy3) 8%,transparent),transparent 50%);
   background-attachment:fixed}
 @supports not (color:color-mix(in srgb,red,blue)){body{background-image:none}}
-#navbar{background:color-mix(in srgb,var(--navy) 92%,transparent);
-  backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);
-  border-bottom:1px solid rgba(255,255,255,.14);box-shadow:0 4px 24px rgba(3,12,24,.15)}
-@supports not (color:color-mix(in srgb,red,blue)){#navbar{background:var(--navy)}}
 .door,.ch-tile,.feed-card,.ref-card{
   background:var(--card);
   background:linear-gradient(145deg,var(--gl-shine),transparent 42%),color-mix(in srgb,var(--card) 88%,transparent);
@@ -579,7 +575,6 @@ body{background-image:
   .hero-rhythm-label{margin-top:8px}
 }
 html[data-palette="contrast"] body{background-image:none}
-html[data-palette="contrast"] #navbar{background:var(--navy)}
 html[data-palette="contrast"] .door,
 html[data-palette="contrast"] .ch-tile,html[data-palette="contrast"] .feed-card,
 html[data-palette="contrast"] .ref-card{background:var(--card);border-color:var(--border)}

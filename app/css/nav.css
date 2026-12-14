@@ -2,12 +2,16 @@
 /* The colour spans the viewport; the contents keep the measure. Fixed, not
    sticky: a fixed element reaches both edges without 100vw, and 100vw counts
    the scrollbar, which on a desktop would have added a horizontal scroll. */
+/* #navbar, in one place (UI-REVAMP T4.2). The owner's choice of November 2026 (design B of two): the top bar is one frosted,
+   rounded island, .nav (gnav.css), floating just under the top edge, the same on Home and on every inner screen, in place of
+   a navy bar inside and a paper one on Home. #navbar keeps its place and height (--navh), so nothing under it moves; it
+   paints nothing and lets taps through around the island. Its focus-mode rule is below; gnav.css gives it the session
+   pill's colours. */
 #navbar{position:fixed;top:0;left:0;right:0;z-index:100;
-  background:var(--navy);color:var(--ink-on-dark);
+  color:var(--ink-on-dark);
   padding-top:var(--sat);
-  box-shadow:0 2px 16px rgba(0,0,0,.25);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-  border-bottom:1px solid rgba(255,255,255,.06)}
+  background:transparent;border:0;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
 .echo-studio{padding:20px max(20px,var(--sal)) 40px max(20px,var(--sar));max-width:var(--measure);margin:0 auto;
   /* The ground under the phase buttons and the flow's two answers. Named here and never defined until the UI revamp's
      lint (verify-cssvars-pure) found it: both painted no background at all. It is the card's, as the tabs above are. */

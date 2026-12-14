@@ -286,6 +286,13 @@ check whose FAIL evidence matters (the default for real work).
   motion is allowed and jumps where it is reduced; and the capsule stays in the bar and usable with the Apex panel docked open and at
   the largest text size. Contrast is `verify-contrast`'s (T5.1) and nothing moving under a blur is `verify-glassbudget`'s (T5.2).
   The two "no tab bar" titles now say "no tab strip over the pager", which is what they count (`.home-tabs`, `role="tab"`).
+- T2.4, done (December 2026): two `home.css` rules the cascade always overrode are gone (Home's `.nav` 104 px left padding and
+  the 280 px landscape `.lab-card` height), measured identical without them; `.door-ic [data-icon]` had already gone, and the
+  search's 280 px minimum is live and stays.
+- T4.2, done: the session pill has its label (`src/app/gnav.js`), and `#navbar` is placed and painted by one rule in `nav.css` (its focus-mode rule and the pill's colour tokens aside). The bar
+  paints nothing since the island design, so the navy and paper rules in `cardiac.css` and `home.css`, and `gnav.css`'s
+  override of them, are gone; the bar's computed style was the same before and after on Home, Labs, Chapters, a question
+  and the installed app, in Daylight, Midnight and Contrast, at tablet and phone widths.
 - T5.7 and T5.8 are the owner's: they need the licensed export, the Cloudflare login and the iPad.
 
 **Sequence.** T0 first. In Phase 1, the lint (T1.1) first; the two bug fixes wait for your T0.3 decision. Phase 2 and the capsule work (T3.1-T3.2) can run in

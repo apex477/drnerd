@@ -245,12 +245,9 @@ body.on-home #navbar .icon-btn{--icon-acc:var(--teal-ink);--icon-knob:var(--card
    The owner's choice of November 2026 (design B of two): the top bar is one frosted, rounded island floating just under the
    top edge, the same on Home and on every inner screen, in place of a navy bar inside and a paper one on Home. It holds the
    brand with the bank under it, the sections (the capsule, whose current section is filled in --primary) and the three
-   actions. #navbar keeps its place and height (--navh), so nothing under it moves; it no longer paints, and lets taps
-   through around the island. Written last, with the selectors the bar's earlier rules used, so it wins by order.
+   actions. #navbar itself paints nothing and lets taps through around the island (nav.css, its one rule).
    The island is 92% card: at 80% a bright answer scrolled under it in a dark theme took the bank's muted line under 4.5:1
    in WebKit (verify-contrast). */
-#navbar,body.on-home #navbar,html[data-palette="contrast"] #navbar{background:transparent;border:0;box-shadow:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
 /* Installed on an iPad in Daylight or Auto-light: #navbar is transparent and apple-mobile-web-app-status-bar-style is
    black-translucent, so iPadOS draws white clock and battery glyphs over the top --sat strip. A dark navy scrim over
    that strip alone keeps those glyphs legible on every screen, including Focus Mode where #navbar is hidden. */
