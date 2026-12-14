@@ -16,7 +16,7 @@ decisions (9 December 2026):
 
 ```sh
 npm run build:public      # → build/public/dist, and build/public/public-sample-content.zip
-npm run serve -- 8080 build/public/dist   # or: node scripts/serve.js 8080 build/public/dist
+node scripts/serve.js 8080 build/public/dist   # not npm run serve, which serves dist/
 ```
 
 `scripts/build-public.js` needs no export. It builds around an invented bank

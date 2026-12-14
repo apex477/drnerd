@@ -230,9 +230,9 @@ P5|partial|Android Trusted Web Activity|Scaffold and Digital Asset Links done. O
 P6|open|Google Play|Developer account, listing, data safety, content rating, closed test.|P5
 P7|partial|Public size budget|The size is measured and reported; no limit is enforced until the owner chooses one.|#692
 X0|done|Security: attribution and quotas|Verified session attribution and role-aware per-minute and daily quotas. Backup confirms before writing and detects an interrupted restore.|#696 #697 #702
-X1|open|CI skips public-browser for app/ and assets/|Those changes reach verify-bankstore and the heart budgets. See REVIEW-2026-12-14, finding 1.
+X1|done|CI skipped public-browser for app/ and assets/|Those changes reach verify-bankstore and the heart budgets, so they run it now; verify-cichanges-pure follows the requires. The serve command in PUBLIC-APP served dist; serve.js now refuses extra arguments. Findings 1 and 2.
 X2|open|Apex quota messages and settings|The site's daily cap reads as Google's; hosted Claude loses the Worker's text; a quota of 0 cannot be set; two variables name the owner. Findings 3 to 9.|F8
-X3|open|Build and release safety nets|The serve command in PUBLIC-APP serves dist; keystore and secret ignores; placeholder legal text and missing icons pass the public build. Findings 2 and 10 to 14.|P4 P5
+X3|open|Build and release safety nets|Keystore and secret ignores; placeholder legal text and missing icons pass the public build; POSIX-only owner commands. Findings 10 to 14.|P4 P5
 X4|open|Checks that can pass without measuring|Raw source scans outside tests/_source.js, fixed sleeps instead of tests/_render.js. Findings 15 to 17.
 `.trim().split('\n').map(line => {
   const [id, state, title, detail, references = ''] = line.split('|');

@@ -31,15 +31,19 @@ const is = (files, p, s) => { const d = classify(files); return d.public === p &
 head('a pull request skips only the job its files cannot reach');
 {
   const sys = ['app/systole.html', 'assets/icon.png'];
-  ok('Systole shell only: the public-browser job is skipped, the synthetic job runs', is(sys, false, true), show(classify(sys)));
+  /* The public-browser job reads both through what its suites require: the
+     public build copies app/legal, the heart's levels read assets/. */
+  ok('Systole shell only: both browser jobs run', is(sys, true, true), show(classify(sys)));
+  ok('a legal page alone runs the public-browser job', classify(['app/legal/privacy.html']).public === true);
+  ok('the bundled heart alone runs the public-browser job', classify(['assets/medical-heart/heart.glb']).public === true);
   const docs = ['docs/BUILD.md', 'README.md', 'tasks/lessons.md', '.claude/agents/planner.md'];
   ok('docs only: both browser jobs are skipped', is(docs, false, false), show(classify(docs)));
   /* .gitignore read only by verify-engine and verify-leakguard, both in the logic job,
      which runs regardless of this decision. It used to start every browser job. */
   ok('.gitignore alone skips both browser jobs', is(['.gitignore'], false, false), show(classify(['.gitignore'])));
   ok('.gitignore beside docs still skips both', is(docs.concat(['.gitignore']), false, false));
-  ok('.gitignore beside Systole code still runs the synthetic job', is(['.gitignore', 'app/systole.html'], false, true));
-  ok('docs beside the shell still skip only the public-browser job', is(docs.concat(sys), false, true));
+  ok('.gitignore beside Systole code runs both', is(['.gitignore', 'app/systole.html'], true, true));
+  ok('docs beside the shell run both', is(docs.concat(sys), true, true));
   /* Memorizer moved to its own repository, and its list went with it: a path
      under memorizer/ is on no list now, so it is a doubt, and runs both. */
   ok('a path under memorizer/ no longer skips the synthetic job', is(['memorizer/src/ui.js'], true, true), show(classify(['memorizer/src/ui.js'])));
@@ -106,15 +110,37 @@ head('each list is held against the files the job it skips really runs');
   const helpers = fs.readdirSync(path.join(ROOT, 'tests')).filter(f => /^_.*\.js$/.test(f)).map(f => 'tests/' + f);
   const helperSkips = helpers.filter(f => !is([f], true, true));
   ok('every shared test helper runs both', helpers.length > 3 && helperSkips.length === 0, helperSkips.join(', ') || `${helpers.length} helpers`);
-  /* The other direction, for what the public-browser job is allowed to skip: no file it runs names a
-     directory on the Systole-only list as a path ('app/…', or 'app' handed to path.join). Read with
-     comments blanked. */
+  /* The other direction: a directory the job reads, through a file it runs or
+     anything that file requires, must not be skipped. Reading only the files
+     the job names missed verify-bankstore's scripts/build-public.js (app/legal)
+     and verify-heartasset-pure's scripts/medical-asset.js (assets/), so the
+     relative requires are followed. A path is named as 'app/…', or 'app'
+     handed to path.join. Read with comments blanked. */
   const { blankComments } = require('./_source.js');
-  const SHELL = /['"`/](?:app|assets)\/|join\([^)]*['"](?:app|assets)['"]/;
-  const reads = pubFiles.filter(f => fs.existsSync(path.join(ROOT, f)))
-    .filter(f => SHELL.test(blankComments(fs.readFileSync(path.join(ROOT, f), 'utf8'))));
-  ok('no file the public-browser job runs names app/ or assets/', pubFiles.length >= 2 && reads.length === 0, reads.join(', ') || `${pubFiles.length} files read`);
-  ok('and that reading finds such a name where there is one', SHELL.test(blankComments(fs.readFileSync(path.join(ROOT, 'tests', 'verify-app-slots-pure.js'), 'utf8'))));
+  const NAMED = { app: /['"`/]app\/|join\([^)]*['"]app['"]/, assets: /['"`/]assets\/|join\([^)]*['"]assets['"]/ };
+  const seen = new Set();
+  const follow = rel => {
+    if (seen.has(rel) || !fs.existsSync(path.join(ROOT, rel))) return;
+    seen.add(rel);
+    const src = blankComments(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    for (const m of src.matchAll(/require\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g)) {
+      let next = path.relative(ROOT, path.resolve(ROOT, path.dirname(rel), m[1])).split(path.sep).join('/');
+      if (!/\.[cm]?js$/.test(next)) next += '.js';
+      follow(next);
+    }
+  };
+  pubFiles.forEach(follow);
+  ok('following the requires reaches the public build and the heart asset',
+     seen.has('scripts/build-public.js') && seen.has('scripts/medical-asset.js'), seen.size + ' files');
+  const named = dir => [...seen].filter(f => NAMED[dir].test(blankComments(fs.readFileSync(path.join(ROOT, f), 'utf8'))));
+  for (const dir of ['app', 'assets']) {
+    const readers = named(dir);
+    const probe = dir === 'app' ? 'app/legal/privacy.html' : 'assets/medical-heart/heart.glb';
+    ok(`${dir}/, read by what the public-browser job runs, changed alone, runs it`,
+       readers.length === 0 || classify([probe]).public === true, readers.join(', ') || 'no reader');
+  }
+  ok('and that reading finds such a name where there is one', named('app').length > 0 && named('assets').length > 0,
+     `app: ${named('app').length}, assets: ${named('assets').length}`);
   /* split-build is skipped on the same answer. It names a few scripts, and the
      last, verify.js --pwa, runs more: build-pwa, the static server and the
      split build's suites. Those are read from verify.js's --pwa block, so a
@@ -196,7 +222,7 @@ head('the script itself, in throwaway repositories');
     const pushLines = fs.readFileSync(targetOut, 'utf8').trim().split('\n');
     ok('the real classifier keeps the full matrix for a push', pushLines.includes('selected=all') && pushLines.includes('shards=[1,2,3,4]'), pushLines.join(' '));
     const shell = repo(['app/systole.html']);
-    ok('a shell-only commit writes public=false synthetic=true', runIn(shell, 'pull_request') === 'public=false synthetic=true', runIn(shell, 'pull_request'));
+    ok('a shell-only commit writes both true', runIn(shell, 'pull_request') === 'public=true synthetic=true', runIn(shell, 'pull_request'));
     ok('the same commit pushed to master writes both true', runIn(shell, 'push') === 'public=true synthetic=true', runIn(shell, 'push'));
     const both = repo(['app/systole.html', 'src/core/fsrs.js']);
     ok('a commit that also touches src/ writes both true', runIn(both, 'pull_request') === 'public=true synthetic=true', runIn(both, 'pull_request'));

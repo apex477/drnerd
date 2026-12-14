@@ -16,6 +16,15 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+/* More than a port and a folder is a mistake, never a wish: `npm run serve --
+   8080 build/public/dist` appends to the script's own `8080 dist`, and this
+   read only the first two, so it served dist/ (on the owner's laptop, the
+   licensed build) while the command said the public one. Refused aloud. */
+if (process.argv.length > 4) {
+  console.error('serve.js takes a port and a folder, no more; got: ' + process.argv.slice(2).join(' ') +
+    '\n  run: node scripts/serve.js <port> <dir>   (npm run serve takes no arguments: it is 8080 dist)');
+  process.exit(2);
+}
 const PORT = Number(process.argv[2]) || 8123;
 const DIR = path.resolve(process.argv[3] || path.join(__dirname, '..', 'dist'));
 /* The serving directory itself may be a link, but its assets must resolve

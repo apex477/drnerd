@@ -9,11 +9,15 @@
  *
  *   node scripts/ci-changes.js        (in the workflow's `changes` job)
  *
- * The public-browser job never reads the Systole shell in app/ or assets/,
- * and no browser job reads the docs. A pull request that touches only those
- * was paying for jobs that cannot see the change. (The public-browser job was
+ * No browser job reads the docs. A pull request that touches only those was
+ * paying for jobs that cannot see the change. (The public-browser job was
  * memorizer-browser, and the synthetic job was skipped for a change to
- * memorizer/ alone, until Memorizer moved to its own repository.)
+ * memorizer/ alone, until Memorizer moved to its own repository.) app/ and
+ * assets/ were skipped for the public-browser job too, until it read them:
+ * verify-bankstore builds the public app (scripts/build-public.js copies
+ * app/legal and assembles the shell) and verify-heartasset-pure reads the
+ * bundled heart in assets/ (scripts/medical-asset.js). A change to the legal
+ * pages or the heart went unmeasured until master's push run.
  *
  * THE DIRECTION OF EVERY DOUBT IS "RUN IT". A job is skipped only when every
  * changed file is on a short list known not to reach it. Anything not on a
@@ -23,9 +27,6 @@
  * command that failed: none of those may read as "nothing changed".
  *
  * WHAT THE LISTS ARE BASED ON, checked by reading the code rather than assumed:
- *   - No suite in public-browser reads app/ or assets/: verify-bankstore
- *     takes the loader from scripts/build-pwa.js and its modules from
- *     src/core/, and verify-suitecache writes its own pages.
  *   - No browser suite reads docs/, tasks/, .claude/ or a top-level .md; the
  *     suites that do (such as verify-stats) are in the logic job, which
  *     always runs, as do syntax and build-guard.
@@ -47,8 +48,6 @@ const fs = require('fs');
    the runtime for every job, and .gitattributes can change what a checkout
    even contains. */
 const DOCS = [/^docs\//, /^tasks\//, /^\.claude\//, /^[^/]+\.md$/, /^\.gitignore$/];
-/* Reaches synthetic-browser only, not public-browser. */
-const SYSTOLE_ONLY = [/^app\//, /^assets\//];
 
 const any = (res, f) => res.some(re => re.test(f));
 
@@ -56,7 +55,7 @@ const any = (res, f) => res.some(re => re.test(f));
 function classify(files) {
   if (!Array.isArray(files) || files.length === 0) return { public: true, synthetic: true };
   return {
-    public: !files.every(f => any(DOCS, f) || any(SYSTOLE_ONLY, f)),
+    public: !files.every(f => any(DOCS, f)),
     synthetic: !files.every(f => any(DOCS, f)),
   };
 }
@@ -108,4 +107,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { classify, decide, selectedSuite, DOCS, SYSTOLE_ONLY };
+module.exports = { classify, decide, selectedSuite, DOCS };

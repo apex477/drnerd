@@ -264,6 +264,13 @@ const node = (args, env) => spawnSync(process.execPath, args, { cwd: ROOT, encod
       } catch (_) {}
     }
     else if (!asRoot) { fs.writeFileSync(bad, 'secret'); fs.chmodSync(bad, 0o000); badHow = 'mode 000'; }
+    /* `npm run serve -- 8080 other/dir` appends to the script's `8080 dist`;
+       serve.js read the first two and served dist/, the private build on the
+       owner's laptop, while the command named another folder. */
+    const extra = require('child_process').spawnSync(process.execPath,
+      [path.join(ROOT, 'scripts', 'serve.js'), '8080', 'dist', '8080', dir], { encoding: 'utf8', timeout: 5000 });
+    ok('serve.js refuses arguments beyond a port and a folder, and exits non-zero rather than serving the first folder',
+       extra.status === 2 && /a port and a folder/.test(extra.stderr), `status ${extra.status}, ${String(extra.stderr).split('\n')[0]}`);
     const port = await new Promise(r => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
     const { spawn } = require('child_process');
     const srv = spawn(process.execPath, [path.join(ROOT, 'scripts', 'serve.js'), String(port), dir], { stdio: ['ignore', 'pipe', 'pipe'] });
