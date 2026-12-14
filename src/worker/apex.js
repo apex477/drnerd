@@ -511,6 +511,9 @@ export function accessVerifier(fetchCerts) {
    cache lives in module scope, so every request this isolate serves shares it. */
 const checkAccess = accessVerifier(url => fetch(url));
 
+/* The daily table is made once per binding in an isolate, as the rate table is, not on every generation. */
+const dailyReady = new WeakSet();
+
 export async function handleApex(request, env, fetchImpl, verifyAccess) {
   const doFetch = fetchImpl || fetch;
   const url = new URL(request.url);
@@ -662,15 +665,22 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
     const cap = env.APEX_DAILY_LIMIT ? positiveInt(env.APEX_DAILY_LIMIT, 0) : Infinity;
     const daily = role === 'owner' ? positiveQuota(env.APEX_OWNER_DAILY, 300) : positiveQuota(env.APEX_GUEST_DAILY, 50);
     const limit = roleQuotas ? Math.min(cap, daily) : cap;
-    if (!identity || !limit || !env.APEX_DB) return fail(503, 'Daily quota unavailable.');
+    if (!limit || !env.APEX_DB) return fail(503, 'Daily quota unavailable.');
+    /* Counted by who is asking: the verified identity, and under APEX_ALLOW_UNAUTHENTICATED, where there is none, by the
+       connecting address, as the minute limiter does (`who`). It used to refuse every request there, so any
+       APEX_DAILY_LIMIT turned the AI off for a deployment kept private some other way. */
+    const countKey = (identity ? identity.trim().toLowerCase() : who);
     try {
       const db = env.APEX_DB;
       const day = Math.floor(Date.now() / 86400000);
-      await db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
+      if (!dailyReady.has(db)) {
+        await db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
+        dailyReady.add(db);
+      }
       const row = await db.prepare('INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
         'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
         'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n')
-        .bind(identity.trim().toLowerCase(), day, limit).first();
+        .bind(countKey, day, limit).first();
       if (!row) return fail(429, 'Daily study request limit reached. Resets at midnight UTC.');
     } catch (_) { return fail(503, 'Daily quota unavailable.'); }
   }

@@ -783,7 +783,29 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
     }
   }
 
-  head('the output clamp is bounded by the object, not by a character count');
+  head('a daily limit with no identity counts by address, and its table is made once (review, Low)');
+{
+  const { DatabaseSync } = require('node:sqlite');
+  const sql = new DatabaseSync(':memory:'); const made = [];
+  const db = { prepare(q) { if (/CREATE TABLE IF NOT EXISTS apex_daily/.test(q)) made.push(q); const stmt = sql.prepare(q);
+    return { run: () => stmt.run(), bind: (...a) => ({ first: () => stmt.get(...a), run: () => stmt.run(...a) }) }; } };
+  const hatch = { ...ENV, APEX_ALLOW_UNAUTHENTICATED: 'yes', APEX_RPM: '0', APEX_DAILY_LIMIT: '2', APEX_DB: db };
+  const route = '/api/apex/gemini/stream?model=gemini-3-flash-preview';
+  const from = ip => new Request('https://systole.pages.dev' + route, { method: 'POST', body: body(), headers: { 'cf-connecting-ip': ip } });
+  const f = stub(), codes = [];
+  for (let i = 0; i < 3; i++) codes.push((await handleApex(from('203.0.113.5'), hatch, f)).status);
+  ok('with no identity, an APEX_DAILY_LIMIT of two serves two requests from one address and then refuses (it refused all)', codes.join() === '200,200,429', codes.join());
+  ok('another address has a count of its own', (await handleApex(from('203.0.113.9'), hatch, f)).status === 200);
+  ok('and the provider was asked only for the three answered', f.calls.length === 3, String(f.calls.length));
+  ok('the daily table is made once for the binding, not on every generation', made.length === 1, String(made.length));
+  const other = new DatabaseSync(':memory:'); const made2 = [];
+  const db2 = { prepare(q) { if (/CREATE TABLE IF NOT EXISTS apex_daily/.test(q)) made2.push(q); const stmt = other.prepare(q);
+    return { run: () => stmt.run(), bind: (...a) => ({ first: () => stmt.get(...a), run: () => stmt.run(...a) }) }; } };
+  await handleApex(from('203.0.113.5'), { ...hatch, APEX_DB: db2 }, f);
+  ok('and a different binding gets its own table', made2.length === 1, String(made2.length));
+}
+
+head('the output clamp is bounded by the object, not by a character count');
   /* generationConfig was scanned in a fixed 400-character window. Add
      stopSequences or a responseSchema and maxOutputTokens slides out of it,
      and a request carrying a perfectly good value is refused as though it
