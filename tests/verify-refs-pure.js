@@ -433,7 +433,10 @@ head('the notes written: added, changed, deleted, taken from another window, and
   ok('add: a note stamped with an id and the time, blanks for what is missing, pushed, saved under REF_KEY and the index thrown away, in that order',
      a.env.REF.length === 1 && a.env.REF[0] === r && /^r[0-9a-z]{9,}$/.test(r.id) && r.title === 'T' && r.source === '' && typeof r.ts === 'number' &&
      J(a.calls) === J([['save', 'k.ref', 1], ['invalidate']]), J(r) + ' ' + J(a.calls));
-  const ids = new Set(Array.from({ length: 40 }, () => W.addNote('', '', '', '', mk([]).env).id));
+  /* One tick and the same random draw every time, so the check is decided by the id's own rule, not by chance: with the
+     clock and Math.random() held still, forty notes still need forty ids. */
+  const ids = (() => { const now = Date.now, rnd = Math.random; Date.now = () => 1765700000000; Math.random = () => 0.5;
+    try { return new Set(Array.from({ length: 40 }, () => W.addNote('', '', '', '', mk([]).env).id)); } finally { Date.now = now; Math.random = rnd; } })();
   ok('and forty added in one tick have forty ids', ids.size === 40, String(ids.size));
   const b = mk([{ id: 'x', body: 'a [k1] [k2]', recallSchedule: { k1: 1, k2: 2 } }]);
   W.updateNote('x', { body: 'a [k2]', title: 'new' }, b.env);
