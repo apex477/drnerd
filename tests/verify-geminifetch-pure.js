@@ -185,7 +185,10 @@ head('what waiting will not change goes back at once');
 for (const [label, body] of [['a daily quota', { error: { message: 'Quota exceeded for requests per day' } }],
                               ['a billing problem', { error: { message: 'Billing account not active' } }],
                               ['the relay without its key', { error: 'GEMINI_API_KEY is not set on this site' }],
-                              ['the relay without Access settings', { error: 'ACCESS_AUD is missing' }]]) {
+                              ['the relay without Access settings', { error: 'ACCESS_AUD is missing' }],
+                              /* src/worker/apex.js's NO_COUNTER, word for word: role quotas with no database to count them. */
+                              ['the relay without its quota database', { error: { message: 'APEX_OWNER_EMAIL is set but no APEX_DB database is bound, so study requests cannot be counted. Bind a D1 database as APEX_DB, or remove APEX_OWNER_EMAIL.' } }],
+                              ['the relay with a daily limit it cannot read', { error: { message: 'APEX_DAILY_LIMIT is not a whole number. Fix it in the Cloudflare dashboard, or remove it.' } }]]) {
   const w = world([answer(503, { body }), answer(200)]);
   const r = await w.go();
   ok(`${label}, even as an outage, goes back after one request`, r.status === 503 && w.asked.length === 1 && w.waits.length === 0, `${w.asked.length} asked`);
@@ -194,6 +197,13 @@ for (const [label, body] of [['a daily quota', { error: { message: 'Quota exceed
   const w = world([answer(503, { text: '<html>busy</html>' }), answer(200)]);
   const r = await settle(w.go());
   ok('a body that is not JSON is read as none, and the outage is still retried', r.state === 'value' && r.v.status === 200 && w.asked.length === 2, r.state === 'threw' ? String(r.err) : `${w.asked.length} asked`);
+}
+
+{
+  /* The relay's counter failing for a moment is an outage, not a setting: it is asked again. */
+  const w = world([answer(503, { body: { error: { message: 'The shared usage counter is temporarily unavailable. Try again shortly.' } } }), answer(200)]);
+  const r = await settle(w.go());
+  ok('the relay’s usage counter failing for a moment is still retried', r.state === 'value' && r.v.status === 200 && w.asked.length === 2, r.state === 'threw' ? String(r.err) : `${w.asked.length} asked`);
 }
 
 head('the refused answer is let go before the wait');

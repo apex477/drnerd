@@ -9,6 +9,9 @@
 
      errMsg(j)                                    the provider's own words, out of whichever shape the body took
      message(r, provider, j, viaRelay, e, now)    the sentence to show
+     site(status, d)                              the sentence for one of this site's own quota refusals, read
+                                                  from the relay's words d, or '' when d is not one. Fixed text:
+                                                  nothing of d is written into it. src/core/apexclaude.js asks it too
      network(err, name, e)                        the sentence when the request got no response at all: the
                                                   browser's own reason, escaped, and the causes worth checking
        r          the response, read only for r.status and r.headers.get('retry-after')
@@ -41,10 +44,35 @@ function errMsg(j){
   try{ return JSON.stringify(m).slice(0,300); }catch(_){ return ''; }
 }
 
+/* THE SITE'S OWN QUOTAS ARE NOT THE PROVIDER'S. src/worker/apex.js refuses with
+   these words when a learner reaches the site's limits or the site cannot count
+   them. Read as a provider's, the daily cap ("Daily study request limit") matched
+   Gemini's per-day quota and was told to reset at midnight Pacific and to check
+   Google AI Studio, and a missing APEX_DB became "Gemini is temporarily
+   unavailable". Only a response from the relay is asked, and the Worker's text is
+   matched, never Google's: the hosted key's own quota still comes through the
+   relay in Google's words and is read below as Google's. */
+function site(status, d){
+  d=String(d||'');
+  if(status===429&&/Daily study request limit reached/i.test(d))
+    return 'You have used this site’s daily allowance of study requests. It resets at midnight UTC. Every request to the model counts, including each step of a question that uses study tools and each automatic retry. A different key or model will not change this site limit.';
+  if(status===429&&/Too many requests in a minute/i.test(d))
+    return 'This site’s request limit was reached. Pause a minute before asking again: a question that uses study tools makes several requests, and each counts. A different key or model will not lift this site limit.';
+  if(status===403&&/gives your account no study requests/i.test(d))
+    return 'This site gives your account no study requests. Ask the site owner for access; a different key or model will not change it.';
+  if(status>=500&&/APEX_DB|APEX_DAILY_LIMIT|APEX_OWNER_EMAIL/.test(d))
+    return 'This site cannot count study requests: its usage limits are not set up, so Apex is off for everyone until the site owner fixes them. Nothing on your side will fix this.';
+  if(status>=500&&/shared usage counter is temporarily unavailable/i.test(d))
+    return 'This site’s usage counter did not answer. Try again shortly.';
+  return '';
+}
+
 function message(r, provider, j, viaRelay, e, now) {
   const d=errMsg(j), detail=JSON.stringify(j&&j.error&&j.error.details||[]);
   const name='Gemini';
   const account=viaRelay(r)?'the hosted key’s project':'your key’s project';
+  const own=viaRelay(r)?site(r.status,d):'';
+  if(own) return own;
   if((r.status===401||r.status===403)&&viaRelay(r)) return `This site refused to pass the request to Gemini${d?': '+e(d):'.'}`;
   if(r.status===401) return 'Your API key was rejected. Tap the settings icon to re-enter it.';
   if(r.status===403&&provider==='gemini'){
@@ -66,7 +94,6 @@ function message(r, provider, j, viaRelay, e, now) {
       if(m) seconds=Number(m[1]);
     }
     const wait=Number.isFinite(seconds)&&seconds>0?` Wait at least ${Math.ceil(seconds)} seconds before trying again.`:' Check the active limit before retrying; its reset time depends on the limit.';
-    if(viaRelay(r)&&/Too many requests in a minute/i.test(d)) return 'This site’s request limit was reached. Pause before asking again; replacing your Gemini key will not fix this site limit.';
     return `Gemini’s quota or rate limit was reached for ${account}.`+wait+' Multiple keys in one project share quota.';
   }
   if(r.status>=500&&viaRelay(r)&&/GEMINI_API_KEY|ACCESS_AUD|ACCESS_TEAM_DOMAIN|APEX_MODELS|signing keys/i.test(d)) return 'This site’s Apex relay needs attention. Ask the site owner to check its Gemini secret, Access configuration and model settings. Re-entering a personal key is not required to repair the hosted service.';
@@ -95,6 +122,6 @@ function network(err, name, e){
     </ul></details>`;
 }
 
-root.ProviderError = { errMsg, message, network };
+root.ProviderError = { errMsg, message, network, site };
 
 })(typeof window !== 'undefined' ? window : this);

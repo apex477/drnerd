@@ -3,11 +3,11 @@
 
    Only an HTTP refusal that arrives before a stream starts is retried: a partial answer is never
    replayed, and neither is a network failure, whose outcome at the server is unknown. At most two
-   retries. A daily or billing quota, and a refusal from this site's relay about its own settings, go
-   back to the caller at once: waiting would not change them. A wait is read from Retry-After (seconds
-   or a date), then from Google's RetryInfo; a 429 with neither is returned, since a quota without a
-   retry time may need a plan change rather than another request; a wait over eight seconds is returned
-   rather than slept. Otherwise the wait doubles from one second, with up to a quarter-second of jitter.
+   retries. A daily or billing quota, and a refusal from this site's relay about its own settings (its
+   key, Access, or its quota database), go back to the caller at once: waiting would not change them.
+   A wait is read from Retry-After (seconds or a date), then from Google's RetryInfo; a 429 with neither
+   is returned, since a quota without a retry time may need a plan change rather than another request;
+   a wait over eight seconds is returned rather than slept. Otherwise the wait doubles from one second, with up to a quarter-second of jitter.
 
      geminiFetch(env, url, init, onRetry)   the response the caller should read
      pause(env, ms, signal)                 a wait that ends early, as an AbortError, when signal aborts
@@ -40,7 +40,8 @@ async function geminiFetch(env,url,init={},onRetry){
     if(attempt>=2||![429,500,502,503,504].includes(r.status)) return r;
     let j=null; try{ j=await r.clone().json(); }catch(_){}
     const detail=JSON.stringify(j||{});
-    if(/per.?day|daily|billing|GEMINI_API_KEY|ACCESS_AUD|ACCESS_TEAM_DOMAIN/i.test(detail)) return r;
+    // The relay's own settings: a missing APEX_DB (or a bad APEX_DAILY_LIMIT) is a 503 that no wait repairs.
+    if(/per.?day|daily|billing|GEMINI_API_KEY|ACCESS_AUD|ACCESS_TEAM_DOMAIN|APEX_DB|APEX_DAILY_LIMIT|APEX_OWNER_EMAIL/i.test(detail)) return r;
     const h=r.headers.get('retry-after');
     let delay=null;
     if(h!==null){ const n=Number(h); delay=Number.isFinite(n)?Math.max(0,n*1000):Math.max(0,Date.parse(h)-env.now()); }
