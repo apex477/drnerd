@@ -41,11 +41,23 @@ function errMsg(j){
   try{ return JSON.stringify(m).slice(0,300); }catch(_){ return ''; }
 }
 
+// Match only known relay responses. Upstream quotas have different remedies.
+function hostedQuota(status, d) {
+  if(status===429 && d==='Daily study request limit reached. Resets at midnight UTC.')
+    return 'This site’s daily study request limit was reached. It resets at midnight UTC.';
+  if(status===503 && d==='Daily quota unavailable.')
+    return 'This site cannot check the daily study limit. Ask the site owner to check the Apex quota configuration and database.';
+  return '';
+}
+
 function message(r, provider, j, viaRelay, e, now) {
   const d=errMsg(j), detail=JSON.stringify(j&&j.error&&j.error.details||[]);
+  const relay=viaRelay(r);
+  const quota=relay&&hostedQuota(r.status,d);
+  if(quota) return quota;
   const name='Gemini';
-  const account=viaRelay(r)?'the hosted key’s project':'your key’s project';
-  if((r.status===401||r.status===403)&&viaRelay(r)) return `This site refused to pass the request to Gemini${d?': '+e(d):'.'}`;
+  const account=relay?'the hosted key’s project':'your key’s project';
+  if((r.status===401||r.status===403)&&relay) return `This site refused to pass the request to Gemini${d?': '+e(d):'.'}`;
   if(r.status===401) return 'Your API key was rejected. Tap the settings icon to re-enter it.';
   if(r.status===403&&provider==='gemini'){
     if(/api key not valid|key.*(?:blocked|leaked|revoked)/i.test(d)) return 'Your API key was rejected or blocked. Check its status in Google AI Studio and replace it if necessary.';
@@ -66,10 +78,10 @@ function message(r, provider, j, viaRelay, e, now) {
       if(m) seconds=Number(m[1]);
     }
     const wait=Number.isFinite(seconds)&&seconds>0?` Wait at least ${Math.ceil(seconds)} seconds before trying again.`:' Check the active limit before retrying; its reset time depends on the limit.';
-    if(viaRelay(r)&&/Too many requests in a minute/i.test(d)) return 'This site’s request limit was reached. Pause before asking again; replacing your Gemini key will not fix this site limit.';
+    if(relay&&/Too many requests in a minute/i.test(d)) return 'This site’s request limit was reached. Pause before asking again; replacing your Gemini key will not fix this site limit.';
     return `Gemini’s quota or rate limit was reached for ${account}.`+wait+' Multiple keys in one project share quota.';
   }
-  if(r.status>=500&&viaRelay(r)&&/GEMINI_API_KEY|ACCESS_AUD|ACCESS_TEAM_DOMAIN|APEX_MODELS|signing keys/i.test(d)) return 'This site’s Apex relay needs attention. Ask the site owner to check its Gemini secret, Access configuration and model settings. Re-entering a personal key is not required to repair the hosted service.';
+  if(r.status>=500&&relay&&/GEMINI_API_KEY|ACCESS_AUD|ACCESS_TEAM_DOMAIN|APEX_MODELS|signing keys/i.test(d)) return 'This site’s Apex relay needs attention. Ask the site owner to check its Gemini secret, Access configuration and model settings. Re-entering a personal key is not required to repair the hosted service.';
   if(r.status===400&&/credit|balance/i.test(d)) return `Your ${name} account is out of credit.`;
   /* Pointing at the model menu is useless when every name in it is stale —
      which is the normal case once Google retires a generation. Pressing
@@ -95,6 +107,6 @@ function network(err, name, e){
     </ul></details>`;
 }
 
-root.ProviderError = { errMsg, message, network };
+root.ProviderError = { errMsg, message, network, hostedQuota };
 
 })(typeof window !== 'undefined' ? window : this);

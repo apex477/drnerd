@@ -83,6 +83,12 @@ async function request(checkSession,op,model,body,signal){
   const path='/api/apex/claude/'+op+(model?'?model='+encodeURIComponent(model):'');
   const r=await fetch(path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal}:{});
   checkSession(r);
+  if(r.status===429||r.status===503){
+    let j=null;
+    try{ j=await r.json(); }catch(_){} // Keep generic guidance for non-JSON responses.
+    const quota=root.ProviderError.hostedQuota(r.status,root.ProviderError.errMsg(j));
+    if(quota) throw new Error(quota);
+  }
   if(!r.ok) throw new Error('Hosted Claude request failed ('+r.status+'). '+(r.status===429?'Wait before trying again.':'Check the site connection and model access.'));
   return r;
 }
