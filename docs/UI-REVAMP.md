@@ -281,6 +281,11 @@ check whose FAIL evidence matters (the default for real work).
 - T5.6: `/code-review high` on this branch's diff (the `--card2` fix, T3.6, T5.1, T5.2). It found the glass budget blind to anything with
   `pointer-events:none` and to glass carried by a moving ancestor, and no browser suite still tapping the real back buttons, which phones
   rely on. All three are fixed, with smaller points. Phases 0 to 4, merged earlier, were not reviewed again.
+  The last of the revamp, #721 (T3.4, T2.4, T4.2), had its own `/code-review high` on 14 December 2026 at `a8f17fb`. It found no
+  defect in the app; it found three checks or notes that claim more than they measure, and two smaller points: the note credits the
+  capsule's contrast to `verify-contrast`, which #603 deleted; the "largest text size" check changes `data-read`, which no bar rule
+  reads; the Apex-button probe returns its passing value when `#aiFab` is not drawn; nav.css keeps a comment about a colour the bar
+  no longer paints; and the reduced-motion block has no `finally`. None is fixed yet: #721's own session is still pushing to its branch, so they are left to it.
 - T5.7 and T5.8 are the owner's: they need the licensed export, the Cloudflare login and the iPad. A cloud session cannot reach the
   laptop's `drnerd` folder (Remote Control does not offer it to cloud sessions), so what follows is the runbook for doing them there.
   Checked from a cloud session on 14 December 2026: master's public CI was green in both engines at `0020303`, and an unauthenticated
