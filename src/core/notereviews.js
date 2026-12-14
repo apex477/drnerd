@@ -42,6 +42,32 @@ function scheduleOf(notes,id,fsrs){
   const note=notes.find(r=>r.id===id);
   return note&&valid(note.recallSchedule,fsrs)?note.recallSchedule||{}:{};
 }
-const api={key,valid,rate,scheduleOf};
+/* WHAT WAS TYPED, against the phrase the note bolded: 'right', 'close' or 'wrong'. Right is the same text once spaces,
+   Unicode form and the keyboard's >= and <= are evened out; nothing else is forgiven. Close is a word or phrase with no
+   digit in it, of five characters or more, typed one letter out or in other capitals: the reader is told it nearly
+   matches and shown the note. A number, a unit or a comparison sign is never close: 18 is not 19, mV is not MV, and
+   > is not ≥. Ported from Memorizer's checkTyped (memorizer/src/study.js), which forgave case and dropped signs; a
+   threshold here is the fact being learned. */
+function normalized(value){
+  return String(value||'').normalize('NFC').trim().replace(/\s+/g,' ').replace(/>=/g,'≥').replace(/<=/g,'≤');
+}
+function oneEditApart(a,b){
+  if(Math.abs(a.length-b.length)>1) return false;
+  let i=0,j=0,edits=0;
+  while(i<a.length&&j<b.length){
+    if(a[i]===b[j]){ i++; j++; continue; }
+    if(++edits>1) return false;
+    if(a.length>b.length) i++; else if(b.length>a.length) j++; else { i++; j++; }
+  }
+  return edits+(a.length-i)+(b.length-j)<=1;
+}
+function checkTyped(typed,answer){
+  const t=normalized(typed), a=normalized(answer);
+  if(!t) return 'wrong';
+  if(t===a) return 'right';
+  if(/[0-9≥≤<>=±%]/.test(a)||a.length<5) return 'wrong';
+  return oneEditApart(t.toLowerCase(),a.toLowerCase())?'close':'wrong';
+}
+const api={key,valid,rate,scheduleOf,normalized,checkTyped};
 if(typeof module!=='undefined'&&module.exports) module.exports=api; else root.NoteReviews=api;
 })(typeof window!=='undefined'?window:this);
