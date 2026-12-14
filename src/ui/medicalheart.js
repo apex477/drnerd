@@ -307,7 +307,7 @@ function load(v) {
     v.refresh();
   }
   Promise.resolve().then(() => urls(v.config)).then(source => import(source.viewer).then(viewer => viewer.mount(v.model, source.model, {
-    signal: v.controller.signal, onVent: vent => fitSteam(v, vent), onError: failed, lights: (v.look = lightsOf(v)).lights
+    reflectionSize: 128, signal: v.controller.signal, onVent: vent => fitSteam(v, vent), onError: failed, lights: (v.look = lightsOf(v)).lights
   }))).then(dispose => {
     if (view !== v || v.failed) { dispose(); return; }
     v.dispose = dispose;

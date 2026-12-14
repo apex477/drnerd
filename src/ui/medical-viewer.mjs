@@ -99,7 +99,7 @@ function poser(model) {
     gear: radians => { if (Number.isFinite(radians)) at.gear = radians; turn('Gear', radians); }};
 }
 
-export async function mount(canvas, modelUrl, { signal, onVent, onError, lights, needle = REST_NEEDLE } = {}) {
+export async function mount(canvas, modelUrl, { signal, onVent, onError, lights, reflectionSize = 256, needle = REST_NEEDLE } = {}) {
   const aborted = () => new DOMException('Heart viewer closed', 'AbortError');
   if (signal?.aborted) throw aborted();
   // Ask for the context here: with none, three logs an error before it throws, and the page's fallback is quiet.
@@ -112,10 +112,12 @@ export async function mount(canvas, modelUrl, { signal, onVent, onError, lights,
   // A studio of soft boxes for the brass to reflect; drawn once, then the generator goes.
   const pmrem = new PMREMGenerator(renderer);
   const room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, .035).texture;
+  // Home displays a small heart. Halving each reflection face there cuts
+  // the lighting work without changing the model, texture or canvas size.
+  const environment = pmrem.fromScene(room, .035, .1, 100, {size: reflectionSize});
   room.traverse(node => { node.geometry?.dispose(); node.material?.dispose(); });
   pmrem.dispose();
-  scene.environment = environment;
+  scene.environment = environment.texture;
   scene.environmentIntensity = .85;
   const camera = new PerspectiveCamera(34, 1, .01, 50);
   const heart = new Group();
