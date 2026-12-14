@@ -585,7 +585,9 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   ok('1180×820: where motion is allowed, the lit capsule slides from Labs to Brain', moved.moving.includes('transform') && moved.x !== moved.to, JSON.stringify(moved));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const jumped = await slide();
-  await page.emulateMedia({ reducedMotion: null });
+  /* Back to 'no-preference', as the suite set at its start, not null: null drops the override, and WebKit on CI then reports
+     reduced motion, which stopped every glide and the live brain after this block. */
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   ok('1180×820: under reduced motion it jumps: nothing animates, and it is at Brain on the next frame', jumped.moving.length === 0 && jumped.x === jumped.to, JSON.stringify(jumped));
   await homeAt(2, 'Labs, before Apex is docked');
   await page.evaluate(() => { if (!document.getElementById('shell').classList.contains('ai-open')) toggleAI(); });
