@@ -20,9 +20,6 @@ function exercises(body){
   }
   return cards;
 }
-function normalized(value){
-  return value.normalize('NFC').trim().replace(/\s+/g,' ').replace(/>=/g,'≥').replace(/<=/g,'≤');
-}
 function keys(html){
   const template=document.createElement('template'); template.innerHTML=html;
   return exercises(template.content).map(card=>card.key).filter(Boolean);
@@ -76,7 +73,8 @@ function open(trigger,env){
     event.preventDefault();
     if(input.readOnly||!input.value.trim()) return;
     const card=cards[index];
-    result.textContent=(normalized(input.value)===normalized(card.answer)?'Matches the note. ':'Compare with the note. ')+card.source;
+    const said={right:'Matches the note. ',close:'Nearly: one letter differs from the note. ',wrong:'Compare with the note. '};
+    result.textContent=said[root.NoteReviews.checkTyped(input.value,card.answer)]+card.source;
     input.readOnly=true; ratings.hidden=!isDue(card); check.hidden=true; next.hidden=index+1>=cards.length;
     (next.hidden?done:next).focus();
   });

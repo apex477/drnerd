@@ -1,6 +1,6 @@
 'use strict';
 const {FSRS}=require('../src/core/fsrs.js');
-const {key,valid,rate,scheduleOf}=require('../src/core/notereviews.js');
+const {key,valid,rate,scheduleOf,checkTyped}=require('../src/core/notereviews.js');
 const fs=require('fs');
 const path=require('path');
 const {blankComments}=require('./_source.js');
@@ -45,6 +45,35 @@ ok('a review on the due day advances history and leaves the earlier state alone'
   ok('the page\'s refRecallSchedule() is one line handing over REF, the card\'s note id and FSRS, defined once, below the module\'s slot',
     n(LINE)===1&&n('function refRecallSchedule(')===1&&slot>=0&&page.indexOf(LINE)>slot,`${n(LINE)} of that line, ${n('function refRecallSchedule(')} in all`);
   ok('and the page keeps no copy of the rule',n('note.recallSchedule||{}')===0,`${n('note.recallSchedule||{}')} copies`);
+}
+/* What was typed against the bolded phrase (checkTyped, ported from Memorizer with its forgiveness narrowed): a word
+   one letter out is close, and a number, a unit or a comparison sign never is. Each row is [typed, answer, verdict]. */
+{
+  const rows=[
+    ['violet filter','violet filter','right'],
+    ['  violet\u00a0  filter ','violet filter','right'],
+    ['>=5 mV','≥5 mV','right'],
+    ['<= 40 mmHg','≤ 40 mmHg','right'],
+    ['violet filtr','violet filter','close'],
+    ['violet filters','violet filter','close'],
+    ['Violet Filter','violet filter','close'],
+    ['violet fitler','violet filter','wrong'],
+    ['violet','violet filter','wrong'],
+    ['','violet filter','wrong'],
+    ['≥5 MV','≥5 mV','wrong'],
+    ['>5 mV','≥5 mV','wrong'],
+    ['≥6 mV','≥5 mV','wrong'],
+    ['19%','18%','wrong'],
+    ['QX','QT','wrong'],
+    ['mV','MV','wrong'],
+  ];
+  const bad=rows.filter(([t,a,want])=>checkTyped(t,a)!==want).map(([t,a,want])=>`${JSON.stringify(t)} for ${JSON.stringify(a)} → ${checkTyped(t,a)}, not ${want}`);
+  ok('typed recall: right only when it is the note\'s text, close for a word one letter out, never for a number, unit or sign',
+    bad.length===0,bad.join('; '));
+  const src=blankComments(fs.readFileSync(path.join(__dirname,'..','src/ui/noterecall.js'),'utf8'));
+  ok('and the recall form asks NoteReviews.checkTyped, with no comparison of its own',
+    src.includes('NoteReviews.checkTyped(')&&!/normalized\(|===\s*normalized|\.normalize\(/.test(src),
+    src.includes('NoteReviews.checkTyped(')?'a local comparison is still there':'checkTyped is not called');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode=fail?1:0;

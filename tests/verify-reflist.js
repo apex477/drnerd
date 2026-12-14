@@ -264,6 +264,13 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await form.getByRole('button', { name: 'Back to note' }).click();
     ok('leaving recall restores the note and the button that opened it',
       await source.isVisible() && await open.evaluate(el => document.activeElement === el));
+    await open.click(); await answer('≥5 mV');
+    await form.getByRole('button', { name: 'Next phrase' }).click();
+    await answer('violet filtr');
+    ok('a phrase typed one letter out is called nearly right and shown against the note',
+      await result.textContent() === 'Nearly: one letter differs from the note. The second circuit uses a violet filter for calibration.',
+      await result.textContent());
+    await form.getByRole('button', { name: 'Back to note' }).click();
     await open.click(); await answer('>5 mV');
     ok('dropping the equality part of a threshold changes the answer', (await result.textContent()).startsWith('Compare with the note. '));
     await form.getByRole('button', { name: 'Back to note' }).click();
