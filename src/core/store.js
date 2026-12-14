@@ -350,24 +350,45 @@ function open() {
   return opened;
 }
 
-function idbGet(d, key) {
+/* A READ THAT FAILED IS NOT AN EMPTY KEY. idbRead says which it was; idbGet,
+   for the callers to whom the two mean the same (the mirror's copy), folds a
+   failure into undefined. ready() and migrate() do not: to them an empty key is
+   one they may write over, and a failed read of a full one used to be taken as
+   empty, so the session's next write replaced every entry it could not read
+   (verify-store-pure, "a stored key the session could not read"). */
+function idbRead(d, key) {
   return new Promise(resolve => {
-    let tx;
-    try { tx = d.transaction(STORE, 'readonly'); } catch (_) { return resolve(undefined); }
-    const r = tx.objectStore(STORE).get(key);
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => resolve(undefined);
+    let tx, r;
+    try { tx = d.transaction(STORE, 'readonly'); r = tx.objectStore(STORE).get(key); }
+    catch (_) { return resolve({ failed: true }); }
+    r.onsuccess = () => resolve({ failed: false, value: r.result });
+    r.onerror = () => resolve({ failed: true });
   });
 }
+function idbGet(d, key) {
+  return idbRead(d, key).then(r => r.value);
+}
 
+/* A WRITE THAT NEVER FINISHES. WebKit has shipped transactions that fire none
+   of complete, error or abort, and flush(), which an import awaits before it
+   says it is done, waited on one for ever. A write now has WRITE_TIMEOUT_MS:
+   past it the transaction is aborted and the write counts as refused, which
+   set() already answers by falling back to localStorage. It resolves whether or
+   not the abort is answered, since a backend that has stopped answering will
+   not answer that either. The bound is for a stopped backend, not a slow one:
+   Memorizer, whose writes are far larger, found a bound as short as the screen's
+   wait aborted real saves, and settled on the same 30 s. Reads are not bounded. */
+const WRITE_TIMEOUT_MS = 30000;
 function idbPut(d, key, value) {
   return new Promise(resolve => {
-    let tx;
+    let tx, timer = null;
+    const done = ok => { if (timer !== null) { clearTimeout(timer); timer = null; } resolve(ok); };
     try { tx = d.transaction(STORE, 'readwrite'); } catch (_) { return resolve(false); }
     try { tx.objectStore(STORE).put(value, key); } catch (_) { return resolve(false); }
-    tx.oncomplete = () => resolve(true);
-    tx.onerror = () => resolve(false);
-    tx.onabort = () => resolve(false);
+    tx.oncomplete = () => done(true);
+    tx.onerror = () => done(false);
+    tx.onabort = () => done(false);
+    timer = setTimeout(() => { timer = null; try { tx.abort(); } catch (_) {} resolve(false); }, WRITE_TIMEOUT_MS);
   });
 }
 
@@ -497,7 +518,9 @@ async function migrate(d) {
   for (const key of MANAGED) {
     const local = lsGet(key);
     if (local === undefined) continue;                 // nothing here to move
-    const already = await idbGet(d, key);
+    const read = await idbRead(d, key);
+    if (read.failed) continue;                         // unknown, so not written over; next launch tries again
+    const already = read.value;
     if (already !== undefined) {
       if (stamped.indexOf(key) < 0) {
         /* Both copies exist and nothing stamped this one, so an earlier
@@ -552,7 +575,9 @@ function ready() {
        retired once a write lands (see landed()). */
     const stamped = fellBack(), whole = wholeCopies();
     for (const key of MANAGED) {
-      let stored = await idbGet(d, key);
+      const read = await idbRead(d, key);
+      if (read.failed) { unread[key] = 1; continue; }
+      let stored = read.value;
       const left = stamped.indexOf(key) > -1 ? lsGet(key) : undefined;
       if (left !== undefined) {
         stored = (stored === undefined || whole.indexOf(key) > -1) ? left : merge(key, stored, left);
@@ -655,7 +680,14 @@ async function flush() {
    copy — a stamped copy left from before, that migrate() could not move, holds
    entries this session never loaded, and stays for the next launch to try. */
 const fellThisSession = Object.create(null);
+/* Keys whose stored value ready() could not read. The session never saw the
+   database's entries, so what it writes is not the whole of the key: it goes
+   to localStorage, stamped and NOT whole, and the next launch folds it into the
+   database's copy (migrate(), merge()) instead of putting it over the top. An
+   entry deleted in such a session can come back; none written before it is lost. */
+const unread = Object.create(null);
 function landed(d, key) {
+  if (unread[key]) return lsFallback(key, mem[key]);
   return idbPut(d, key, mem[key]).then(stored => {
     if (!stored) return lsFallback(key, mem[key]);
     if (fellThisSession[key]) {
@@ -674,7 +706,7 @@ function landed(d, key) {
 function lsFallback(key, value) {
   const prevRaw = lsRaw(key);
   const prevFell = fellBack(), prevWhole = wholeCopies();
-  const whole = usable === true ? hydrated : wholeAtLoad[key];
+  const whole = unread[key] ? false : usable === true ? hydrated : wholeAtLoad[key];
   if (!markFellBack(key, whole)) return false;
   if (!lsSet(key, value)) {
     writeList(FALLBACK_KEY, prevFell);
