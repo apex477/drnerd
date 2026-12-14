@@ -6,8 +6,7 @@
    took, why you think you missed it, how the last mock block went and how long is left to the exam. The app
    keeps nearly all of that (the review log, the mock history, the exam date) and showed it only on the
    Progress screen. This turns it into the few plain lines a tutor can use, and into the list of recent misses
-   a tutor can explain. No DOM, no clock, no storage: bare Node can test it. ES2015. (It asks no clock: now is given. Days
-   are counted by the calendar of the machine's own zone, as the fellow's day is, so new Date(t) reads the zone in ago().)
+   a tutor can explain. No DOM, no clock, no storage: bare Node can test it. ES2015.
 
      standing({ log, mocks, flagged, daysLeft, now })   lines about how they answer: certain and wrong, why they miss,
                                                         pace, the last mock block, the exam, what they flagged
@@ -45,12 +44,12 @@
 
 const Calib = root.Calib || (typeof require === 'function' ? require('./calib.js').Calib : null);
 const MockExam = root.MockExam || (typeof require === 'function' ? require('./mockexam.js').MockExam : null);
+const FSRS = root.FSRS || (typeof require === 'function' ? require('./fsrs.js').FSRS : null);
 
 const ANSWER_MODES = ['practice', 'review-answer', 'exam'];
 const PACE_MODES = ['practice', 'review-answer'];     // an exam answer's time is not a practice answer's (calib.js says why)
 const MAX_PICK = 25;                  // option letters A to Z
 const MAX_ANSWER_MS = 30 * 60000;     // half an hour on one question is a walk away, not thinking
-const DAY_MS = 86400000;
 const DEFAULT_LIMIT = 8, MAX_LIMIT = 15;
 const CAP_CHARS = 7500;               // a tool result is cut at 9000 characters: stop between rows, before that
 const STEM_CHARS = 200, OPTION_CHARS = 110, NAME_CHARS = 60;
@@ -69,22 +68,16 @@ function clip(s, n) {
   return t.length > n ? t.slice(0, n - 1).replace(/\s+$/, '') + '…' : t;
 }
 
-/* Calendar days from t's local date to now's. A local day is not always twenty-four hours (it is twenty-three or twenty-five
-   twice a year), and a miss at 23:00 is yesterday's at 08:00 the next morning, so the dates are compared, not the elapsed
-   time: the year, month and day each is read as the local date and put on the UTC calendar, where every day is DAY_MS
-   (AGENTS.md, "Step days by the calendar"). */
-function calendarDays(t, now) {
-  const a = new Date(t), b = new Date(now);
-  return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY_MS);
-}
-
 /* How long ago, in the words a person says it. A time in the future (a clock set back) is "recently". */
 function ago(t, now) {
   if (!finite(t) || !finite(now)) return '';
   if (t > now) return 'recently';
-  const d = calendarDays(t, now);
-  if (d === 0) return 'today';
-  if (d === 1) return 'yesterday';
+  const miss = new Date(t), clock = new Date(now);
+  if (!finite(miss.getTime()) || !finite(clock.getTime())) return '';
+  const missDay = FSRS.localDateToISO(miss), today = FSRS.localDateToISO(clock);
+  if (missDay === today) return 'today';
+  if (missDay === FSRS.addDays(today, -1)) return 'yesterday';
+  const d = FSRS.daysBetween(missDay, today);
   if (d < 14) return d + ' days ago';
   if (d < 60) return Math.round(d / 7) + ' weeks ago';
   return Math.round(d / 30) + ' months ago';

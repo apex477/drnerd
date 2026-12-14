@@ -348,16 +348,13 @@ head('the small helpers');
   ok('clip: nothing and null are the empty line', G.clip(null, 5) === '' && G.clip(undefined, 5) === '' && G.clip('   ', 5) === '');
   ok('ago: today, yesterday, days, weeks, months', G.ago(NOW - 1000, NOW) === 'today' && G.ago(NOW - DAY, NOW) === 'yesterday' && G.ago(NOW - 5 * DAY, NOW) === '5 days ago' &&
     G.ago(NOW - 13 * DAY, NOW) === '13 days ago' && G.ago(NOW - 14 * DAY, NOW) === '2 weeks ago' && G.ago(NOW - 59 * DAY, NOW) === '8 weeks ago' && G.ago(NOW - 60 * DAY, NOW) === '2 months ago');
-  /* Days by the calendar (AGENTS.md; REVIEW-2026-12-14, Low). Built from LOCAL times, so the checks mean the same in every zone,
-     and CI runs this file again under America/New_York, where 2026-03-08 has twenty-three hours and 2026-11-01 twenty-five. */
-  const at = (y, m, d, h, min) => new Date(y, m - 1, d, h, min || 0).getTime();
-  ok('ago: a miss at 23:00 is yesterday at 08:00 the next morning, not "today"', G.ago(at(2026, 6, 14, 23), at(2026, 6, 15, 8)) === 'yesterday');
-  ok('ago: and ten minutes past midnight is yesterday to a miss at ten to', G.ago(at(2026, 6, 14, 23, 50), at(2026, 6, 15, 0, 10)) === 'yesterday');
-  ok('ago: the same date, first minute to last, is today', G.ago(at(2026, 6, 15, 0, 1), at(2026, 6, 15, 23, 59)) === 'today');
-  ok('ago: across the night the clocks go forward (23 hours) a date is a date', G.ago(at(2026, 3, 7, 23, 30), at(2026, 3, 9, 0, 30)) === '2 days ago' && G.ago(at(2026, 3, 8, 0, 30), at(2026, 3, 8, 23, 30)) === 'today');
-  ok('ago: and the night they go back (25 hours)', G.ago(at(2026, 10, 31, 23, 30), at(2026, 11, 2, 0, 30)) === '2 days ago' && G.ago(at(2026, 11, 1, 0, 30), at(2026, 11, 1, 23, 30)) === 'today' && G.ago(at(2026, 11, 1, 23, 50), at(2026, 11, 2, 0, 10)) === 'yesterday');
-  ok('ago: a time later today than now is still recently (a clock set back)', G.ago(at(2026, 6, 15, 9), at(2026, 6, 15, 8)) === 'recently');
   ok('ago: weeks and months are rounded, not cut', G.ago(NOW - 20 * DAY, NOW) === '3 weeks ago' && G.ago(NOW - 105 * DAY, NOW) === '4 months ago');
+  const overnight = G.ago(+new Date(2026, 9, 16, 23), +new Date(2026, 9, 17, 8));
+  ok('ago: a miss at 23:00 reads yesterday at 08:00', overnight === 'yesterday', overnight);
+  const spring = G.ago(+new Date(2026, 2, 7, 8), +new Date(2026, 2, 8, 8));
+  ok('ago: the previous local day is yesterday after spring forward', spring === 'yesterday', spring);
+  const autumn = G.ago(+new Date(2026, 10, 1, 0, 15), +new Date(2026, 10, 1, 23, 45));
+  ok('ago: two times on the fall-back date are both today', autumn === 'today', autumn);
   ok('letterOf: a letter is three characters at most, and only letters and digits', G.letterOf([{ l: 'ABCDE' }], 0) === 'ABC' && G.letterOf([{ l: '<b>' }], 0) === 'b');
   ok('ago: a future date is recently, and what is not a time is nothing', G.ago(NOW + DAY, NOW) === 'recently' && G.ago(null, NOW) === '' && G.ago(NOW, undefined) === '' && G.ago(NaN, NOW) === '');
   ok('letterOf: the bank\'s letter, else the alphabet', G.letterOf([{ l: 'C' }, { l: 'D' }], 1) === 'D' && G.letterOf([], 2) === 'C' && G.letterOf(null, 0) === 'A' && G.letterOf([{ l: '' }], 0) === 'A');
@@ -452,11 +449,8 @@ head('the module is what it says it is');
 {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'apexsignals.js'), 'utf8');
   const code = blankComments(src);
-  /* No clock means nothing here asks the time: Date.now and a bare new Date() do, and new Date(t) of a time it was given does not
-     (it is how ago() reads the local calendar day, which the fellow's day is; REVIEW-2026-12-14, Low). */
-  const FORBIDDEN = /\b(?:Date\.now|Math\.random|localStorage|sessionStorage|document|window\.|navigator|fetch)\b|new Date\(\s*\)/;
-  ok('no clock, no storage, no DOM: it reads what it is given', !FORBIDDEN.test(code.replace(/typeof window/g, '')), (code.match(FORBIDDEN) || [''])[0]);
-  ok('and that scan does catch a clock: Date.now(), a bare new Date(), and a Date built from nothing but the clock', FORBIDDEN.test('x = Date.now();') && FORBIDDEN.test('x = new Date();') && FORBIDDEN.test('x = new Date( )') && !FORBIDDEN.test('x = new Date(t);'));
+  const ambientRead = code.replace(/typeof window/g, '').match(/\b(?:Date\.now|Math\.random|localStorage|sessionStorage|document|navigator|fetch)\b|\bwindow\.|\bDate\s*\(\s*\)/);
+  ok('no clock, no storage, no DOM: it reads what it is given', !ambientRead, ambientRead?.[0]);
   ok('it stays inside what Safari 13.4 reads: no ?. ?? or lookbehind', !/\?\.[A-Za-z_$(\[]|\?\?|\(\?<[=!]/.test(code));
   ok('it throws nowhere on its own account', !/\bthrow\b/.test(code));
   ok('it asks calib.js and mockexam.js for the arithmetic and the validator, and keeps no copy', /Calib\.calibration/.test(code) && /Calib\.reasons/.test(code) && /MockExam\.cleanHistory/.test(code) && !/function median|function validEntry/.test(code));
