@@ -58,7 +58,21 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
     finally{clearTimeout(timeout);if(test.isConnected)test.disabled=false;}
   };
   const btn=find('aiSave'), inp=find('aiKey'), paste=find('aiPaste');
-  const keyMsg=(text,cls)=>{const el=find('keyMsg');if(el){for(const key of [inp?.value,...Object.values(env.AI()).map(v=>v&&v.key)].filter(k=>typeof k==='string'&&k.length>4)){text=String(text).split(key).join('[redacted]').split(env.e(key)).join('[redacted]');}el.className='key-msg '+(cls||'');el.innerHTML=text;}};
+  // Provider errors already contain escaped text. Permit only the literal
+  // formatting tokens used by the help copy. Keep the app icon separate.
+  const helpTags=new Set(['<b>','</b>','<span class="err-raw">','</span>',
+    '<details class="err-help">','</details>','<summary>','</summary>','<ul>','</ul>','<li>','</li>']);
+  const keyMsg=(text,cls)=>{
+    const el=find('keyMsg');
+    if(!el)return;
+    const keys=[inp?.value,...Object.values(env.AI()).map(v=>v&&v.key)]
+      .filter(k=>typeof k==='string'&&k.length>4).sort((a,b)=>b.length-a.length);
+    let message=String(text);
+    for(const key of keys) message=message.split(env.e(key)).join('[redacted]').split(key).join('[redacted]');
+    const safe=message.replace(/<[^<>]*>|</g,tag=>helpTags.has(tag)?tag:env.e(tag));
+    el.className='key-msg '+(cls||'');
+    el.innerHTML=(cls==='good'?env.icon('check','icon-sm')+' ':'')+safe;
+  };
   const visibility=find('aiKeyVisibility');
   if(visibility) visibility.onclick=()=>{const show=inp.type==='password';inp.type=show?'text':'password';visibility.textContent=show?'Hide key':'Show key';visibility.setAttribute('aria-pressed',String(show));};
   root.querySelectorAll('[data-prov]').forEach(b=>b.onclick=()=>switched(b.dataset.prov));
@@ -119,7 +133,7 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
         if(env.aiAbort()) env.aiAbort().abort();
         env.AI().provider=p; env.AI()[p]=k?{key:k,model}:{key:'',model,tiers:env.ApexWire().gemini.tiers(found.models,model)}; env.saveJSON(env.AI_CFG(),env.AI());
         const label=(found.models.find(m=>m[0]===model)||[model,model])[1];
-        keyMsg(env.icon('check','icon-sm')+' Connected — '+env.e(label)
+        keyMsg('Connected — '+env.e(label)
               +(have?'':' <span class="err-raw">(the model you picked is not on this key)</span>'),'good');
         setTimeout(()=>{if(!detachCancels||btn.isConnected)connected();},700);
         return;
@@ -128,7 +142,7 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
       if(!r.ok){ keyMsg(await env.apiError(r,p),'bad'); btn.disabled=false; btn.textContent='Connect'; return; }
       if(detachCancels&&!btn.isConnected)return;
       env.AI().provider=p; env.AI()[p]={key:k,model}; env.saveJSON(env.AI_CFG(),env.AI());
-      keyMsg(env.icon('check','icon-sm')+' Connected','good');
+      keyMsg('Connected','good');
       setTimeout(()=>{if(!detachCancels||btn.isConnected)connected();},450);
     }catch(err){
       keyMsg(env.networkErrorMsg(err,name),'bad');

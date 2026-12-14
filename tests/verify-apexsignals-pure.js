@@ -349,6 +349,12 @@ head('the small helpers');
   ok('ago: today, yesterday, days, weeks, months', G.ago(NOW - 1000, NOW) === 'today' && G.ago(NOW - DAY, NOW) === 'yesterday' && G.ago(NOW - 5 * DAY, NOW) === '5 days ago' &&
     G.ago(NOW - 13 * DAY, NOW) === '13 days ago' && G.ago(NOW - 14 * DAY, NOW) === '2 weeks ago' && G.ago(NOW - 59 * DAY, NOW) === '8 weeks ago' && G.ago(NOW - 60 * DAY, NOW) === '2 months ago');
   ok('ago: weeks and months are rounded, not cut', G.ago(NOW - 20 * DAY, NOW) === '3 weeks ago' && G.ago(NOW - 105 * DAY, NOW) === '4 months ago');
+  const overnight = G.ago(+new Date(2026, 9, 16, 23), +new Date(2026, 9, 17, 8));
+  ok('ago: a miss at 23:00 reads yesterday at 08:00', overnight === 'yesterday', overnight);
+  const spring = G.ago(+new Date(2026, 2, 7, 8), +new Date(2026, 2, 8, 8));
+  ok('ago: the previous local day is yesterday after spring forward', spring === 'yesterday', spring);
+  const autumn = G.ago(+new Date(2026, 10, 1, 0, 15), +new Date(2026, 10, 1, 23, 45));
+  ok('ago: two times on the fall-back date are both today', autumn === 'today', autumn);
   ok('letterOf: a letter is three characters at most, and only letters and digits', G.letterOf([{ l: 'ABCDE' }], 0) === 'ABC' && G.letterOf([{ l: '<b>' }], 0) === 'b');
   ok('ago: a future date is recently, and what is not a time is nothing', G.ago(NOW + DAY, NOW) === 'recently' && G.ago(null, NOW) === '' && G.ago(NOW, undefined) === '' && G.ago(NaN, NOW) === '');
   ok('letterOf: the bank\'s letter, else the alphabet', G.letterOf([{ l: 'C' }, { l: 'D' }], 1) === 'D' && G.letterOf([], 2) === 'C' && G.letterOf(null, 0) === 'A' && G.letterOf([{ l: '' }], 0) === 'A');
@@ -443,7 +449,8 @@ head('the module is what it says it is');
 {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'apexsignals.js'), 'utf8');
   const code = blankComments(src);
-  ok('no clock, no storage, no DOM: it reads what it is given', !/\b(Date\.now|new Date|Math\.random|localStorage|sessionStorage|document|window\.|navigator|fetch)\b/.test(code.replace(/typeof window/g, '')), (code.match(/\b(Date\.now|new Date|Math\.random|localStorage|sessionStorage|document|navigator|fetch)\b/) || [''])[0]);
+  const ambientRead = code.replace(/typeof window/g, '').match(/\b(?:Date\.now|Math\.random|localStorage|sessionStorage|document|navigator|fetch)\b|\bwindow\.|\bDate\s*\(\s*\)/);
+  ok('no clock, no storage, no DOM: it reads what it is given', !ambientRead, ambientRead?.[0]);
   ok('it stays inside what Safari 13.4 reads: no ?. ?? or lookbehind', !/\?\.[A-Za-z_$(\[]|\?\?|\(\?<[=!]/.test(code));
   ok('it throws nowhere on its own account', !/\bthrow\b/.test(code));
   ok('it asks calib.js and mockexam.js for the arithmetic and the validator, and keeps no copy', /Calib\.calibration/.test(code) && /Calib\.reasons/.test(code) && /MockExam\.cleanHistory/.test(code) && !/function median|function validEntry/.test(code));

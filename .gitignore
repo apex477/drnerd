@@ -87,8 +87,20 @@ memorizer/samples/
 # a tracked file, which is the one thing scripts/leak-guard.js exists to stop.
 .handoff/
 
-# Android upload keys and local Bubblewrap output
-/android/*.keystore
-/android/*.jks
+# Android upload keys, wherever Bubblewrap writes them, and local build output.
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+/android/keys/
 /android/build/
 *.aab
+
+# Local credentials, including Wrangler's environment files.
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

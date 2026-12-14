@@ -113,6 +113,7 @@ for (let k = 0; k < LETTERS.length; k++) {
   NAMES['why' + k] = ['why' + x, 'reason' + x];
 }
 const FIELD_OF = new Map(Object.entries(NAMES).flatMap(([f, names]) => names.map(n => [n, f])));
+const fieldOf = name => FIELD_OF.get(key(name));
 
 /* The file as records: { where, get(field) → value } and the columns it has. */
 function recordsOf(file, buf) {
@@ -199,7 +200,7 @@ function read(opts) {
   /* Which column gives which field, and none given twice. */
   const byField = new Map(), unread = [];
   for (const c of columns) {
-    const f = FIELD_OF.get(key(c));
+    const f = fieldOf(c);
     if (!f) { unread.push(c); continue; }
     if (byField.has(f)) problems.push(`the columns "${byField.get(f)}" and "${c}" give the same thing`);
     else byField.set(f, c);
@@ -419,6 +420,6 @@ function toPackage(opts) {
   };
 }
 
-root.BankImport = { read, decode, parseDelimited, plainOf, LETTERS, REASONS, bankOf, fromZip, toPackage, DATA_FILE };
+root.BankImport = { read, decode, parseDelimited, fieldOf, plainOf, LETTERS, REASONS, bankOf, fromZip, toPackage, DATA_FILE };
 
 })(typeof window !== 'undefined' ? window : this);

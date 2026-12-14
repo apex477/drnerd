@@ -635,6 +635,26 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
       const noBody = await w.W.error({ status: 500, url: 'https://x.example/', json: async () => { throw new Error('not json'); } }, 'claude', w.env);
       ok('a refusal is said by ProviderError, handed the body read (or none), the page\'s viaRelay and e, and the clock',
          said === 'said' && noBody === 'said' && J(w.log) === J([['message', 429, 'gemini', '{"error":{"message":"slow down"}}', true, '&lt;b>', 'number'], ['message', 500, 'claude', 'null', false, '&lt;b>', 'number']]), J(w.log)); }
+    { const w = world();
+      w.c.ProviderError = require('../src/core/providererror.js').ProviderError;
+      async function refused(status, message) {
+        w.c.fetch = async () => ({ ok: false, status, json: async () => {
+          if (!message) throw new Error('not JSON');
+          return { error: { message } };
+        } });
+        try { await w.C.request(() => {}, 'stream', 'model', {}); }
+        catch (err) { return err.message; }
+        return '';
+      }
+      ok('Claude gives the site reset time', /midnight UTC/.test(await refused(429, 'Daily study request limit reached. Resets at midnight UTC.')));
+      /* The Worker no longer says "Daily quota unavailable." (#709 names the variable instead), so the outage is asked in its words. */
+      ok('Claude identifies a site quota outage', /site owner/.test(await refused(503, 'APEX_OWNER_EMAIL is set but no APEX_DB database is bound, so study requests cannot be counted. Bind a D1 database as APEX_DB, or remove APEX_OWNER_EMAIL.')));
+      /* #709: a refusal that is not the site's own is said with the relay's own words and the generic guidance after them (the
+         panel escapes it: apexpanel.js writes an err message through e()). This held that unknown words were NOT shown. */
+      const unknown = await refused(503, 'private detail');
+      ok('Claude keeps generic guidance for unreadable errors, and says the words of an unknown one before it',
+         /Wait before/.test(await refused(429)) && /private detail/.test(unknown) && /Check the site connection/.test(unknown), unknown);
+    }
     { const w = world(), asked = [];
       const adapter = { systemBlocks: (p, c) => ['blocks', p, c], reader: 'READER',
         request: async (check, op, model, req, signal) => { asked.push({ check: check('r'), op, model, sys: req.system, tools: req.tools, max: req.max_tokens, n: req.messages.length, signal }); return { ok: true, status: 200 }; } };

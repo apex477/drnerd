@@ -185,6 +185,10 @@ const last = w => w.messages[w.messages.length - 1] || '';
     const err = world({ found: { error: 'Google said no', models: [] } }); err.bind(); err.E.aiKey.value = 'AIzaNEW1'; await press(err, 'aiSave');
     ok('the vendor\'s refusal is said, and Connect is back', last(err) === 'Google said no' && err.E.aiSave.disabled === false && err.E.aiSave.textContent === 'Connect' && err.saved.length === 0);
     const raw = Array.from({ length: 10 }, (_, i) => 'embed-' + i);
+    const notice = world({ found: { error: '<b>Retry</b> &amp; <em>later</em> <em title="info">detail</em>' } });
+    notice.bind(); notice.E.aiKey.value = 'AIzaNEW1'; await press(notice, 'aiSave');
+    ok('only fixed help tags survive, with no arbitrary attributes or double escaping',
+       last(notice) === '<b>Retry</b> &amp; &lt;em&gt;later&lt;/em&gt; &lt;em title=&quot;info&quot;&gt;detail&lt;/em&gt;');
     const none = world({ found: { models: [], raw } }); none.bind(); none.E.aiKey.value = 'AIzaNEW1'; await press(none, 'aiSave');
     ok('a key that reaches no model that can talk: what the vendor listed, the first eight, and the hint', /That key reached Google, but nothing it returned can hold a conversation\. Google listed: <span class="err-raw">embed-0, .*embed-7 …<\/span>\. HINT$/.test(last(none)) && !last(none).includes('embed-8') && none.saved.length === 0, last(none));
     const empty = world({ found: { models: [], raw: [] } }); empty.bind(); empty.E.aiKey.value = 'AIzaNEW1'; await press(empty, 'aiSave');
