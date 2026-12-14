@@ -604,7 +604,13 @@ step('swap the inline payloads for the content loader', () => {
      shown INSTEAD of app.js. A normal build carries none of it. */
   const bankModules = NO_CONTENT
     ? '<script>\n' + ['zipread.js', 'bankpack.js', 'bankimport.js', 'bankstore.js']
-        .map(f => fs.readFileSync(path.join(ROOT, 'src', 'core', f), 'utf8')).join('\n') + '\n</script>\n'
+        .map(f => {
+          const source = fs.readFileSync(path.join(ROOT, 'src', 'core', f), 'utf8');
+          if (!PUBLIC) return source;
+          const code = require('./strip-comments').strip(source, true);
+          new (require('node:vm').Script)(code, { filename: f });
+          return code;
+        }).join('\n') + '\n</script>\n'
     : '';
   html = html.slice(0, openAt) + bankModules + LOADER + html.slice(closeAt + '</script>'.length);
 });

@@ -56,7 +56,7 @@ function folder(name, change = () => {}, options) {
   put('content/medical-heart-ba9876543210.glb')(d);
   fs.writeFileSync(path.join(d, 'app.js'), "window.HEART_SCAN_BASE='heart-scan/';\nwindow.SYSTOLE_PUBLIC=true;\n");
   fs.writeFileSync(path.join(d, '_headers'), "/*\n  Content-Security-Policy: default-src 'self'\n");
-  for (const file of ['privacy.html', 'terms.html', 'disclaimer.html', 'legal.css']) put('legal/' + file)(d);
+  for (const file of ['privacy.html', 'terms.html', 'disclaimer.html', 'legal.css']) put('legal/' + file, '<p>Contact team@example.org</p>')(d);
   change(d);
   return publicProblems(d, options);
 }
@@ -96,6 +96,10 @@ head('a folder is the public build, or says why not');
   ok('--allow-placeholders skips that check and no other', allowed.length === 0 &&
      says(folder('placeholder-allowed-worker', d => { put('legal/terms.html', '[owner to add contact address]')(d); put('_worker.js')(d); }, { allowPlaceholders: true }), /^_worker\.js ships/));
   ok('a filled-in contact line passes', folder('filled', filled('<p>Contact study@example.org</p>')).length === 0);
+  const blank = folder('blank', put('legal/privacy.html', '<p>Contact </p>'));
+  ok('an empty contact line blocks release', says(blank, /^legal\/privacy\.html needs a contact email/));
+  const noList = folder('nolist', put('manifest.webmanifest', '{"icons":[]}'));
+  ok('a manifest with an empty icon list blocks release', says(noList, /lists no icons/));
   const noIcon = folder('noicon', d => fs.rmSync(path.join(d, 'icons', 'icon-512.png')));
   ok('an icon the manifest names that is not on disk is named', says(noIcon, /^the manifest names the icon icons\/icon-512\.png, which is not in the build/), noIcon.join('; '));
   const noIcons = folder('noicons', d => fs.rmSync(path.join(d, 'icons'), { recursive: true }));

@@ -19,10 +19,9 @@ npm run build:public      # → build/public/dist, and build/public/public-sampl
 node scripts/serve.js 8080 build/public/dist   # not npm run serve, which serves dist/
 ```
 
-Until the owner has replaced the contact placeholder in `app/legal/` (step 4),
-the build above exits 1 after it has written. To look at the app meanwhile, add
-`--allow-placeholders` (`npm run build:public -- --allow-placeholders`); that
-build says so and is not what is deployed.
+Use the normal build for release. It checks each legal page for a contact
+email and refuses missing icons. The preview flag `--allow-placeholders`
+is for local previews only.
 
 `scripts/build-public.js` needs no export. It builds around an invented bank
 (`scripts/synthetic-export.js`) only because the build's inputs need a bank;
@@ -73,9 +72,9 @@ store reviewer.
    `verify-homepager` now measures Home with no pearl at four iPad sizes.
 4. **Public host — code complete.** The upload includes privacy, terms and
    medical disclaimer pages. The public Settings footer links to them.
-   The owner still needs to replace the contact placeholders in `app/legal/`,
-   confirm the effective date and choose the Home header byline. The default
-   keeps the name and credentials. To omit them from the header, use
+   The pages in `app/legal/` carry the approved contact email and retain
+   their original effective date. The default keeps the name and credentials.
+   To omit them from the header, use
    `npm run build:public -- --byline hide` instead of the build command below.
    The Settings copyright stays in place.
 
@@ -87,8 +86,7 @@ store reviewer.
    ```sh
    npx wrangler login
    npx wrangler pages project create systole-public --production-branch master
-   npm run build:public -- --byline keep
-   npx wrangler pages deploy build/public/dist --project-name systole-public
+   npm run build:public -- --byline keep && npx wrangler pages deploy build/public/dist --project-name systole-public
    ```
 
 5. **Android.** Use the public HTTPS site from step 4. Choose your permanent Android
@@ -164,8 +162,7 @@ store reviewer.
 
    ```sh
    export SYSTOLE_ANDROID_SHA256='paste-the-Play-app-signing-SHA-256-here'
-   npm run build:public -- --byline keep
-   npx wrangler pages deploy build/public/dist --project-name systole-public
+   npm run build:public -- --byline keep && npx wrangler pages deploy build/public/dist --project-name systole-public
    curl -i "https://${SYSTOLE_PUBLIC_HOST}/.well-known/assetlinks.json"
    ```
 
@@ -174,8 +171,10 @@ store reviewer.
 
    ```powershell
    $env:SYSTOLE_ANDROID_SHA256 = 'paste-the-Play-app-signing-SHA-256-here'
-   npm run build:public -- --byline keep
-   npx wrangler pages deploy build/public/dist --project-name systole-public
+   npm.cmd run build:public -- --byline keep
+   if ($LASTEXITCODE -ne 0) { throw "Public build failed" }
+   npx.cmd wrangler pages deploy build/public/dist --project-name systole-public
+   if ($LASTEXITCODE -ne 0) { throw "Pages deployment failed" }
    curl.exe -i "https://$env:SYSTOLE_PUBLIC_HOST/.well-known/assetlinks.json"
    ```
 
@@ -196,7 +195,9 @@ store reviewer.
 7. **Later.** A Claude key as well as a Gemini key in the public build
    (today only hosted Claude exists). The App Store via Capacitor, built on a
    Mac.
-   `verify-publicbudget-pure` measures the code-only shell like `verify-pwa` and awaits the owner's byte limit.
+   The owner chose reporting only for the public shell. Run
+   `node tests/verify-publicbudget-pure.js` for its current transfer size.
+   This decision leaves the private split build's limit unchanged.
 
 ## Rules that stay
 

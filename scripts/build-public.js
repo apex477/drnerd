@@ -104,8 +104,7 @@ function verifyOutput(dist, options) {
 }
 
 /* What makes a folder the public build, as problems; none means it is. Exported for tests/verify-public-pure.js.
-   { allowPlaceholders: true } skips only the owner-placeholder check: the suites that build the checked-in pages
-   (app/legal still asks the owner for a contact address) measure the rest of the shape. */
+   Local previews can keep the contact placeholder. All release builds need a contact email. */
 function publicProblems(dist, { allowPlaceholders = false } = {}) {
   const out = [];
   const has = rel => fs.existsSync(path.join(dist, rel));
@@ -115,16 +114,20 @@ function publicProblems(dist, { allowPlaceholders = false } = {}) {
     const rel = 'legal/' + name;
     if (!fs.statSync(path.join(dist, rel), { throwIfNoEntry: false })?.isFile()) out.push(rel + ' is missing');
   }
-  if (!allowPlaceholders)
-    for (const name of ['privacy.html', 'terms.html', 'disclaimer.html']) {
-      const left = read('legal/' + name).match(/\[owner to [^\]\n]*\]/i);
-      if (left) out.push('legal/' + name + ' still reads "' + left[0] + '": the owner fills it in app/legal/ before a public deploy');
+  for (const name of ['privacy.html', 'terms.html', 'disclaimer.html']) {
+    const page = read('legal/' + name);
+    const left = page.match(/\[owner to [^\]\n]*\]/i);
+    if (left) {
+      if (!allowPlaceholders) out.push('legal/' + name + ' still reads "' + left[0] + '": the owner fills it in app/legal/ before a public deploy');
+    } else if (!/<p>Contact\s+[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+<\/p>/i.test(page)) {
+      out.push('legal/' + name + ' needs a contact email');
     }
+  }
   /* build-pwa.js treats icons as optional (a failed drawing only logs), so the manifest and the iOS link can name
      files that are not there. A public host serves a 404 for each, and a TWA built from the manifest has no icon. */
   let manifest = null;
   try { manifest = JSON.parse(read('manifest.webmanifest')); } catch (_) { /* named below */ }
-  if (!manifest || !Array.isArray(manifest.icons)) out.push('manifest.webmanifest is missing, unreadable or lists no icons');
+  if (!manifest || !Array.isArray(manifest.icons) || !manifest.icons.length) out.push('manifest.webmanifest is missing, unreadable or lists no icons');
   else for (const icon of manifest.icons)
     if (typeof icon.src !== 'string' || !fs.statSync(path.join(dist, icon.src), { throwIfNoEntry: false })?.isFile())
       out.push('the manifest names the icon ' + icon.src + ', which is not in the build (node scripts/make-icons.js draws them)');
