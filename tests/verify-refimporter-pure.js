@@ -19,6 +19,7 @@ process.on('unhandledRejection', e => { console.log('  FAIL  the suite threw  â†
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { blankComments } = require('./_source.js');   // scans of this repository's own source read it through this (REVIEW-2026-12-14 finding 15)
 
 let passed = 0, failed = 0;
 const ok = (label, cond, detail = '') => {
@@ -143,7 +144,7 @@ function world(over = {}) {
 
   head('the page keeps the names, and hands the module every part it asks for');
   {
-    const app = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
+    const app = blankComments(fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8'));
     const lines = ['function refAbsorbImages(body, byPath, byName, report){ return RefImporter.absorb(body,byPath,byName,report,REF_IMPORTER_ENV); }',
       'function refImportText(){ return RefImporter.pick(REF_IMPORTER_ENV); }'];
     /* blobBytes and blobText moved here in E1 part 7n, as bytes() and text(); the page keeps each name as one line. */
@@ -168,7 +169,7 @@ function world(over = {}) {
     }
     const slot = app.indexOf('@@SLOT[src:src/app/refimporter.js]@@'), env = app.indexOf('const REF_IMPORTER_ENV={');
     ok('the module is slotted once, before the env and the names', app.split('@@SLOT[src:src/app/refimporter.js]@@').length === 2 && slot >= 0 && slot < env && env < app.indexOf(lines[1]));
-    const asked = [...new Set([...MOD.matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
+    const asked = [...new Set([...blankComments(MOD).matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
     const given = [...app.slice(env, app.indexOf(lines[1])).matchAll(/[{,]\s*(\w+):/g)].map(m => m[1]);
     const missing = asked.filter(k => !given.includes(k));
     ok('every part the module asks of env, the page\'s env gives', asked.length >= 9 && missing.length === 0, missing.join(', ') || `${asked.length} parts`);

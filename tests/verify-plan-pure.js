@@ -297,7 +297,7 @@ head('S7: the page\'s blueprint is the owner\'s, and empty until filled in');
   ctx.Blueprint.weights = { Alpha: 1 };
   const said = vm.runInContext('StudyPlan.readiness(' + JSON.stringify({ pool, srs: {}, chStats: { Alpha: { correct: 15, total: 20 } }, today: TODAY }) + ')', ctx);
   ok('readiness() asked with no blueprint reads the page\'s', said.score.state === 'ok', JSON.stringify(said.score));
-  const page = read('app/systole.html');
+  const page = require('./_source.js').blankComments(read('app/systole.html'));   // not a comment's copy of the slot (finding 15)
   const at = s2 => page.indexOf(s2);
   ok('the page writes it in once, before studyplan.js', page.split('@@SLOT[src:src/core/blueprint.js]@@').length === 2 && at('@@SLOT[src:src/core/blueprint.js]@@') < at('@@SLOT[src:src/core/studyplan.js]@@'));
 }
@@ -316,7 +316,8 @@ head('the days left to the exam, moved from the page (roadmap E1, the readers)')
      String(val(() => SP.daysLeft('2026-03-09', '2026-03-08'))));
   const none = [null, undefined, ''].map(x => JSON.stringify(val(() => SP.daysLeft(x, '2026-12-06')))).join(' ');
   ok('no exam date is no count', none === 'null null null', none);
-  const page = require('fs').readFileSync(require('path').join(__dirname, '..', 'app', 'systole.html'), 'utf8');
+  /* Through _source.js: a copy of the line inside a comment is not the page keeping it (REVIEW-2026-12-14 finding 15). */
+  const page = require('./_source.js').blankComments(require('fs').readFileSync(require('path').join(__dirname, '..', 'app', 'systole.html'), 'utf8'));
   const LINE = 'function examDaysLeft(){ return StudyPlan.daysLeft(S.examDate,todayISO()); }';
   ok('the page keeps examDaysLeft() as one line handing over S.examDate and today, defined once, and no copy of the count',
      page.split(LINE).length === 2 && page.split('function examDaysLeft(').length === 2 && !page.includes('FSRS.daysBetween(todayISO(),S.examDate)'), String(page.split(LINE).length - 1));

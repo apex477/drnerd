@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { blankComments } = require('./_source.js');   // scans of this repository's own source read it through this (REVIEW-2026-12-14 finding 15)
 
 let passed = 0, failed = 0;
 const ok = (label, cond, detail = '') => {
@@ -126,14 +127,14 @@ head('open: the fellow\'s words lead, their notes first');
 
 head('the page keeps the names, and hands the module every part it asks for');
 {
-  const app = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
+  const app = blankComments(fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8'));
   const lines = ['function groundedContext(userText,q,limit=6,budget=CTX_BUDGET*3){ return ApexContext.grounded(userText,q,limit,budget,APEX_CONTEXT_ENV); }',
     'function retrievedContext(userText,q){ return ApexContext.retrieved(userText,q,APEX_CONTEXT_ENV); }'];
   ok('groundedContext and retrievedContext are one line each into the module', lines.every(l => app.split(l).length === 2));
   const slot = app.indexOf('@@SLOT[src:src/core/apexcontext.js]@@'), fence = app.indexOf('function refBlock('), env = app.indexOf('const APEX_CONTEXT_ENV={');
   ok('the module is slotted once, after the fence it is handed and before the env and the two names',
      app.split('@@SLOT[src:src/core/apexcontext.js]@@').length === 2 && fence >= 0 && fence < slot && slot < env && env < app.indexOf(lines[0]));
-  const asked = [...new Set([...MOD.matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
+  const asked = [...new Set([...blankComments(MOD).matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
   const given = [...app.slice(env, app.indexOf(lines[0])).matchAll(/[{,]\s*(\w+):/g)].map(m => m[1]);
   const missing = asked.filter(k => !given.includes(k));
   ok('every part the module asks of env, the page\'s env gives', asked.length >= 9 && missing.length === 0, missing.join(', ') || `${asked.length} parts`);
@@ -168,7 +169,7 @@ head('the system prompt, moved from the page: the prompt first, the grounding ru
      && sha(grounded) === '91cdc7bc6a451a6f7db09a03e32b159db0c8f008bb56fbcf946f2dfc076ea7c8' && grounded.length === 6892,
      `open ${sha(open).slice(0, 12)}… ${open.length}, grounded ${sha(grounded).slice(0, 12)}… ${grounded.length}`);
   ok('the page keeps systemPrompt() as one line handing over AI_GROUNDED, SYSTEM and GROUNDED, defined once, with no copy of the joining',
-     raw.split(LINE).length === 2 && raw.split('function systemPrompt(').length === 2 && !raw.includes('SYSTEM+GROUNDED'), String(raw.split(LINE).length - 1));
+     blankComments(raw).split(LINE).length === 2 && blankComments(raw).split('function systemPrompt(').length === 2 && !blankComments(raw).includes('SYSTEM+GROUNDED'), String(blankComments(raw).split(LINE).length - 1));
 }
 
 head('moved from the page in E1, part 7p: what Apex is told of the fellow and the question, and the instruction a turn carries');
@@ -195,7 +196,7 @@ head('moved from the page in E1, part 7p: what Apex is told of the fellow and th
   ok('explain-only adds its rule after the prompt, and a format joins the two halves', J(C.instruction(QQ, '', true, (p, c) => [p, c], env())) === J(['SYSTEM\n\nExplain the supplied context concisely. No tools are available in this mode. Do not claim to search, save or change study state. If the supplied evidence is insufficient, say so.', '\n\nCTX qx']));
   const app = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
   const LINES = ['function aiCtx(q){ return ApexContext.ctx(q,APEX_CONTEXT_ENV); }', 'function apexInstruction(q,extra,explainOnly,format){ return ApexContext.instruction(q,extra,explainOnly,format,APEX_CONTEXT_ENV); }'];
-  ok('the page keeps both as one line into the module', LINES.every(l => app.split(l).length === 2), LINES.filter(l => app.split(l).length !== 2).join(' | '));
+  ok('the page keeps both as one line into the module', LINES.every(l => blankComments(app).split(l).length === 2), LINES.filter(l => blankComments(app).split(l).length !== 2).join(' | '));
   const envText = (app.match(/const APEX_CONTEXT_ENV=\{[\s\S]*?\};\n/) || [''])[0];
   const NEW = ['Profile', 'Memory', 'NOTES', 'BANK', 'AI', 'Vision', 'apexStanding', 'apexDid', 'systemPrompt', 'aiCtx'];
   const pc = { calls: [] }; vm.createContext(pc);
@@ -206,8 +207,8 @@ head('moved from the page in E1, part 7p: what Apex is told of the fellow and th
     return J([NEW.map(k => E[k]('q')), pc.calls]); } catch (err) { return 'THREW ' + err.message; } })();
   ok('APEX_CONTEXT_ENV, read from the page and run, lends the ten new names, undefined for a module the page lacks, and reaches each page function',
      ran === J([[undefined, 'M', 'N', 'B', 'A', 'V', 'apexStanding', 'apexDid', 'systemPrompt', 'aiCtx'], ['apexStanding []', 'apexDid ["q"]', 'systemPrompt []', 'aiCtx ["q"]']]).replace('[undefined', '[null'), ran);
-  const asked = [...new Set([...MOD.matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
-  const given = [...new Set([...envText.matchAll(/[{,]\s*(\w+)\s*:/g)].map(m => m[1]))].sort();
+  const asked = [...new Set([...blankComments(MOD).matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
+  const given = [...new Set([...blankComments(envText).matchAll(/[{,]\s*(\w+)\s*:/g)].map(m => m[1]))].sort();
   ok('and gives nothing the module does not ask for', J(asked) === J(given), J(given.filter(k => !asked.includes(k))));
 }
 

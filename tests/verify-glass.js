@@ -95,8 +95,14 @@ var S = {};
      module goes in front of the block, as its slot stands above it in the app. */
   const block = APP_HTML.slice(jsFrom, APP_HTML.indexOf(MEMORY, jsFrom));
   const js = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'page.js'), 'utf8') + '\n' + block;
-  ok('the tokens, rules and script were found, and are whole', /--gl-shine:/.test(tokens) && css.length > 2000 && /backdrop-filter/.test(css) &&
-     block.length > 300 && /--card-glass/.test(js) && /Page\.glassSync\(GLASS_ENV\)/.test(block) && /\}\)\(\);\s*$/.test(block), `css ${css.length}, script ${js.length} characters`);
+  /* What the content checks read: the same text with its comments blanked. The slices above cut at comments, so they are
+     taken from the raw text, and the fixture takes the raw text too; a check that a rule is, or is not, in the CSS or the
+     script reads these, so a comment quoting ":is()" is not the rule and a comment naming one is not it either
+     (REVIEW-2026-12-14 finding 15). */
+  const { blankComments } = require('./_source.js');
+  const tokensCode = blankComments(tokens), cssCode = blankComments(css), blockCode = blankComments(block), jsCode = blankComments(js);
+  ok('the tokens, rules and script were found, and are whole', /--gl-shine:/.test(tokensCode) && css.length > 2000 && /backdrop-filter/.test(cssCode) &&
+     block.length > 300 && /--card-glass/.test(jsCode) && /Page\.glassSync\(GLASS_ENV\)/.test(blockCode) && /\}\)\(\);\s*$/.test(blockCode), `css ${css.length}, script ${js.length} characters`);
   /* Functions, not strings, as the replacement: a "$'" in the css would
      otherwise be read as a replacement pattern. */
   const out = FIXTURE.replace(NAV, () => css + NAV).replace(MEMORY, () => js + MEMORY);
@@ -106,10 +112,10 @@ var S = {};
   ok('and the fixture took them where the app has them', out !== FIXTURE && out.includes(css) && out.includes(js));
 
   head('nothing the iPad\'s Safari 13.4 cannot parse, and nothing outside High contrast\'s reach');
-  ok('no :is(), no inset shorthand, no color-mix()', !!css && !/:is\(|[;{\s]inset:|color-mix\(/.test(css));
-  const blurs = (css.match(/(^|[^-])backdrop-filter:/g) || []).length, wk = (css.match(/-webkit-backdrop-filter:/g) || []).length;
+  ok('no :is(), no inset shorthand, no color-mix()', !!css && !/:is\(|[;{\s]inset:|color-mix\(/.test(cssCode));
+  const blurs = (cssCode.match(/(^|[^-])backdrop-filter:/g) || []).length, wk = (cssCode.match(/-webkit-backdrop-filter:/g) || []).length;
   ok('every backdrop blur carries its -webkit- twin', blurs > 0 && blurs === wk, `${blurs} blur, ${wk} -webkit-`);
-  const selectors = css.replace(/@keyframes[^{]*\{[^{}]*\{[^}]*\}[^{}]*\{[^}]*\}\s*\}/g, '')
+  const selectors = cssCode.replace(/@keyframes[^{]*\{[^{}]*\{[^}]*\}[^{}]*\{[^}]*\}\s*\}/g, '')
     .replace(/@media[^{]*\{/g, '').split('}').map(r => r.split('{')[0]).join(',').split(',')
     .map(s => s.trim()).filter(s => s && !/^(:root|html\[data-theme="dark"\]|html:not\(\[data-theme\]\))$/.test(s));
   const loose = selectors.filter(s => !s.startsWith('html:not([data-palette="contrast"]) '));
