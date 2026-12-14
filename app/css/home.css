@@ -146,7 +146,8 @@ body.on-home .ai-fab{bottom:max(14px,var(--sab))}
 /* A ring of their own when the keyboard reaches them (the global 2.5px ring sat on the gradient's edge and took its 6px
    radius), and in High contrast each card is the palette's plain card with a strong edge: the four hues are literals that
    no palette restates, and a glow under white words is not what that palette is for (docs/UI-REVAMP.md, D). */
-.lab-card:focus-visible{outline:3px solid var(--accent-2);outline-offset:3px;border-radius:24px}
+/* --teal, as the global ring: --accent-2 is a light sky blue, about 2.5:1 on Daylight's page, under the 3:1 a ring needs. */
+.lab-card:focus-visible{outline:3px solid var(--teal);outline-offset:3px;border-radius:24px}
 html[data-palette="contrast"] .lab-card{background:var(--card);border:2px solid var(--border3);box-shadow:none}
 html[data-palette="contrast"] .lab-card::after{display:none}
 @media(prefers-reduced-motion:reduce){

@@ -1220,6 +1220,79 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   ok('None takes the scene away, and Home is as it was', !noWall.canvas && !noWall.cls && noWall.state === 'none' && noWall.saved === 'none', JSON.stringify(noWall));
   await still('Home without a wallpaper');
 
+  head('the capsule and the lab tiles: the review of the revamp\'s phases 0 to 4 (T5.6)');
+  /* What the December review of the revamp's first phases found (docs/UI-REVAMP.md, T5.6), one check each. A precondition
+     wait, never the claim: the screen at rest. */
+  /* The live-wallpaper section leaves reduced motion on. Under it the indicator has no transition and a screen change no
+     view transition, so the first and fourth defects cannot show: this block runs with motion allowed, and puts back what
+     it found. */
+  const reducedWas = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  try {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    const rest = async l => { await settled(page, () => !window.__vtLive && !homeTween, { label: l }); await quiet(page); };
+    await page.evaluate(() => goMemory()); await rest('Memory');
+    /* buildNav draws a fresh indicator on every render: placed with its transition on, it grew from the capsule's left edge
+       each time, the lit item unmoved. */
+    const redraw = await page.evaluate(() => new Promise(res => { renderNow(); requestAnimationFrame(() => {
+      const i = document.querySelector('#gnav .gnav-ind'); res({ lit: !!document.querySelector('#gnav [aria-current="page"]'), moving: i ? i.getAnimations().map(a => a.transitionProperty) : null, w: i ? Math.round(i.getBoundingClientRect().width) : 0 }); }); }));
+    ok('Memory redrawn: the lit capsule stays where it is, nothing animates, and it is drawn at its width', redraw.lit && Array.isArray(redraw.moving) && redraw.moving.length === 0 && redraw.w > 0, JSON.stringify(redraw));
+    /* A glide passes pages that are not the target: they lit the capsule, folded the search and hid the back buttons on the way. */
+    let glide;
+    {
+    await page.evaluate(() => goHome()); await rest('Home'); await page.evaluate(() => homeGo(2, false)); await rest('Labs');
+    glide = await page.evaluate(() => new Promise(res => { const seq = [], gnav = [];
+      document.querySelector('#gnav [data-go="brain"]').click();
+      const t = () => { const g = document.getElementById('gnav'), v = g && !g.hidden ? ((g.querySelector('[aria-current="page"]') || {}).dataset || {}).go || 'none' : 'hidden';
+        if (seq[seq.length - 1] !== v) seq.push(v); const h = document.body.classList.contains('has-gnav'); if (gnav[gnav.length - 1] !== h) gnav.push(h);
+        if (homeTween) requestAnimationFrame(t); else res({ seq, gnav, glided: !!(homeLastGo && homeLastGo.glide) }); };
+      requestAnimationFrame(t); }));
+    await rest('Brain');
+    }
+    ok('Labs to Brain by the capsule: it lights Brain alone through the whole glide, and stays shown', glide.glided && glide.seq.join() === 'brain' && glide.gnav.join() === 'true', JSON.stringify(glide));
+    /* Home's bar was still styled for Home when the capsule measured its room on the way out, so a screen reached from Home
+       could keep a capsule too wide for it. 748 and 760 were where the verdicts differed, the session score showing. */
+    await page.evaluate(() => { S.sessionTotal = 10; S.sessionCorrect = 7; });
+    try {
+      for (const w of [748, 760]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        const fit = () => page.evaluate(() => { const g = document.getElementById('gnav'); return g ? (g.hidden ? 'hidden' : g.classList.contains('compact') ? 'compact' : 'labels') : 'none'; });
+        await page.evaluate(() => { homePage = 2; goHome(); }); await rest(w + ': Labs');
+        await page.evaluate(() => goMemory()); await rest(w + ': Memory from Labs'); const fromHome = await fit();
+        await page.evaluate(() => goStudy()); await rest(w + ': Chapters'); await page.evaluate(() => goMemory()); await rest(w + ': Memory from Chapters'); const fromChapters = await fit();
+        ok(`${w}px, the session score showing: Memory reached from Home has the capsule it has reached from Chapters`, fromHome !== 'none' && fromHome === fromChapters, JSON.stringify({ fromHome, fromChapters }));
+      }
+    } finally { await page.evaluate(() => { S.sessionTotal = 0; S.sessionCorrect = 0; }); await page.setViewportSize({ width: 1180, height: 820 }); }
+    /* From another screen, the new header's item takes focus, not the old one the redraw removes. */
+    await page.evaluate(() => goStudy()); await rest('Chapters');
+    await page.focus('#gnav [data-go="labs"]'); await page.keyboard.press('Enter'); await rest('Labs from Chapters');
+    const focus = await settled(page, () => { const a = document.activeElement; return a && a.closest && a.closest('#gnav') && a.dataset.go === 'labs' ? { ok: true } : null; }, { timeout: 4000, label: 'focus on the capsule' }).then(() => ({ ok: true }), () => page.evaluate(() => { const a = document.activeElement; return { ok: false, screen: S.screen, page: homePage, active: a === document.body ? 'body' : a.tagName + '.' + a.className }; }));
+    ok('Chapters, the capsule\'s Labs pressed by keyboard: Home opens on Labs and focus is on the new capsule\'s Labs', focus.ok && await page.evaluate(() => S.screen === 'home' && homePage === 2), JSON.stringify(focus));
+    /* Contrast on what is drawn, a focus ring (3:1, WCAG 1.4.11) and each tool's icon (3:1, a graphic) on the wash it sits on. */
+    const themeWas = await page.evaluate(() => S.theme);
+    try {
+      for (const theme of ['daylight', 'midnight', 'contrast']) {
+        await page.evaluate(t => setTheme(t), theme); await page.evaluate(() => { homePage = 2; goHome(); }); await rest(theme + ': Labs');
+        await page.keyboard.press('Shift');
+        const c = await page.evaluate(() => {
+          const rgba = c => { const m = c.match(/[\d.]+/g).map(Number), col = /^color\(/.test(c); return [...m.slice(0, 3).map(x => col ? x * 255 : x), m.length > 3 ? m[3] : 1]; };
+          const L = ([r, g, b]) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+          const ratio = (a, b) => { const x = L(a), y = L(b); return +((Math.max(x, y) + .05) / (Math.min(x, y) + .05)).toFixed(2); };
+          const opaque = el => { while (el) { const v = rgba(getComputedStyle(el).backgroundColor); if (v[3] === 1) return v; el = el.parentElement; } return [255, 255, 255, 1]; };
+          const card = document.querySelector('#homePage2 .lab-card'); card.focus({ preventScroll: true });
+          const ring = card.matches(':focus-visible') ? ratio(rgba(getComputedStyle(card).outlineColor), opaque(card.parentElement)) : null;
+          const icons = {};
+          for (const d of document.querySelectorAll('#homePage2 .lab-doors .door')) { const ic = d.querySelector('.door-ic'); if (!ic) continue;
+            const w = rgba(getComputedStyle(ic).backgroundColor), base = opaque(d);
+            icons[d.dataset.action] = ratio(rgba(getComputedStyle(ic).color), base.slice(0, 3).map((v, i) => v * (1 - w[3]) + w[i] * w[3])); }
+          card.blur(); return { theme: themeDef().id, ring, icons };
+        });
+        const low = Object.entries(c.icons).filter(([, r]) => r < 3);
+        ok(`${theme}: a lab card's keyboard ring is 3:1 on the page, and every tool's icon 3:1 on its tile`, c.theme === theme && c.ring !== null && c.ring >= 3 && Object.keys(c.icons).length >= 4 && low.length === 0, JSON.stringify(c));
+      }
+    } finally { await page.evaluate(t => setTheme(t), themeWas); }
+  } finally { await page.emulateMedia({ reducedMotion: reducedWas ? 'reduce' : 'no-preference' }); }
+
   head('the review on Brain');
 
   /* Home's session strip, with its Start, Continue and Review, is gone (the owner's choice, November 2026); what is due is

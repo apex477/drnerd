@@ -97,7 +97,7 @@ behind it.
    `aspect-ratio`, `translate` or `:has`; decorative wrappers `pointer-events:none`. Verified by `verify-floor-css-pure` and `verify-floor`.
 2. **Every `:hover` inside `@media (hover:hover)`** (`verify-hover-pure`, `verify-taps`); `pointer:coarse` and `any-hover` are not allowed guards.
 3. **Shell budget** gzip(index.html) + gzip(app.js) < 288 KiB (since raised to 300 KiB, then 320 KiB, then 340 KiB; `tests/verify-pwa.js`). This plan is estimated at +2 to 2.5 KiB gzipped (4
-   pessimistic; CSS compresses about 0.24, JS about 0.3). T0.1 measured 278,756 B on the synthetic build, about 15.8 KiB under the cap
+   pessimistic; CSS compresses about 0.24, JS about 0.3). T0.1 measured the synthetic build under the cap (`docs/validation/ui-revamp-baseline.json`)
    (the real build may differ); the cap is owner-approved, so it is not raised. Offsets: merge the three `.door` layers (about 0.5 KB); delete the aurora gradient if you choose to drop it
    (about 0.2 KB); trim the `.door` entries at `nav.css:156-176` only together with `verify-glass`, which pins them.
 4. **Pinned tests.** `verify-homescreen-pure` pins the Labs markup by regex; `verify-homepager` requires every landing page to fit at 1180x820,
@@ -168,8 +168,8 @@ toolbar. So:
 - **Width is the risk.** The header is `max-width: --measure` (780/900/960 px) with 20 px padding; the brand takes about 165 px and the right-hand buttons 130-330 px.
   Brain and Labs wear Home's header, whose search is a wide pill (`min-width: 280px` from 1000 px), so the centre is smallest there; `body.has-gnav` can collapse that
   pill to an icon. T0.1 measures the free centre per screen at 744, 820, 1024 and 1180 px, with and without the session pill, and `verify-homepager` checks that the
-  capsule clears the brand and the buttons at the tested widths. Measured in T0.1: inner screens leave 379-799 px free at 744-1180 px wide; Brain and Labs leave 223-427 px, and only
-  111-315 px with the session score showing (tightest at 744 and 1024 wide), so there the search pill must collapse or the capsule go icon-only.
+  capsule clears the brand and the buttons at the tested widths. Measured in T0.1 (`docs/validation/ui-revamp-baseline.json`): Brain and Labs leave less room than the inner screens, and least
+  with the session score showing (tightest at 744 and 1024 wide), so there the search pill must collapse or the capsule go icon-only.
 - **Look (Hybrid).** A translucent capsule on the bar with no backdrop-filter of its own (the bar is already 92% opaque and blurred): tinted fill, 1 px rim, inner top
   highlight. The active item is a sliding capsule (`transform`, `--spring`) with an accent glow; you pick the indicator variant from the V5 reel (dot, spotlight, bulge
   outline) in the preview. The bulge outline is the costly one (an inline SVG path, probably a floor-table row); the preview prices all three. It must read on both
@@ -280,7 +280,15 @@ check whose FAIL evidence matters (the default for real work).
 - T5.5: `DESIGN-HANDOFF.md` and `ROADMAP-NOTES.md` record the capsule and what landed.
 - T5.6: `/code-review high` on this branch's diff (the `--card2` fix, T3.6, T5.1, T5.2). It found the glass budget blind to anything with
   `pointer-events:none` and to glass carried by a moving ancestor, and no browser suite still tapping the real back buttons, which phones
-  rely on. All three are fixed, with smaller points. Phases 0 to 4, merged earlier, were not reviewed again.
+  rely on. All three are fixed, with smaller points. Phases 0 to 4, merged earlier, were reviewed on 15 December 2026 (below).
+  Phases 0 to 4 (T0.1 to T4.2, ten commits of 23 November) had their `/code-review high` on 15 December 2026, as they stand on
+  master. It found eight: a fresh capsule indicator grew in from the left on every render; a glide lit each page it passed, so the
+  capsule, the search and the back buttons flickered; leaving Home, the capsule measured its room in Home's bar, so at 748 and
+  760 px with the session score a screen reached from Home kept a capsule too wide for it; the capsule's Brain or Labs pressed from
+  another screen focused a button the redraw then removed; the lab cards' keyboard ring was under 3:1 on Daylight's page; Memory's
+  violet icon was under 3:1 on its tile in Midnight and High contrast; figures quoted here from the baseline had no guard; and the
+  baseline tool swallowed a failed theme switch. All eight are fixed; `verify-homepager` holds the first six, each check seen to
+  fail on master's build.
   The last of the revamp, #721 (T3.4, T2.4, T4.2), had its own `/code-review high` on 14 December 2026 at `a8f17fb`. It found no
   defect in the app; it found three checks or notes that claim more than they measure, and two smaller points: the note credits the
   capsule's contrast to `verify-contrast`, which #603 deleted; the "largest text size" check changes `data-read`, which no bar rule
@@ -379,7 +387,7 @@ npm test && SYSTOLE_ENGINE=webkit npm test        # WebKit only in CI from this 
 - **Header width**: the capsule only fits where the header's free centre allows; T0.1 measures it, and below 700 px v1 shows nothing. Brain and Labs (Home's header) are the tightest.
 - **Placement deviates from "floating"**: the default is a capsule in the header band for the reasons in C; the preview shows both so you can overrule.
 - **Tiles without blur** deviate from "frosted tiles": deliberate (content layer, six fewer blurred surfaces), and flagged in the preview.
-- **Shell budget**: T0.1 measured about 15.8 KiB of headroom on the synthetic build (the real build may differ); offsets listed in the constraints; the cap is not raised.
+- **Shell budget**: T0.1 measured the synthetic build's headroom (`docs/validation/ui-revamp-baseline.json`; the real build may differ); offsets listed in the constraints; the cap is not raised.
 - **Both undefined variables change pixels**: restoring Home's aurora changes Home, and `--font-serif` changes the Progress title; they are your decisions (T0.3) and separate PRs.
 - **WebKit is CI-only here**: expect one or two CI round trips; real-iPad confirmation is yours.
 - **Building can substitute for studying** (the discovery doc's primary risk): do T5.8 early, and use the preview as the thing to try in a real session.
