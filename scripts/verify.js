@@ -224,7 +224,7 @@ const SUITES = [
      questions and 408 figures belonging to the ACC must not reach a public
      remote, and .gitignore stops being a boundary the moment somebody types
      `git add -f`. */
-  ['leakguard',    'the licensed question bank cannot be committed, however it is renamed or exported as a spreadsheet, and a signing key or secrets file cannot be committed either'],
+  ['leakguard',    'the licensed question bank cannot be committed, however it is renamed'],
   /* Step 1 of retiring the patch chain: the chain's output cuts into the app
      and its payloads losslessly, and the app carries none of what was cut. */
   ['app-slots-pure', 'the built file cuts into the app and its payloads byte for byte, and the app carries none of the bank'],

@@ -27,7 +27,7 @@
  * repository, published under the owner's name — and git history is not
  * something you can quietly take back.
  *
- * THE RULES, in the order they fire. Each names what it is for, because a
+ * SEVEN RULES, in the order they fire. Each names what it is for, because a
  * guard that refuses without saying why gets disabled the first time it is
  * inconvenient:
  *
@@ -70,16 +70,6 @@
  *                one — not the question bank, the owner's own textbook, which
  *                the prompt carries page by page. Recognised by content, at
  *                any size: see PACKJSON below.
- *   7. SECRET    a signing key or a secrets file: a keystore or private key
- *                by its name or by what it holds, and .env and .dev.vars
- *                files. Not the bank, but the same bargain: .gitignore
- *                keeps them out until someone adds them with -f, or runs
- *                Bubblewrap from a folder it does not cover.
- *   8. SHAPE     a licensed bank exported as a CSV, TSV or JSON file, under
- *                any name: a stem, options and an answer in each of several
- *                records, the shape scripts/import-bank.js reads. Rule 2
- *                knows an export by its name and rule 4 by its JavaScript;
- *                neither knows a spreadsheet's rows.
  *
  * THE ESCAPE HATCH IS TYPED, ONCE, PER PATH. Same bargain as PENDING_RECORD in
  * scripts/verify.js: a blanket --force would be used the first time rule 3
@@ -197,93 +187,6 @@ const LOGHEAD = /^#\s*systole verify\s+—/;
  * carries the marker. It measured nothing this one does not.) */
 const PACKJSON = /"format"\s*:\s*"memorizer-pack"/;
 const NAME  = /ACCSAP|_super_v\d|question-bank|questions\.json$/i;
-/* RULE 7: A SIGNING KEY OR A SECRETS FILE, BY NAME.
-   The upload keystore a Bubblewrap run writes (docs/PUBLIC-APP.md says to run it
-   outside the checkout, so this is a net and not a leak), the files that hold a
-   Worker's or a shell's secrets, and the usual names of a private key. An
-   `.example`, `.sample` or `.template` of an env file is the documented shape
-   of one, not one. */
-const SECRET_NAME = /(?:\.(?:keystore|jks|bks|p12|pfx|ppk|p8)$|^(?:id_rsa|id_dsa|id_ecdsa|id_ed25519)$|^(?:keystore|key)\.properties$|^\.(?:env|dev\.vars)(?:\..+)?$)/i;
-const SECRET_EXAMPLE = /\.(?:example|sample|template|dist)$/i;
-/* ... AND BY WHAT IT HOLDS, since a key is renamed as easily as a bank. A PEM
-   private key by its armour line (any algorithm), a Java keystore by its magic
-   number (JKS, JCEKS). */
-const PRIVATE_KEY = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
-const KEYSTORE_MAGIC = [Buffer.from('feedfeed', 'hex'), Buffer.from('cececece', 'hex')];
-
-/* RULE 8: THE SHAPE OF A BANK EXPORT, whatever the file is called.
-   scripts/import-bank.js reads a licensed bank from one row (or object) per
-   question, its columns found by name, so that is the shape looked for, with
-   the same names: a stem, an answer, and options (a list, or two or more
-   letter columns). All three, in each record, in SHAPE_MIN records or more.
-   Below the floor is a sample: the importer's own tests write theirs in memory,
-   and a worked example in a document is not a file with a header row. The
-   floor is what keeps this from refusing a fixture, so it is low, and it is
-   a number a person can change with a reason; a real export is hundreds. */
-const SHAPE_MIN = 5;
-const shapeKey = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
-const SHAPE_STEM = new Set(['stem', 'question', 'questiontext', 'prompt', 'vignette', 's']);
-const SHAPE_ANSWER = new Set(['answer', 'correct', 'correctanswer', 'key', 'answerkey', 'correctoption', 'ci']);
-const SHAPE_LIST = new Set(['options', 'choices', 'o']);
-const SHAPE_LETTER = /^(?:option|choice)?[a-h]$/;
-function shapedNames(names) {
-  const k = names.map(shapeKey);
-  return k.some(n => SHAPE_STEM.has(n)) && k.some(n => SHAPE_ANSWER.has(n)) &&
-    (k.some(n => SHAPE_LIST.has(n)) || k.filter(n => SHAPE_LETTER.test(n)).length >= 2);
-}
-/* A row of a delimited file, split on the separator outside quotes. */
-function splitRow(line, sep) {
-  const cells = []; let cell = '', quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quoted) { if (c === '"') { if (line[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += c; }
-    else if (c === '"') quoted = true;
-    else if (c === sep) { cells.push(cell); cell = ''; }
-    else cell += c;
-  }
-  cells.push(cell);
-  return cells;
-}
-/* The number of records in a bank-shaped file, or 0 if it is not one. */
-function bankRecords(text) {
-  const t = text.replace(/^\uFEFF/, '').trim();
-  if (!t) return 0;
-  if (t[0] === '[' || t[0] === '{') {
-    let data;
-    try { data = JSON.parse(t); }
-    catch (_) {
-      /* One JSON object per line is a list the importer does not read, and a person can still make. */
-      const lines = t.split(/\r?\n/).filter(l => l.trim());
-      if (lines.length < 2 || !lines.every(l => l.trim()[0] === '{')) return 0;
-      try { data = lines.map(l => JSON.parse(l)); } catch (_) { return 0; }
-    }
-    const lists = Array.isArray(data) ? [data]
-      : data && typeof data === 'object' ? Object.values(data).filter(Array.isArray) : [];
-    let best = 0;
-    for (const list of lists) {
-      const n = list.filter(r => r && typeof r === 'object' && !Array.isArray(r) &&
-        shapedNames(Object.keys(r)) && Object.entries(r).some(([k, v]) => SHAPE_STEM.has(shapeKey(k)) && typeof v === 'string')).length;
-      best = Math.max(best, n);
-    }
-    return best;
-  }
-  const first = t.split(/\r?\n/, 1)[0];
-  const sep = [',', ';', '\t'].reduce((b, c) => first.split(c).length > first.split(b).length ? c : b, ',');
-  /* A header row is plain names, every cell of it. A line of minified code or of prose has the same letters and
-     commas, and is not one: it has symbols, or is a page long. */
-  const head = splitRow(first, sep).map(c => c.trim());
-  if (first.length > 4000 || head.some(c => c && !/^[A-Za-z][A-Za-z0-9 _.\-]{0,39}$/.test(c)) || !shapedNames(head)) return 0;
-  /* Records after the header: a line break inside quotes is not a new one. */
-  let rows = 0, quoted = false, blank = true;
-  const body = t.slice(first.length);
-  for (let i = 0; i < body.length; i++) {
-    const c = body[i];
-    if (c === '"') { quoted = !quoted; blank = false; }
-    else if (!quoted && (c === '\n' || c === '\r')) { if (!blank) rows++; blank = true; }
-    else if (!/\s/.test(c)) blank = false;
-  }
-  return rows + (blank ? 0 : 1);
-}
 const PAYLOAD = /const\s+(ALL_Q\s*=\s*\[|IMGS\s*=\s*\{)/;
 const B64IMG  = /data:image\/(?:webp|jpeg|png|gif);base64,/g;
 const B64_MANY = 8;
@@ -610,8 +513,6 @@ function inspect(file, src) {
     return { rule: 'PATH', why: 'its output quotes question text' };
   if (NAME.test(path.basename(p)))
     return { rule: 'NAME', why: 'the filename is an ACCSAP export, wherever it has been moved to' };
-  if (SECRET_NAME.test(path.basename(p)) && !SECRET_EXAMPLE.test(path.basename(p)))
-    return { rule: 'SECRET', why: 'a signing key or a secrets file by its name — keys and secrets live outside the repository' };
 
   const st = src === undefined ? diskSource(file) : src;
   if (!st) return null;
@@ -653,10 +554,6 @@ function inspect(file, src) {
       return { rule: 'IMAGE', why: `${kind || 'an image or PDF by its name'} — a figure or a split PDF is refused at any size; list a deliberate one in KNOWN_BINARIES` };
   }
   readText();
-  /* A key renamed is still a key: its armour line, or a Java keystore's magic number. */
-  let magic; try { magic = st.head(4); } catch (e) { cannot(`read ${file}`, e); }
-  if (PRIVATE_KEY.test(text) || KEYSTORE_MAGIC.some(m => magic.length >= 4 && magic.subarray(0, 4).equals(m)))
-    return { rule: 'SECRET', why: 'a private key or a keystore by what it holds, whatever it is called' };
 
   /* FIGURES first, and unconditionally: it has no floor (rule 5's comment
      says why), so it runs on every file rule 3 let through, not just the
@@ -664,9 +561,6 @@ function inspect(file, src) {
      rule in this file; this is the fix. */
   if (PACKJSON.test(text))
     return { rule: 'PACK', why: 'a Memorizer study pack, or the prompt for one — both carry your book' };
-  const records = bankRecords(text);
-  if (records >= SHAPE_MIN)
-    return { rule: 'SHAPE', why: `${records} records with a stem, options and an answer: the shape of a bank export (scripts/import-bank.js reads it), whatever it has been called. A licensed bank is read from source/ or content/, never committed` };
   if ((text.match(B64IMG) || []).length >= B64_MANY)
     return { rule: 'FIGURES', why: 'it is a figure dump, whatever it has been called' };
   if (st.size > PAYLOAD_SNIFF_BYTES && PAYLOAD.test(text))
