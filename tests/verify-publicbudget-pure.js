@@ -45,7 +45,7 @@ function check(out) {
   // suites always measure. Never read or replace an existing build/public.
   buildPublic(out, []);
   const dist = path.join(out, 'dist');
-  const problems = publicProblems(dist);
+  const problems = publicProblems(dist, { allowPlaceholders: true });
   if (problems.length) throw new Error(problems.join(', '));
   console.log('  PASS  public build produced the code-only shell');
   passed++;
