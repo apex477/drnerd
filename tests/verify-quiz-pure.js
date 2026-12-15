@@ -190,6 +190,17 @@ head('the review ratings');
   ok('and the flag in the prompt, with no other action', html.includes('<div class="rate-flag"><button class="btn btn-flag" id="qFlag"') && actions(html).length === 0, J(actions(html)));
   ok('once rated, no ratings', !draw({ mode: 'due', answered: true, answers: { 0: { rated: true } } }).includes('rate-prompt'));
   ok('not in practice', !draw({ mode: 'all', answered: true }).includes('rate-prompt'));
+  /* A review's miss answered Certain (src/core/weaklist.js): Again is its one rating, and the prompt says it comes back. */
+  const rateBtns = h => [...h.matchAll(/data-action="rateReview" data-grade="(\d+)"/g)].map(m => m[1]);
+  const sure = draw({ mode: 'due', answered: true, selected: 0, answers: { 0: { selected: 0, rated: false, cf: 3 } } });
+  ok('a review\'s miss answered Certain: Again only, and the prompt says why and that it comes back',
+     J(rateBtns(sure)) === J(['1']) && sure.includes('Certain, and wrong: this is rated Again, and comes back before this review ends.'), J(rateBtns(sure)));
+  const lessSure = draw({ mode: 'due', answered: true, selected: 0, answers: { 0: { selected: 0, rated: false, cf: 2 } } });
+  const sureRight = draw({ mode: 'due', answered: true, selected: 1, answers: { 0: { selected: 1, rated: false, cf: 3 } } });
+  ok('a miss answered less sure, or a right answer answered Certain, keeps every rating',
+     J(rateBtns(lessSure)) === J(['1', '3']) && J(rateBtns(sureRight)) === J(['1', '3']) && !lessSure.includes('Certain, and wrong'), J([rateBtns(lessSure), rateBtns(sureRight)]));
+  const retried = draw({ mode: 'due', questions: [question('q1'), question('q2'), question('q1')], qIdx: 2, answered: true, selected: 0, answers: { 2: { selected: 0, rated: false, cf: 3 } } });
+  ok('its retry in the review is not rated again: no ratings, and Next to move on', !retried.includes('rate-prompt') && actions(retried).includes('nextQ'), J(actions(retried)));
 }
 
 head('the actions and the keys');
@@ -387,6 +398,9 @@ head('answering and moving through a quiz (docs/ROADMAP.md, E1)');
   ok('a right answer is not dealt again', w.S.questions.length === 3);
   const noRetry = ['due', 'exam', 'mockreview'].map(mode => { const x = make({ S: { mode } }); W.select(doc, 0, x.env); return x.S.questions.length; });
   ok('nor is a miss in a review, a mock block or its review', J(noRetry) === J([3, 3, 3]), J(noRetry));
+  /* Except a review's miss answered Certain (Memorizer's rateWith). */
+  const byCf = [3, 2, null].map(cf => { const x = make({ S: { mode: 'due', answers: { 0: { cf } } } }); W.select(doc, 0, x.env); return x.S.questions.map(q => q.id).join(','); });
+  ok('a miss in a review answered Certain is dealt once more at the end; a less sure one is not', J(byCf) === J(['q0,q1,q2,q0', 'q0,q1,q2', 'q0,q1,q2']), J(byCf));
   w = make({ S: { questions: [Q(0), Q(1), Q(2), Q(0)], qIdx: 3, quizTotal: 3, quizCorrect: 2 }, LOG: [{ q: 'q0', why: null }] }); W.select(doc, 0, w.env);
   ok('the question dealt again is answered but not counted, logged or carded, and not dealt a third time',
     w.S.quizTotal === 3 && w.S.quizCorrect === 2 && w.S.answered === true && J(w.S.answers[3]) === J({ selected: 0, rated: false, cf: null }) && !w.log.some(l => /^(record|seed) /.test(l)) && w.S.questions.length === 4, J(w.log.slice(0, 3)));
@@ -557,6 +571,11 @@ head('rating the answer on screen (docs/ROADMAP.md, E1)');
   w = make({ S: { qIdx: 5 } }); W.rate(3, w.env);
   ok('rate() before answering, a second time, or with no question on screen: nothing', notYet === 0 && twice === 0 && w.log.length === 0, [notYet, twice, w.log.length].join(' '));
   const names = new Set(); const a = make(); W.rate(3, new Proxy(a.env, { get: (t, k) => { names.add(String(k)); return t[k]; } }));
+  w = make({ S: { mode: 'due', questions: [{ id: 'q0', ci: 1 }, { id: 'q1' }], answers: { 0: { selected: 0, rated: false, cf: 3 } } } }); W.rate(4, w.env);
+  ok('rate() of a review\'s miss answered Certain is Again, whatever was pressed (the voice session and the keys come here too)',
+     w.log[2] === 'logReview q0 1 false review' && w.log.indexOf('preview {"due":"old"} 1 q0') > -1, J(w.log.slice(2, 4)));
+  w = make({ S: { mode: 'due', questions: [{ id: 'q0', ci: 1 }, { id: 'q0', ci: 1 }], qIdx: 1, answers: { 1: { selected: 0, rated: false, cf: 3 } } } }); W.rate(1, w.env);
+  ok('rate() of a retry: nothing, since its first answer was rated', w.log.length === 0, J(w.log));
   ok('rate() asks the env for ten names and no other', J([...names].sort()) === J(['logRated', 'logReview', 'next', 'observe', 'preview', 'progress', 'save', 'state', 'streak', 'today']), J([...names].sort()));
   const raw = fs.readFileSync(path.join(__dirname, '..', 'app', 'systole.html'), 'utf8');
   const page = blankComments(raw), count = t => page.split(t).length - 1, SLOT = '@@SLOT[src:src/app/quiz.js]@@';

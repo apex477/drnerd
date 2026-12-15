@@ -62,6 +62,19 @@ head('a miss is dealt again once');
   ok('but a miss with a retry after it is dealt again after that', W.shouldRetry(deck(['a', 'b', 'c', 'a']), 2, 'all', false));
 }
 
+head('a review deals again a miss answered Certain (Memorizer\'s rateWith)');
+{
+  const d = deck(['a', 'b', 'c']);
+  ok('Certain is Calib\'s band 3', W.CERTAIN === 3 && require('../src/core/calib.js').Calib.BANDS.find(b => b.id === W.CERTAIN).label === 'Certain');
+  ok('a review\'s first-showing miss answered Certain is dealt again', W.shouldRetry(d, 1, 'due', false, 3));
+  ok('one answered less sure, or with no band, is not', [0, 1, 2, null, undefined].every(cf => !W.shouldRetry(d, 1, 'due', false, cf)));
+  ok('nor a right answer, a mock block or its review, Certain or not', !W.shouldRetry(d, 1, 'due', true, 3) && ['exam', 'mockreview'].every(m => !W.shouldRetry(d, 1, m, false, 3)));
+  ok('a practice deck deals a miss again however sure', [0, 3, null].every(cf => W.shouldRetry(d, 1, 'all', false, cf)));
+  ok('and the rules for a retry hold: not the last question, not the retry itself', !W.shouldRetry(d, 2, 'due', false, 3) && !W.shouldRetry(deck(['a', 'b', 'c', 'b']), 3, 'due', false, 3));
+  ok('certainMiss: a review\'s miss answered Certain, and nothing else', W.certainMiss('due', false, 3) && !W.certainMiss('due', true, 3) &&
+     !W.certainMiss('due', false, 2) && !W.certainMiss('all', false, 3) && !W.certainMiss('exam', false, 3));
+}
+
 head('the missed list keeps a question until it is right on two days');
 {
   const missed = new Set(), right = {};
