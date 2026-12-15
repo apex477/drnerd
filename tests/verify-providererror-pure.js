@@ -154,9 +154,11 @@ head('a key that was refused, a key that was blocked, a permission the project l
 {
   const REJECTED = 'Your API key was rejected. Tap the settings icon to re-enter it.';
   ok('a 401 is a rejected key', say(401, err('whatever')) === REJECTED);
-  ok('a 400 that says the key is not valid is a rejected key too', say(400, err('API key not valid. Please pass a valid API key.')) === REJECTED);
+  const old400 = say(400, err('API key not valid. Please pass a valid API key.'));
+  ok('a 400 that says the key is not valid is a rejected key too, and says new keys start with AQ.', old400.startsWith(REJECTED) && /start with AQ\./.test(old400) && /AIza/.test(old400), old400);
   const blocked = say(403, err('API key not valid. Please pass a valid API key.'));
-  ok('a 403 that says the key is not valid is rejected or blocked, and points at AI Studio', /rejected or blocked/.test(blocked) && /Google AI Studio/.test(blocked), blocked);
+  ok('a 403 that says the key is not valid is rejected or blocked, and points at AI Studio', /rejected or blocked/.test(blocked) && /Google AI Studio/.test(blocked) && /start with AQ\./.test(blocked), blocked);
+  ok('a 401 says nothing of the key\'s shape', say(401, err('whatever')) === REJECTED);
   ok('and so is a key reported blocked, leaked or revoked',
      ['This key has been blocked', 'the key was leaked', 'key is revoked'].every(w => /rejected or blocked/.test(say(403, err(w)))));
   const denied = say(403, err('Permission denied'));

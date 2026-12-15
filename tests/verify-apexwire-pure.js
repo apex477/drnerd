@@ -439,12 +439,44 @@ head('the page\'s functions are the calls into this');
   /* Asking for the pages moved into src/core/geminimodels.js, which is handed ApexWire through its env. */
   const listSrc = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'geminimodels.js'), 'utf8'));
   const nl = text => listSrc.split(text).length - 1;
-  ok('geminiModels() reads each page it fetches through the module', nl('const got=env.wire().gemini.models(j);') === 1 && nl('out.push(...got.models); raw.push(...got.raw);') === 1
+  ok('geminiModels() reads each page it fetches through the module', nl('const got=env.wire().gemini.models(j,!!key);') === 1 && nl('out.push(...got.models); raw.push(...got.raw);') === 1
      && n('networkError:(err,n)=>networkErrorMsg(err,n),relayAnswered:r=>relayAnswered(r),wire:()=>ApexWire};') === 1 && n('ApexWire.gemini.models(') === 0);
   const slot = page.indexOf('@@SLOT[src:src/core/apexwire.js]@@');
   ok('the module is written into the page once, above the first of them', slot >= 0 && page.indexOf('@@SLOT[src:src/core/apexwire.js]@@', slot + 1) < 0 && slot < page.indexOf('function gemUrl('), slot < 0 ? 'no slot' : 'slot at ' + slot);
   const kept = ['streamGenerateContent', 'functionDeclarations', 'functionResponse', 'inlineData', 'skip_thought_signature_validator', 'x-goog-api-key', '&pageToken=', 'Earlier messages in this thread', 'function toGeminiContents(', 'function geminiParts(', 'function toGeminiTools(', 'APEX_SEND', 'thoughtSignature', 'GEM_NOT_CHAT', 'supportedGenerationMethods', 'Bearer\\s+', 'lite|image|tts'].filter(t => n(t) > 0);
   ok('and the page keeps no second copy of the shapes', kept.length === 0, kept.join(', ') || 'none left');
+}
+
+head('only models that still work are offered: nothing below Gemini 3, and on a personal key nothing the free tier refuses');
+{
+  const page = G.models({ models: [
+    'gemini-1.5-pro', 'gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-exp',
+    'gemini-exp-1206', 'gemini-3-flash-preview-11-2025', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview',
+    'gemini-3.1-pro-preview', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-flash-latest', 'gemini-pro-latest'
+  ].map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }, true);
+  const ids = page.models.map(m => m[0]).sort().join(' ');
+  ok('a personal key is offered Gemini 3 and later that the free tier allows, and the aliases',
+    ids === 'gemini-3-flash-preview gemini-3.5-flash-lite gemini-3.8-flash gemini-4-hydrogen gemini-flash-latest', ids);
+  ok('and every id Google named is still kept as evidence', page.raw.length === 17, page.raw.length);
+  const site = G.models({ models: ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-4-carbon']
+    .map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }).models.map(m => m[0]).sort().join(' ');
+  ok('the site\'s own key keeps the paid models, never the retired ones', site === 'gemini-3.1-pro-preview gemini-3.8-flash gemini-4-carbon', site);
+  ok('usable() says the same for one id',
+    !G.usable('gemini-2.5-flash', false) && G.usable('gemini-3.8-flash', true) && !G.usable('gemini-3.1-pro-preview', true) && G.usable('gemini-3.1-pro-preview', false) && !G.usable('', false));
+
+  const PH = [['gemini-3.8-flash', 'Gemini 3.8 Flash']];
+  const mine = G.repair({ key: 'AQ.k', model: 'gemini-2.5-flash' }, [['gemini-2.5-flash', '2.5'], ['gemini-3.6-flash', '3.6'], ['gemini-3.1-pro-preview', 'Pro']], PH);
+  ok('a saved personal connection on a retired model moves to a working one, and the menu loses what does not work',
+    mine.changed && mine.connection.model === 'gemini-3.6-flash' && mine.connection.key === 'AQ.k' && J(mine.models) === J([['gemini-3.6-flash', '3.6']]), J(mine));
+  const none = G.repair({ key: 'AQ.k', model: 'gemini-2.5-pro' }, [['gemini-2.5-flash', '2.5']], PH);
+  ok('with nothing usable left, the placeholder is picked and the menu is emptied', none.changed && none.connection.model === 'gemini-3.8-flash' && none.models.length === 0, J(none));
+  const hosted = G.repair({ key: '', model: 'gemini-3.8-flash', tiers: { small: 'gemini-2.5-flash-lite', tutor: 'gemini-3.8-flash', deep: 'gemini-2.5-pro' } },
+    [['gemini-3.8-flash', 'F'], ['gemini-3.5-flash-lite', 'L'], ['gemini-3.1-pro-preview', 'P']], PH);
+  ok('a hosted connection\'s retired tiers are chosen again from what is left',
+    hosted.changed && J(hosted.connection.tiers) === J({ small: 'gemini-3.5-flash-lite', tutor: 'gemini-3.8-flash', deep: 'gemini-3.1-pro-preview' }), J(hosted));
+  const fine = { key: 'AQ.k', model: 'gemini-3.8-flash' };
+  const same = G.repair(fine, [['gemini-3.8-flash', 'F']], PH);
+  ok('a connection that still works is left as it is', !same.changed && same.connection === fine, J(same));
 }
 
 head('phase 1 regressions: thought filtering, EOF flush, and provider call ids');
@@ -477,13 +509,13 @@ head('phase 2 regressions: version sorting, gemma exclusion, and thinkingConfig'
 {
   const disc = G.models({ models: [
     { name: 'models/gemma-3-27b-it', displayName: 'Gemma 3', supportedGenerationMethods: ['generateContent'] },
-    { name: 'models/gemini-2.0-flash', displayName: 'Gemini 2.0 Flash', supportedGenerationMethods: ['generateContent'] },
-    { name: 'models/gemini-2.5-flash-preview-05-20', displayName: 'Gemini 2.5 Flash Preview', supportedGenerationMethods: ['generateContent'] },
-    { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] },
-    { name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', supportedGenerationMethods: ['generateContent'] }
+    { name: 'models/gemini-3-flash-preview', displayName: 'Gemini 3 Flash Preview', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.6-flash', displayName: 'Gemini 3.6 Flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash-Lite', supportedGenerationMethods: ['generateContent'] }
   ] });
   ok('gemma models are excluded and newer stable Gemini generations sort first',
-    !disc.models.some(m => /gemma/i.test(m[0])) && G.pick(disc.models) === 'gemini-2.5-flash',
+    !disc.models.some(m => /gemma/i.test(m[0])) && G.pick(disc.models) === 'gemini-3.8-flash' && disc.models[0][0] === 'gemini-3.8-flash',
     J(disc.models));
   const T = (tier, model) => J(G.thinking(tier, model));
   ok('a small turn asks 2.5 Flash for no thinking, and 2.5 Pro, which cannot turn it off, for its floor of 128',

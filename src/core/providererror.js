@@ -67,6 +67,9 @@ function site(status, d){
   return '';
 }
 
+/* Google AI Studio has issued keys that start with AQ. since mid-2026 and is retiring the older AIza keys, so a key
+   Google calls not valid may be an old one rather than a mistyped one. */
+const NEW_KEY=' Google AI Studio now issues keys that start with AQ.; if yours starts with AIza, create a new key there and paste it.';
 function message(r, provider, j, viaRelay, e, now) {
   const d=errMsg(j), detail=JSON.stringify(j&&j.error&&j.error.details||[]);
   const name='Gemini';
@@ -76,10 +79,10 @@ function message(r, provider, j, viaRelay, e, now) {
   if((r.status===401||r.status===403)&&viaRelay(r)) return `This site refused to pass the request to Gemini${d?': '+e(d):'.'}`;
   if(r.status===401) return 'Your API key was rejected. Tap the settings icon to re-enter it.';
   if(r.status===403&&provider==='gemini'){
-    if(/api key not valid|key.*(?:blocked|leaked|revoked)/i.test(d)) return 'Your API key was rejected or blocked. Check its status in Google AI Studio and replace it if necessary.';
+    if(/api key not valid|key.*(?:blocked|leaked|revoked)/i.test(d)) return 'Your API key was rejected or blocked. Check its status in Google AI Studio and replace it if necessary.'+NEW_KEY;
     return 'Google denied permission. Check the project’s API access, key restrictions and free-tier eligibility in Google AI Studio. A new key in the same project may not resolve this.';
   }
-  if(r.status===400&&provider==='gemini'&&/api key not valid/i.test(d)) return 'Your API key was rejected. Tap the settings icon to re-enter it.';
+  if(r.status===400&&provider==='gemini'&&/api key not valid/i.test(d)) return 'Your API key was rejected. Tap the settings icon to re-enter it.'+NEW_KEY;
   if(r.status===402) return `Check billing, prepaid balance and spending limits for ${account} in Google AI Studio. Repeated retries will not restore credit.`;
   if(r.status===429){
     const evidence=d+' '+detail;
