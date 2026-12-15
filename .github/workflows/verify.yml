@@ -385,7 +385,7 @@ jobs:
         run: node tests/verify-indexwarm-pure.js
       - name: an older ACC bank imports by layout, answer keys map back to their questions, a question is kept only with its answer, what the bank has is skipped, a page that fails says which rule failed it, no word of it is printed, a key its own commentary contradicts is refused, a question with no explanation says so, a merged build carries exactly the staging, a bold heading naming no "Question" starts one, every figure type is served as an image, and an unanswered explanation is probed letter by letter (176 checks)
         run: node tests/verify-olderacc-pure.js
-      - name: the synthetic extraction corpus prints exactly what its truth says, the same for the same seed, and its scorer counts a wrong key, an invented key, a spurious question, a dropped one, a changed option, a contaminated or short explanation and a misplaced figure each by its own count (46 checks)
+      - name: the synthetic extraction corpus prints exactly what its truth says, the same for the same seed, and its scorer counts a wrong key, an invented key, a spurious question, a dropped one, a changed option, a contaminated or short explanation and a misplaced figure each by its own count; two-column pages interleave their columns and a book-wide key follows the last question (50 checks)
         run: node tests/verify-corpus-pure.js
       - name: extraction refuses an unsafe id, an image whose bytes are not its mime, damaged base64, and a bank that breaks the content schema, and a refusal leaves the last good content untouched (33 checks)
         run: node tests/verify-extract-pure.js

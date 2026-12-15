@@ -10,7 +10,9 @@
  *   1. the generator: the same seed gives the same corpus; every question,
  *      option, explanation paragraph and answer the truth records is printed
  *      in the document's lines the way its layout says; every figure has one
- *      owner; every layout and every trap is present.
+ *      owner; every layout and every trap is present; a two-column page
+ *      interleaves its columns and keeps each line inside one; a book-wide
+ *      key follows the last question once, over one numbering.
  *   2. the scorer: the truth handed back as an extraction scores perfectly,
  *      and each injected defect — a wrong key, an invented key, a dropped
  *      question, a spurious one, a changed option, a contaminated or short
@@ -66,6 +68,27 @@ ok('every figure belongs to exactly one question, and every question\'s figure e
 ok('the corpus has figures to place', allTruth.some(({ q }) => q.figures.length));
 const ak = corpus.docs.find(d => d.layout === 'answer-key');
 ok('the answer-key layout restarts its numbering per chapter', ak.truth.filter(q => q.n === 1).length >= 2);
+const RUNNING = l => l.size === 9 && l.font === 'Helvetica';
+const colOf = l => (l.x0 >= G.PAGE.w / 2 ? 1 : 0);
+const twoCol = corpus.docs.filter(d => d.layout === 'two-column');
+const interleaved = twoCol.every(d => d.pages.some(pg => {
+  const ls = (pg.lines || []).filter(l => !RUNNING(l));
+  let switches = 0;
+  for (let i = 1; i < ls.length; i++) if (colOf(ls[i]) !== colOf(ls[i - 1])) switches++;
+  return switches >= 4;
+}));
+ok('a two-column page hands its lines over by height, the columns interleaved', twoCol.length > 0 && interleaved);
+ok('every two-column line sits inside one column', twoCol.every(d => d.pages.every(pg => (pg.lines || []).filter(l => !RUNNING(l))
+  .every(l => (l.x0 >= 72 && l.x1 <= 300 + 2) || (l.x0 >= 312 && l.x1 <= 540 + 2) || /^Synthetic practice set/.test(l.text)))));
+const bk = corpus.docs.filter(d => d.layout === 'book-key');
+ok('the book-key layout numbers its questions once, 1 to the end', bk.length > 0 && bk.every(d => d.truth.every((q, i) => q.n === i + 1)));
+ok('the book-key layout has one key, after its last question', bk.every(d => {
+  const ls = stream(d);
+  const heads = ls.map((l, i) => (l.text === 'Answer key' ? i : -1)).filter(i => i >= 0);
+  const last = d.truth[d.truth.length - 1];
+  const lastAt = ls.findIndex(l => l.text.startsWith(`${last.n}. ${last.stem.slice(0, 12)}`));
+  return heads.length === 1 && lastAt >= 0 && heads[0] > lastAt && d.pages.some(pg => (pg.lines || []).some(l => /^Chapter 2$/.test(l.text)));
+}));
 const outside = [];
 for (const d of corpus.docs) for (const pg of d.pages) for (const l of (pg.lines || [])) {
   if (!(l.y > 0 && l.y < pg.h && l.x0 >= 0 && l.x1 <= pg.w + 1)) outside.push(`${d.id} p${pg.p}`);
@@ -81,10 +104,15 @@ ok('every trap is carried by some question at seed 1', missingTraps.length === 0
    wrapped lines joined back the way a typesetter broke them. If the truth
    says a stem, option or explanation paragraph exists, it must be in here;
    if the truth says a key, the page must state that key in its layout's way. */
-const RUNNING = l => l.size === 9 && l.font === 'Helvetica';
+/* Reading order. A two-column page's records come by height, the columns
+   interleaved (that is its trap), so read it left column then right. */
 function stream(doc) {
   const out = [];
-  for (const pg of doc.pages) for (const l of (pg.lines || [])) if (!RUNNING(l)) out.push(l);
+  for (const pg of doc.pages) {
+    const ls = (pg.lines || []).filter(l => !RUNNING(l));
+    if (doc.layout === 'two-column') ls.sort((a, b) => colOf(a) - colOf(b) || b.y - a.y);
+    out.push(...ls);
+  }
   return out;
 }
 function joined(lines) {
@@ -118,7 +146,7 @@ for (const d of corpus.docs) {
     const optLines = own.filter(l => /^\(?[A-Ha-h]\s?\.\s/.test(l.text) && q.options.some(o => l.text.endsWith(o.slice(0, 1)) || l.text.includes(o.slice(0, 10))));
     const has = t => own.some(l => l.text === t);
     switch (d.layout) {
-      case 'heading': case 'inline': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
+      case 'heading': case 'inline': case 'two-column': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
       case 'large': if (!has(`Answer: ${L[q.ci].toLowerCase()}`)) keyMissing++; break;
       case 'spaced': if (!has(`(${L[q.ci].toLowerCase()})`)) keyMissing++; break;
       case 'ink': {
@@ -131,18 +159,20 @@ for (const d of corpus.docs) {
         if (bold.length !== 1 || !bold[0].text.startsWith(`${L[q.ci]}. `)) keyMissing++;
         break;
       }
-      case 'answer-key': break;
+      case 'answer-key': case 'book-key': break;
       case 'unanswered':
         if (own.some(l => /^Answer\b/.test(l.text) || /^\(?[a-h]\)?$/i.test(l.text) || l.ink !== 'rgb~0,0,0' || l.bf >= 0.6)) keyExtra++;
         break;
     }
   });
-  if (d.layout === 'answer-key') {
-    /* Each chapter's ANSWERS section lists its questions in order. */
+  if (d.layout === 'answer-key' || d.layout === 'book-key') {
+    /* Each ANSWERS section lists its questions in order: lower-case letters
+       per chapter in answer-key, upper-case for the book in book-key. */
+    const keyL = i => (d.layout === 'answer-key' ? L[i].toLowerCase() : L[i]);
     let k = 0;
     for (let i = 0; i < lines.length && k < d.truth.length; i++) {
       const q = d.truth[k];
-      if (lines[i].text.startsWith(`${q.n}. ${L[q.ci].toLowerCase()}. `)) k++;
+      if (lines[i].text.startsWith(`${q.n}. ${keyL(q.ci)}. `)) k++;
     }
     if (k !== d.truth.length) keyMissing += d.truth.length - k;
   }

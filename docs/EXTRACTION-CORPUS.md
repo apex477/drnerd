@@ -31,6 +31,21 @@ for a question left ungraded. Pass its path to `--engine`. The corpus and the
 scorer do not change for a new engine, so two engines' reports compare
 directly.
 
+## Layouts that stress more than one rule
+
+- **two-column**: the inline layout set in two columns. The engine gets the
+  lines in order of height on the page, left before right at the same
+  height, as a line builder that sorts by y produces them. A stem, its
+  options and its explanation are interleaved with the other column's lines,
+  and a figure in the right column sits at the height of left-column text.
+- **book-key**: one numbering across chapter headings, no answers in the
+  body, and a single "Answer key" section at the end of the book. A key
+  entry has to map back across the whole document.
+
+New layouts are appended to the end of `LAYOUTS`. A document's seed comes
+from its layout's position in that list, so an appended layout leaves every
+existing document byte-identical and earlier reports stay comparable.
+
 ## Reading the report
 
 The first number is **wrong keys**: questions handed out graded with a key
@@ -48,7 +63,8 @@ reader a moment.
 **Traps** say where errors come from. Every question records the traps it
 carries: a wrapped option, a hyphenated word, an explanation across a page
 break, a numbered reference list, a paragraph that opens with a dose, a
-decoy sentence naming a wrong letter, figures, running headers. Two traps
+decoy sentence naming a wrong letter, figures, running headers, and
+`columns` for every question on a two-column page. Two traps
 are recorded when the typesetter happens to produce them: a stem or an
 option split across pages. A scanned document's questions carry only
 `no-text-layer`, because no text engine can read them.

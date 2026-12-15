@@ -41,6 +41,17 @@
  *   bold        no answer line: the correct option set in bold
  *   unanswered  the document gives no answer anywhere (truth ci = -1)
  *   scanned     image-only pages: no text layer at all
+ *   two-column  the inline layout set in two columns per page. The line
+ *               records come in order of HEIGHT on the page, left column
+ *               before right at the same height, as a line builder that
+ *               sorts by y gives them, so the two columns' lines interleave.
+ *               An engine has to read the left column, then the right, by
+ *               x0. A figure in the right column sits beside left-column
+ *               text at the same height.
+ *   book-key    numbering runs on across chapter headings with no answers in
+ *               the body, then one "Answer key" section at the end of the book
+ *               holds "12. C. rationale" for every question, so a key maps
+ *               back by number across the whole document
  *
  * THE TRAPS each layout carries, at rates seeded per document, because these
  * are the ways a parse silently goes wrong:
@@ -53,6 +64,7 @@
  *               sentences that name a letter that is NOT the answer
  *   figure      one or two figures between the stem and the options
  *   running     a running header and a page number on every page
+ *   columns     the two-column layout's interleaved lines (every question in it)
  *   stem-split, option-split
  *               not placed on purpose: recorded when the typesetter happened
  *               to break a stem or an option across pages, as a long one does
@@ -64,10 +76,13 @@
  * byte for byte (mulberry32; no Math.random, no clock).
  */
 
-const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned'];
-const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer'];
+/* New layouts go at the end: a document's seed is derived from its layout's
+   index, so appending one leaves every existing document unchanged. */
+const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned', 'two-column', 'book-key'];
+const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer', 'columns'];
 
 const PAGE = { w: 612, h: 792, y0: 0, top: 700, bottom: 90, left: 72, right: 540 };
+const COLUMN = { width: 228, gutter: 12 };   // two columns: 72-300 and 312-540
 const HEADER_Y = 760, FOOTER_Y = 40;
 const BODY = { size: 11, font: 'Times-Roman' };
 const BOLD = { size: 11, font: 'Times-Bold', bold: true, bf: 1 };
@@ -117,7 +132,7 @@ function paragraph(R, nS = [2, 4]) {
 
 /* ── laying text into lines ────────────────────────────────────────────── */
 /* Characters per line at a size: Times averages about half an em. */
-const perLine = (size, indent = 0) => Math.floor((PAGE.right - PAGE.left - indent) / (size * 0.5));
+const perLine = (size, indent = 0, width = PAGE.right - PAGE.left) => Math.floor((width - indent) / (size * 0.5));
 
 /* Wrap `text` into lines no longer than `width` characters. With `hyphenate`,
    the first wrap that falls inside a long word breaks it with a hyphen, as a
@@ -146,13 +161,16 @@ function wrap(text, width, hyphenate = false) {
 }
 
 /* A typesetter: pages, a cursor, and the records it lays. */
-function Typesetter(docId, R, { running = true } = {}) {
+function Typesetter(docId, R, { running = true, columns = 1 } = {}) {
   const pages = [], images = [];
-  let pg = null, y = 0;
+  let pg = null, y = 0, col = 0;
+  const width = columns === 2 ? COLUMN.width : PAGE.right - PAGE.left;
+  const left = () => PAGE.left + col * (COLUMN.width + COLUMN.gutter);
   const newPage = () => {
     pg = { p: pages.length + 1, w: PAGE.w, h: PAGE.h, y0: PAGE.y0, lines: [] };
     pages.push(pg);
     y = PAGE.top;
+    col = 0;
     if (running) {
       pg.lines.push(rec(HEADER_Y, 'Synthetic Review Series', { size: 9, font: 'Helvetica' }));
       pg.lines.push(rec(FOOTER_Y, String(pg.p), { size: 9, font: 'Helvetica' }));
@@ -163,17 +181,22 @@ function Typesetter(docId, R, { running = true } = {}) {
     size: style.size || 11, font: style.font || 'Times-Roman', bold: !!style.bold,
     bf: typeof style.bf === 'number' ? style.bf : 0, ink: style.ink || BLACK, text,
   });
-  const ensure = need => { if (!pg || y - need < PAGE.bottom) newPage(); };
+  /* Out of room: the next column, or the next page. */
+  const ensure = need => {
+    if (pg && y - need >= PAGE.bottom) return;
+    if (pg && columns === 2 && col === 0) { col = 1; y = PAGE.top; return; }
+    newPage();
+  };
   const t = {
     pages, images,
     get page() { if (!pg) newPage(); return pg.p; },
     get y() { return y; },
     newPage,
     /* One line; returns the page it landed on. */
-    line(text, style = BODY, x0 = PAGE.left) {
+    line(text, style = BODY, indent = 0) {
       const size = style.size || 11;
       ensure(size * 1.3);
-      pg.lines.push(rec(y, text, style, x0));
+      pg.lines.push(rec(y, text, style, left() + indent));
       y -= size * 1.3;
       return pg.p;
     },
@@ -182,21 +205,29 @@ function Typesetter(docId, R, { running = true } = {}) {
        continuation lines an indent. Returns { pages: Set, hyph }. */
     para(text, style = BODY, { prefix = '', indent = 0, hyphenate = false } = {}) {
       const size = style.size || 11;
-      const { pieces, hyph } = wrap(prefix + text, perLine(size, indent), hyphenate);
+      const { pieces, hyph } = wrap(prefix + text, perLine(size, indent, width), hyphenate);
       const seen = new Set();
-      pieces.forEach((s, i) => seen.add(t.line(s, style, PAGE.left + (i ? indent : 0))));
+      pieces.forEach((s, i) => seen.add(t.line(s, style, i ? indent : 0)));
       return { pages: seen, hyph };
     },
     figure(id) {
       const hgt = 150;
       ensure(hgt + 20);
-      const im = { id, page: pg.p, top: +y.toFixed(1), bottom: +(y - hgt).toFixed(1), x0: PAGE.left, x1: PAGE.left + 300 };
+      const im = { id, page: pg.p, top: +y.toFixed(1), bottom: +(y - hgt).toFixed(1), x0: left(), x1: left() + Math.min(300, width - 8) };
       images.push(im);
       y -= hgt + 12;
       return im;
     },
-    /* Fill the rest of the page with nothing, so the next line starts a new one. */
+    /* Fill the rest of the column with nothing, so the next line starts a new
+       one; on a one-column page that is a new page. */
     breakPage() { y = PAGE.bottom - 1; },
+    /* A whole new page at the next line, whatever column the cursor is in.
+       Lazy, as breakPage is, so a one-column document lays out exactly as it
+       did before columns existed. */
+    breakToPage() { col = columns - 1; y = PAGE.bottom - 1; },
+    /* Lines in order of height, left before right at the same height: what a
+       line builder that sorts by y hands an engine. */
+    sortByHeight() { for (const p of pages) p.lines.sort((a, b) => b.y - a.y || a.x0 - b.x0); },
     keepTogether(lines) { ensure(lines * 11 * 1.3); },
   };
   return t;
@@ -271,7 +302,7 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
     if (L === 'bold') style = i === q.ci ? { ...BOLD } : BODY;
     if (T.para(o, style, { prefix: optPrefix(i), indent: 18 }).pages.size > 1) q.traps.add('option-split');
   });
-  if (L === 'answer-key') return { startPage, figures };
+  if (L === 'answer-key' || L === 'book-key') return { startPage, figures };
 
   T.gap();
   if (L === 'heading') { T.line(`Answer: ${LETTERS[q.ci]}`, BOLD); T.gap(); }
@@ -291,7 +322,7 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
   for (const ref of q.refs) T.para(ref, { ...BODY, size: 9 }, { indent: 14 });
   if (q.refs.length) T.gap();
   if (q.keyPoint) { T.para(q.keyPoint, BODY, { prefix: 'Key point: ' }); T.gap(); }
-  if (L === 'inline') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
+  if (L === 'inline' || L === 'two-column') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
   return { startPage, figures };
 }
 
@@ -301,15 +332,34 @@ const DEFAULT_RATES = { wrap: 0.25, hyphen: 0.3, pagebreak: 0.15, reflist: 0.2, 
 function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RATES, running = true }) {
   if (!LAYOUTS.includes(layout)) throw new Error(`unknown layout ${layout}`);
   const R = rng(seed);
-  const T = Typesetter(id, R, { running });
+  const T = Typesetter(id, R, { running, columns: layout === 'two-column' ? 2 : 1 });
   const truth = [];
   const figSeq = { n: 1 };
   T.newPage();
   T.line(`Synthetic practice set ${id}`, { ...BOLD, size: 14 });
   T.line(cap(phrase(R, 4, 8).join(' ')), BODY);
-  T.breakPage();
+  T.breakToPage();
 
-  if (layout === 'answer-key') {
+  if (layout === 'book-key') {
+    /* One numbering for the book, chapter headings between, and one key at
+       the end that maps back across all of it. */
+    const qs = [];
+    let nextChapter = 1, chapter = 0;
+    for (let n = 1; n <= questions; n++) {
+      if (n === nextChapter) { T.gap(1.5); T.line(`Chapter ${++chapter}`, { ...BOLD, size: 14 }); nextChapter = n + R.int(6, 10); }
+      const q = makeQuestion(R, n, layout, { ...rates, reflist: 0, pagebreak: 0 });
+      qs.push({ q, at: setQuestion(T, q, id, rates, R, figSeq) });
+    }
+    T.breakToPage();
+    T.line('Answer key', BOLD);
+    T.gap();
+    for (const { q, at } of qs) {
+      const rationale = q.paras.join(' ');
+      T.para(rationale, BODY, { prefix: `${q.n}. ${LETTERS[q.ci]}. ` });
+      T.gap(0.5);
+      truth.push(toTruth(q, at, [rationale], true));
+    }
+  } else if (layout === 'answer-key') {
     /* Chapters restart at 1; each ends with its key. */
     let left = questions;
     for (let ch = 1; left > 0; ch++) {
@@ -322,7 +372,7 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
         const at = setQuestion(T, q, id, rates, R, figSeq);
         qs.push({ q, at });
       }
-      T.breakPage();
+      T.breakToPage();
       T.line('ANSWERS', BOLD);
       T.gap();
       for (const { q, at } of qs) {
@@ -331,7 +381,7 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
         T.gap(0.5);
         truth.push(toTruth(q, at, [rationale], true));
       }
-      T.breakPage();
+      T.breakToPage();
     }
   } else {
     for (let n = 1; n <= questions; n++) {
@@ -341,6 +391,7 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
     }
   }
   if (running) truth.forEach(t => t.traps.push('running'));
+  if (layout === 'two-column') { T.sortByHeight(); truth.forEach(t => { t.traps.push('columns'); t.traps.sort(); }); }
   let pages = T.pages;
   if (layout === 'scanned') {
     /* The same pages with the text layer gone: what an image-only PDF gives. */
