@@ -9,7 +9,8 @@
 'use strict';
 const path = require('path');
 const { launch, isEngineNoise } = require('./_engine');
-const { booted } = require('./_render.js');
+const { booted, settled } = require('./_render.js');
+const J = JSON.stringify;
 const { onDeath } = require('./_deathnote.js');
 
 const target = process.argv[2];
@@ -113,6 +114,49 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   });
   ok('Again is logged as not recalled', againOk.logEntry.ok === 0, JSON.stringify(againOk.logEntry));
   ok('Again still schedules at least 1 day out, not 0 or negative', againOk.card.ivl >= 1, 'ivl=' + againOk.card.ivl);
+
+  head('a review\'s miss answered Certain is rated Again and asked again before the review ends');
+  /* src/core/weaklist.js, "ONE EXCEPTION": Memorizer's rateWith. A two-question review, the first answered Certain
+     and wrong, rated Easy as a key or the voice session would: it must be logged Again and come back third. */
+  await page.evaluate(() => {
+    const qs = ALL_Q.filter(x => !x.bad).slice(0, 2);
+    qs.forEach(q => { delete S.srs[q.id]; });
+    Object.assign(S, { screen: 'quiz', chapter: null, questions: qs, qIdx: 0, selected: null, answers: {},
+      answered: false, zoomed: -1, mode: 'due', quizCorrect: 0, quizTotal: 0, resume: {} });
+    render();
+  });
+  await settled(page, () => S.screen === 'quiz' && !!document.querySelector('.cf-chip[data-cf="3"]'), { label: 'the review\'s confidence row' });
+  const sure = await page.evaluate(() => {
+    const q = S.questions[0];
+    setConfidence(3);
+    selectOpt((q.ci + 1) % q.o.length);
+    return { id: q.id };
+  });
+  await settled(page, () => !!document.querySelector('.rate-prompt .rate-q'), { label: 'the rate prompt after a Certain miss' });
+  const shown = await page.evaluate(() => ({
+    labels: [...document.querySelectorAll('.rate-btn .rate-label')].map(el => el.textContent),
+    said: document.querySelector('.rate-prompt .rate-q').textContent,
+    n: S.questions.length, last: S.questions[S.questions.length - 1].id }));
+  ok('it offers Again alone, and says it comes back', J(shown.labels) === J(['Again']) && /comes back before this review ends/.test(shown.said), J(shown));
+  ok('and it is dealt once more, at the end of the review', shown.n === 3 && shown.last === sure.id, J(shown));
+  const forced = await page.evaluate(() => { const before = LOG.length; rateReview(4); return { entry: LOG[before], qIdx: S.qIdx }; });
+  ok('Easy pressed anyway is logged Again (not recalled)', !!forced.entry && forced.entry.g === 1 && forced.entry.ok === 0, J(forced));
+  await settled(page, () => S.qIdx === 1 && !S.answered, { label: 'the second question after rating' });
+  await page.evaluate(() => { selectOpt(S.questions[1].ci); });
+  await settled(page, () => document.querySelectorAll('.rate-btn').length > 0, { label: 'the second question\'s ratings' });
+  const sureOk = await page.evaluate(() => document.querySelectorAll('.rate-btn').length);
+  ok('a right answer in the same review keeps all four ratings', sureOk === 4, String(sureOk));
+  await page.evaluate(() => { rateReview(3); });
+  await settled(page, () => S.qIdx === 2 && !S.answered, { label: 'the question dealt again' });
+  const again = await page.evaluate(() => {
+    const before = LOG.length, total = S.quizTotal;
+    selectOpt(S.questions[2].ci);
+    return { logged: LOG.length - before, counted: S.quizTotal - total };
+  });
+  await settled(page, () => S.answered && !!document.querySelector('.btn-next, .rate-btn'), { label: 'the retry\'s answer, with Next or ratings' });
+  const retry = await page.evaluate(() => ({ rateBtns: document.querySelectorAll('.rate-btn').length,
+    next: (document.querySelector('.btn-next') || { textContent: '' }).textContent.trim(), badge: !!document.querySelector('.retry-badge') }));
+  ok('the retry is not rated, scored or logged, and moves on to the results', retry.rateBtns === 0 && /View Results/.test(retry.next) && retry.badge && again.logged === 0 && again.counted === 0, J({ ...retry, ...again }));
 
   head('legacy SM-2 card migrates cleanly through a real review');
   const migrated = await page.evaluate(() => {
