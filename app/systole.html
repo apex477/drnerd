@@ -1945,7 +1945,7 @@ const APEX_BUILD_ENV={S:()=>S,Apex:()=>typeof Apex==='undefined'?undefined:Apex,
   apexAtBottom:el=>apexAtBottom(el),apexAway:()=>apexAway(),apexHosted:()=>apexHosted(),apexIsFull:()=>apexIsFull(),apexKit:()=>apexKit(),
   apexOpensFull:()=>apexOpensFull(),apexPanelRestore:st=>apexPanelRestore(st),apexPanelState:()=>apexPanelState(),apexPutPanel:(w,h)=>apexPutPanel(w,h),
   apexSessionHtml:()=>apexSessionHtml(),bindChat:q=>bindChat(q),bindSetup:()=>bindSetup(),buildAI:()=>buildAI(),chatFor:q=>chatFor(q),cur:()=>cur(),
-  dueQuestions:()=>dueQuestions(),goNoteSearch:()=>goNoteSearch(),goStats:()=>goStats(),mountApexAvatar:()=>mountApexAvatar(),openSearch:()=>openSearch(),
+  dueQuestions:()=>dueQuestions(),goNoteSearch:()=>goNoteSearch(),goStats:()=>goStats(),jumpTo:id=>jumpTo(id),mountApexAvatar:()=>mountApexAvatar(),openSearch:()=>openSearch(),
   peekQuestion:id=>peekQuestion(id),refFiguresForHits:(h,c)=>refFiguresForHits(h,c),startQuiz:(c,m)=>startQuiz(c,m),syncHomeMotion:()=>syncHomeMotion(),
   toggleApexFull:()=>toggleApexFull()};
 
@@ -2464,10 +2464,11 @@ const ACTIONS={
   openSettings:()=>openSettings(),
   /* the ways to Settings' sections, in its head */
   settingsJump:el=>settingsJump(el.dataset.to),
-  /* the Apex panel (src/app/apexpanel.js): its head, which closes it, and a figure in its strip, which is handed to
-     openFigureFrom() as its handler handed itself (this), so the figures around it come too. Grounding, full screen and
+  /* the Apex panel (src/app/apexpanel.js): its head's close and full-screen buttons, and a figure in its strip, which is handed to
+     openFigureFrom() as its handler handed itself (this), so the figures around it come too. Grounding, how it opens and
      the connection are Settings' Apex section (CHANGE_ACTIONS). */
   toggleAI:()=>toggleAI(),
+  toggleApexFull:()=>toggleApexFull(),
   openFigureFrom:el=>openFigureFrom(el),
   /* a question's figure's full-screen button, which carries its question and its place among that question's figures */
   openQuestionFigures:(el,ev)=>openQuestionFigures(el.dataset.qid,Number(el.dataset.i),ev,el),
@@ -3333,7 +3334,9 @@ function framesWanted(){ return FramesPanel.wanted(); }
   requestPersistence();
   const sh=document.getElementById('shell');
   let open=false; try{ open=localStorage.getItem('accsap12.aiopen')==='1'; }catch(_){}
-  if(open&&window.innerWidth>=1024){
+  /* Left open, it opens again wherever it sits beside or under the question (700 px and up, ipad.css and apex.css): an iPad
+     held upright is 768 to 1024 wide, and iPadOS reloads a backgrounded app, which shut the panel there as if at random. */
+  if(open&&window.innerWidth>=700){
     let full=false; try{ full=localStorage.getItem('accsap12.aifull')==='1'; }catch(_){}
     sh.classList.add('ai-open');
     if(full) sh.classList.add('ai-full');

@@ -617,6 +617,15 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
       const n = world({ noLive: true }), q = n.W.painter(null, n.els.aiBody, () => 'x', n.env); let threw = '';
       try { q.schedule(); n.frames[0](); q.flush(); } catch (err) { threw = err.message; }
       ok('with no panel to paint into, nothing is painted and nothing throws', threw === '' && !n.log.some(x => /^stick/.test(x)), threw || J(n.log)); }
+    /* A redraw mid-reply puts a new #aiLive in the page (an option tapped, a tool step): the one handed to the painter is
+       gone from it, and painting that painted nothing until the reply ended (the owner's report, 15 December 2026). */
+    { const w = world(), old = { innerHTML: '', isConnected: false }, p = w.W.painter(old, { id: 'gone' }, () => 'two', w.env);
+      p.flush();
+      ok('a reply\'s place drawn again under it is found again, and painted there, not in the one that was taken away',
+         w.els.aiLive.innerHTML === '<p>two</p>[tools]' && old.innerHTML === '' && w.log.includes('stick aiBody'), J([w.els.aiLive.innerHTML, old.innerHTML, w.log]));
+      const n = world({ noLive: true }), gone = { innerHTML: '', isConnected: false }, q = n.W.painter(gone, n.els.aiBody, () => 'x', n.env); let threw = '';
+      try { q.flush(); } catch (err) { threw = err.message; }
+      ok('and with another thread on screen, which has none, nothing is painted anywhere', threw === '' && gone.innerHTML === '' && !n.log.some(x => /^stick/.test(x)), threw || J([gone.innerHTML, n.log])); }
     { const w = world(), via = u => w.W.viaRelay({ url: u }, w.env);
       ok('a response is the relay\'s when it came from the Gemini relay or the Claude one, on this site',
          via('/api/apex/gemini/stream') && via('https://systole.example/api/apex/claude/v1/messages') && !via('https://generativelanguage.googleapis.com/v1beta/models')

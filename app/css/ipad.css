@@ -123,7 +123,7 @@ html[data-width] #app[data-screen="quiz"].reading-wide-layout{max-width:none}
    the stem and options on the right. The text column keeps a reading line of its own; the explanation stays below at the reading measure. */
 .reading-figs,.reading-text{min-width:0}
 .fig-split .reading-question,.fig-split .fig-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start;max-width:none}
-.exp-text,.msg.bot,.pearl-card.pearl-all .pearl-main{max-width:var(--reading-measure)}
+.exp-text,.pearl-card.pearl-all .pearl-main{max-width:var(--reading-measure)}
 html[data-read] #app[data-screen="home"] .pearl-card .pearl-txt{font-size:calc(var(--t-body) * var(--read))}
 html[data-read] #app[data-screen="home"] .pearl-card .pearl-step[data-kind="core"] .pearl-txt,
 html[data-read] #app[data-screen="home"] .pearl-card .pearl-body{font-size:calc(var(--t-lead) * var(--read))}
@@ -141,4 +141,4 @@ html[data-read] #app[data-screen="home"] .pearl-card .pearl-body{font-size:calc(
 
 .pearl-card .pearl-body{max-width:var(--reading-measure)}
 
-.msg.bot{max-width:min(var(--reading-measure),32em)}
+/* An Apex answer's line is its panel's column (apex.css, --apex-col), which follows the same Reading width. */

@@ -6,9 +6,9 @@
    It was the markup of buildAI() in app/systole.html (docs/ROADMAP.md, E1 step 3). It is here as functions
    of what they are given, so what the panel says can be held without a page:
 
-     headHtml(q, kit, session)           the head: Apex, what it is answering from or about, as one
-                                         button that closes the panel; then, on a question, the session
-                                         the page draws (its pill, which opens below the head)
+     headHtml(q, kit, session)           the head: Apex and what it is answering from or about; on a question,
+                                         the session the page draws (its pill, which opens below the head);
+                                         then full screen and back, and close, each a button of its own
      setupPanelHtml(head, kit)           where there is no key to call with: the head, the actions that
                                          need no AI request, the provider settings and the caution
      panelHtml(head, q, hist, kit)       the conversation panel
@@ -47,12 +47,14 @@
 
      1. The head: Apex, and under it the notes it is grounded in, or the question's number with whether the
         model can see its figures (it changes what the answers can be trusted with), or "Cardiology tutor";
-        the whole of it closes the panel. Grounding, full screen and the connection are Settings'.
+        then a button for full screen and back, and one that closes the panel (only that one: the whole head
+        closed it once, and was hit by accident). Grounding and the connection are Settings'.
      2. With no key, and not Gemini through this site: the actions on this device, the provider settings,
         and that Apex is a study aid that can be wrong.
      3. Otherwise the thread: what was asked, escaped; each reply as markdown, marked where it reused an
         explanation, as an error where it failed, and as cut short where it reached its output limit. With
-        no thread, one line asking for a question. While a reply is being written, the dots.
+        no thread, one line asking for a question. While a reply is being written, the dots, in the thread it
+        was asked in (kit.busy); another thread says where it is going, and a question's has the way back.
      4. What it drew on, for this thread only: a note by its title, a question by its chapter's first word
         and number, which opens it. Then, once a reply is on screen and none is being written, the figures
         from those notes, open or shut.
@@ -61,7 +63,7 @@
         is one. The box to write in, Send or Stop, and the caution. Nothing else: the owner asked for a clean
         chat window (November 2026), so the model and provider are Settings' to say.
 
-   The buttons name toggleAI (the head, which closes the panel) and openFigureFrom, and
+   The buttons name toggleAI (the head's close), toggleApexFull (its full-screen button) and openFigureFrom, and
    apexLocalHtml()'s apexLocalAction: an inline handler is read where it is tapped, so those stay the
    page's. The prompts, the questions drawn on, the figures' toggle and Send are wired by the page
    (bindChat(), and buildAI() for the questions) once the markup is in.
@@ -70,18 +72,24 @@
 'use strict';
 
 function headHtml(q, kit, session){
-  const {AI_GROUNDED,REF,visionBadge,icon}=kit;
-  /* One control, the owner's choice of November 2026: the mark and the name close the panel, as the master Apex Brain
-     opened it. Grounding, full screen and the connection are Settings' (its Apex section), not buttons here. */
+  const {AI_GROUNDED,REF,visionBadge,icon}=kit, full=!!kit.full;
+  /* Who is speaking, and two controls of their own at the end: full screen and back, and close. The whole head was once
+     the close button (November 2026); on an iPad a tap meant for the thread's top, or a scroll begun on the head, shut
+     the panel mid-answer, which read as Apex closing at random (owner's report, 15 December 2026). Now only the X closes
+     it, and the identity is not a control at all. Grounding and the connection stay Settings'. */
   const head=`<div class="ai-head">
-      <button class="ai-mark" type="button" data-action="toggleAI" title="Close Apex">
+      <div class="ai-mark">
         <span class="ai-avatar"><canvas id="apexAvatar" aria-hidden="true"></canvas></span>
         <span class="ai-mark-text"><span class="ai-title">Apex</span>
         <span class="ai-sub">${AI_GROUNDED
           ? `<span class="grounded-tag">grounded · ${REF.length} note${REF.length===1?'':'s'}</span>`
           : (q?'Item '+q.n+visionBadge(q):'Cardiology tutor')}</span></span>
-        <span class="ai-mark-close" aria-hidden="true">${icon('chevron-down','icon-sm')}</span><span class="sr-only">, close</span>
-      </button>${session||''}
+      </div>${session||''}<div class="ai-ctl">
+        <button class="ai-ctl-btn ai-size" type="button" data-action="toggleApexFull" title="${full?'Beside the question':'Full screen'}"
+          aria-label="${full?'Leave full screen':'Full screen'}" aria-pressed="${full?'true':'false'}">${icon(full?'collapse':'expand','icon-sm')}</button>
+        <button class="ai-ctl-btn ai-close" type="button" data-action="toggleAI" title="Close Apex" aria-label="Close Apex"
+          >${icon('x','icon-sm')}</button>
+      </div>
     </div>`;
   return head;
 }
@@ -93,11 +101,25 @@ function setupPanelHtml(head, kit){
 
 function panelHtml(head, q, hist, kit){
   const {CHIPS,aiBusy,lastHits,lastHitsKey,apexChipsOpen,apexFigsOpen,apexFigsFor,refImgAttrs,apexLocalHtml,clip,md,e,icon}=kit;
+  /* A reply belongs to the thread it was asked in. Moving to the next question while it is being written used to show
+     the dots in that question's empty thread, then nothing when the reply landed in the other one: Apex read as having
+     lost the answer, which was there on going back (owner's report, 15 December 2026). The dots are drawn in the thread
+     being answered; any other thread says where the reply is going, or that it has come, with the way back, until that
+     thread is seen. busy, when the build hands it, is {key, label}; without it a reply is this thread's. */
+  const here=q?q.id:'_general', busy=kit.busy;
+  const busyHere=!!aiBusy&&(!busy||busy.key===here);
+  const away=!!busy&&busy.key!==here;
+  const where=away?(busy.key==='_general'?'your general conversation, on Home':busy.label):'';
+  const elsewhere=away
+    ? `<div class="ai-elsewhere" role="status">${icon('message-circle','icon-sm')}<span>${aiBusy
+        ?`Apex is still answering in ${e(where)}. The reply is kept there.`
+        :`Apex’s reply is ready in ${e(where)}.`}</span>${
+        busy.key!=='_general'?`<button type="button" class="ai-elsewhere-go" data-jump-back="${e(busy.key)}">Go back</button>`:''}</div>`:'';
   const msgs=hist.length
     ? hist.map(m=>m.role==='user'
         ? `<div class="msg user">${e(m.content)}</div>`
         : `<div class="msg bot">${m.reused?'<p class="src-lbl">Reused explanation · matching context</p>':''}${m.err?icon('alert','icon-sm')+' '+e(m.content):md(m.content)}${m.incomplete?'<p class="src-lbl">Response reached its output limit and may be incomplete. Ask Apex to continue.</p>':''}</div>`).join('')
-    : `<div class="msg bot ai-hello"><p>${q?'Ask about this question, or anything in cardiology.':'Ask anything in cardiology.'}</p></div>`;
+    : (elsewhere?'':`<div class="msg bot ai-hello"><p>${q?'Ask about this question, or anything in cardiology.':'Ask anything in cardiology.'}</p></div>`);
   /* Only the notes retrieved for THIS conversation — see lastHitsKey. */
   const hits=(lastHitsKey===(q?q.id:'_general'))?lastHits:[];
   const srcStrip=hits.length?`<div class="src-strip" data-apex-sources><span class="src-lbl">drawing on</span>${
@@ -118,7 +140,7 @@ function panelHtml(head, q, hist, kit){
       title="Open this figure full size"><img src="${f.dataUrl}" alt="${e(f.caption)}"${refImgAttrs(f.key,f.dataUrl)} loading="lazy">
       <figcaption>${e(clip(f.caption,150))}<span class="ai-fig-src">${e(clip(f.noteTitle,44))}</span></figcaption></figure>`).join('')}</div></div>`:'';
   return head+
-    `<div class="ai-body" id="aiBody" role="region" aria-label="Apex conversation" tabindex="0">${msgs}${aiBusy?'<div class="msg bot" id="aiLive"><span class="typing"><i></i><i></i><i></i></span></div>':''}</div>
+    `<div class="ai-body" id="aiBody" role="region" aria-label="Apex conversation" tabindex="0">${elsewhere}${msgs}${busyHere?'<div class="msg bot" id="aiLive"><span class="typing"><i></i><i></i><i></i></span></div>':''}</div>
      ${srcStrip}
      ${figStrip}
      <div class="chips${apexChipsOpen?' open':''}" id="aiChips">${apexLocalHtml(true)}${CHIPS.map((c,i)=>(!c[2]||c[2](q))?`<button class="chip${i<2?' hot':''}" data-chip="${i}">${e(c[0])}</button>`:'').join('')}
@@ -128,7 +150,7 @@ function panelHtml(head, q, hist, kit){
        <button class="ai-more${apexChipsOpen?' on':''}" id="aiMore" type="button"
          aria-controls="aiChips" aria-expanded="${apexChipsOpen?'true':'false'}"
          title="Prompts and shortcuts" aria-label="Prompts and shortcuts">${icon('zap','icon-sm')}</button>
-       <textarea id="aiIn" rows="1" placeholder="Ask about this question…"></textarea>
+       <textarea id="aiIn" rows="1" placeholder="${q?'Ask about this question…':'Ask Apex anything in cardiology…'}" aria-label="Message Apex"></textarea>
        <button class="ai-send${aiBusy?' stopping':''}" id="aiSend" type="button"
          title="${aiBusy?'Stop':'Send'}" aria-label="${aiBusy?'Stop generating':'Send'}"
          >${aiBusy?'■':icon('send','icon-sm')}</button>
@@ -234,6 +256,8 @@ function bindChat(q,env){
      the bottom. Forcing it here would undo that on every rebuild. */
 }
 
+/* Which thread the reply being written belongs to, and what to call it: set as it is sent, read by build(). */
+let busyThread=null;
 function fire(text,explainOnly,env){
   text=(text||'').trim(); if(!text||env.aiBusy||env.apexAway())return;
   /* Empty the composer BEFORE buildAI(). buildAI() reads the panel through
@@ -253,6 +277,7 @@ function fire(text,explainOnly,env){
   let extra={text:'',hits:[]};
   try{ extra=env.retrievedContext(text,q); }catch(_){}
   env.lastHits=extra.hits; env.lastHitsKey=q?q.id:'_general';
+  busyThread={key:q?q.id:'_general', label:q?'Item '+q.n:'your general conversation'};
   env.aiBusy=true; env.buildAI();
   env.streamReply(q,hist,extra.text,explainOnly);
 }
@@ -287,7 +312,8 @@ function toggleGrounded(env){
      localAction(action, env)    an action on this device, which needs no AI request: notes, questions, progress, or the due
                                  cards when there are any; none while a reply is on its way or a mock block is open
      build(env)                  the panel drawn: the head, then the setup where there is no way to call a model, or the
-                                 conversation, put in around the thread, wired, restored and the avatar started (buildAI)
+                                 conversation, put in around the thread, wired, restored and the avatar started (buildAI);
+                                 the thread a reply went to is remembered (busyThread) until it is on screen with it in
      putPanel(wrap, html)        the conversation kept across a redraw, only what it says put in, and only when it changed
      figsFor(hits, lastBot, hist, env)   the figures from the notes drawn on, not already in the reply, three at most, none
                                  while a reply is being written; remembered for the same notes, reply and state
@@ -331,7 +357,10 @@ function build(env){
   const panelWas=env.apexPanelState();
   const q=(env.S().screen==='quiz'&&env.S().questions.length)?env.S().questions[env.S().qIdx]:null;
   const hist=env.chatFor(q);
-  const session=env.apexSessionHtml(), kit=env.apexKit(), head=headHtml(q,kit,session);
+  const session=env.apexSessionHtml(), kit=env.apexKit();
+  if(busyThread&&!env.aiBusy&&busyThread.key===(q?q.id:'_general')) busyThread=null;
+  kit.full=env.apexIsFull(); kit.busy=busyThread;
+  const head=headHtml(q,kit,session);
   wrap.classList.toggle('has-session',!!session);
   /* Hosted Gemini needs nothing typed, so the setup screen would be a door
      with no lock on it. Every other provider still asks. */
@@ -339,6 +368,7 @@ function build(env){
     wrap.innerHTML=setupPanelHtml(head,kit); env.bindSetup(); env.mountApexAvatar(); return; }
   env.apexPutPanel(wrap,panelHtml(head,q,hist,kit));
   wrap.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>env.peekQuestion(b.dataset.jump));
+  wrap.querySelectorAll('[data-jump-back]').forEach(b=>b.onclick=()=>env.jumpTo(b.dataset.jumpBack));
   env.bindChat(q);
   env.apexPanelRestore(panelWas);
   env.mountApexAvatar();
@@ -354,6 +384,11 @@ function putPanel(wrap,html){
   const t=document.createElement('template'); t.innerHTML=html;
   const now=body(t.content);
   if(!now){ wrap.innerHTML=html; return; }
+  /* A reply being written is painted into #aiLive as it streams; the new markup has only the dots there. Carry what is
+     already painted over, so a redraw mid-reply (an option tapped, a tool step) neither blanks the reply nor counts as a
+     change to the conversation. */
+  const liveWas=was.querySelector('#aiLive'), liveNow=now.querySelector('#aiLive');
+  if(liveWas&&liveNow) liveNow.innerHTML=liveWas.innerHTML;
   while(wrap.firstChild!==was) wrap.firstChild.remove();
   while(was.nextSibling) was.nextSibling.remove();
   while(t.content.firstChild!==now) wrap.insertBefore(t.content.firstChild,was);
@@ -420,7 +455,7 @@ function toggleFull(env){
 }
 function openHome(env){
   if(!env.apexIsFull()) env.toggleApexFull();
-  document.querySelector('#ai .ai-mark')?.focus({preventScroll:true});
+  document.querySelector('#ai .ai-body')?.focus({preventScroll:true});
 }
 function toggle(env){
   const sh=document.getElementById('shell');
