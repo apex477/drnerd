@@ -779,7 +779,7 @@ if (flag('--help') || flag('-h')) {
   process.exit(0);
 }
 
-const VALUED = ['--only', '--skip', '--engine', '--tag', '--report-json', '--suite-timeout', '--jobs'];
+const VALUED = ['--release-progress', '--only', '--skip', '--engine', '--tag', '--report-json', '--suite-timeout', '--jobs'];
 const SWITCHES = new Set(['--bail', '--pwa', '--list', '--no-record', '--reuse']);
 const positional = [], seenOptions = new Set();
 const argumentError = message => {
@@ -1241,6 +1241,10 @@ const { causeOf, noteOf, countsOf } = require(path.join(ROOT, 'scripts', 'cause.
 function report(r) {
   const head = JOBS > 1 ? `  ${r.name.padEnd(14)} ` : '';
   let said = '', note = [];
+  if (r.reused && journal) {
+    console.log(`${head}RESUMED  passed ${r.at}`);
+    return;
+  }
   if (r.reused) {
     console.log(`${head}REUSED  inputs identical to the pass of ${String(r.at).slice(0, 16).replace('T', ' ')}Z  (${Number(r.saved).toFixed(0)}s not spent)`);
     return;
@@ -1296,11 +1300,21 @@ async function runPool(list, n) {
   await Promise.all(workers);
 }
 
+const releaseKey = opt('--release-progress', '');
+if (releaseKey && (JOBS !== 1 || !flag('--no-record') || flag('--reuse') || flag('--pwa'))) {
+  argumentError('Release checkpoints require serial standalone verification with --no-record.');
+}
+const journal = releaseKey && require('./release-progress').progress(path.join(ROOT, 'build'), ENGINE, releaseKey);
+
 async function runSerial(list) {
   for (const [name, claim] of list) {
     if (stopScheduling) break;
     if (JOBS === 1) process.stdout.write(`  ${name.padEnd(14)} `);
-    const r = await runSuite(name, claim);
+    const at = journal && journal.previous(name);
+    const r = at
+      ? { name, claim, reused: true, at, passed: 0, failed: 0, checks: 0, secs: '0', ms: 0, ok: true, out: '', sections: [] }
+      : await runSuite(name, claim);
+    if (journal && !at && r.ok) journal.save(name);
     results.push(r);
     report(r);
   }
@@ -1452,6 +1466,7 @@ const blockers = results.filter(r => !r.ok && r.name !== 'stats');
 const total = results.reduce((n, r) => n + r.checks, 0);
 const bad = results.filter(r => !r.ok);
 const reusedList = results.filter(r => r.reused);
+if (journal) console.log('Release suites resumed: ' + reusedList.length);
 console.log(`\n  ${total} checks across ${results.length - reusedList.length} suites in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
 if (CACHE) {
   /* The line AGENTS.md asks a report to quote as it stands. */

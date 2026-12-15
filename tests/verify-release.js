@@ -501,5 +501,26 @@ head('there is one command, whatever you call it');
      `release ${viaAlias.code}, release-check ${viaReal.code}`);
 }
 
+{
+  const { progress } = require('../scripts/release-progress');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'release-progress-'));
+  const key = 'a'.repeat(64);
+  const open = () => progress(dir, 'webkit', key);
+  try {
+    open().save('stage0');
+    ok('a completed suite survives interruption', !!open().previous('stage0'));
+    ok('an unfinished suite stays pending', !open().previous('mockscreen'));
+    ok('a different release measures again', !progress(dir, 'webkit', 'b'.repeat(64)).previous('stage0'));
+    ok('browser passes are separate', !progress(dir, 'chromium', key).previous('stage0'));
+    const file = path.join(dir, 'release-progress-webkit.json');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('stage0', 'mockscreen'));
+    let refused = false;
+    try { open(); } catch { refused = true; }
+    ok('a damaged checkpoint cannot grant a pass', refused);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

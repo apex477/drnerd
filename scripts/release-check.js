@@ -264,6 +264,13 @@ if (badSkips.length) {
   process.exit(2);
 }
 
+const resume = has('--resume');
+const checkpoints = require('./release-progress');
+let identity;
+if (resume && (DRY || SKIP.size)) {
+  console.error('--resume requires a full release check without skips.');
+  process.exit(2);
+}
 const results = [];
 const outcome = new Map();
 function record(step, state, detail, seconds) {
@@ -313,8 +320,16 @@ for (const step of STEPS) {
     else {
       const [bin, args] = step.cmd;
       const real = args.map(a => (typeof a === 'function' ? a() : a));
+      if (resume && step.alone) {
+        const current = checkpoints.fingerprint(ROOT, SRC, BUILD);
+        if (identity && current !== identity) throw new Error('Release inputs changed');
+        identity = current;
+        real.push('--release-progress', identity);
+      }
       const r = spawnSync(bin, real, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
       const out = (r.stdout || '') + (r.stderr || '');
+      const resumed = resume && step.alone && out.match(/^Release suites resumed: (\d+)$/m);
+      const note = resumed ? ' | suites resumed: ' + resumed[1] : '';
       if (r.status !== 0) {
         let detail = safeDetail(out, `exit ${r.status === null ? 'signal ' + r.signal : r.status} — full output in tests/last-run.log on this machine`, true);
         const names = step.alone ? failingSuites(out) : [];
@@ -327,16 +342,17 @@ for (const step of STEPS) {
           });
           detail += ' | ' + aloneSummary(alone);
         } else if (names.length) detail += ' | not rerun alone (--no-alone)';
-        record(step, 'FAIL', detail, (Date.now() - t0) / 1000);
+        record(step, 'FAIL', detail + note, (Date.now() - t0) / 1000);
         continue;
       }
-      detail = safeDetail(out, '');
+      detail = safeDetail(out, '') + note;
     }
     record(step, 'PASS', detail, (Date.now() - t0) / 1000);
   } catch (e) {
     /* A thrown error's message is not subprocess output, but it is still text
        from outside this file — an fs error carries a path, and a path can
        carry the export's filename. Same rule: the code, not the prose. */
+    if (e.code === 'DIRTY_RELEASE') console.error('Resume requires a clean Git worktree.');
     record(step, 'FAIL', `threw: ${String(e && e.code || 'Error').slice(0, 40)}`, (Date.now() - t0) / 1000);
   }
 }
@@ -372,6 +388,13 @@ const git = (() => {
   } catch (_) { return { commit: 'unknown', branch: 'unknown', dirty: false }; }
 })();
 
+if (resume && identity) {
+  try {
+    if (identity !== checkpoints.fingerprint(ROOT, SRC, BUILD)) throw new Error();
+  } catch {
+    record({ id: 'inputs', what: 'release inputs remained stable' }, 'FAIL', 'Check the worktree and build');
+  }
+}
 const failed  = results.filter(r => r.state === 'FAIL');
 const skipped = results.filter(r => r.state === 'SKIP');
 const verdict = DRY ? 'DRY RUN — nothing was measured'
@@ -423,4 +446,9 @@ console.log(`\n  ${verdict}`);
 if (failed.length)  console.log(`  ${failed.length} failed: ${failed.map(r => r.id).join(', ')}`);
 if (skipped.length) console.log(`  ${skipped.length} skipped: ${skipped.map(r => r.id).join(', ')} — skipping is why this is not CERTIFIED`);
 console.log(`  report  ${path.relative(ROOT, REPORT)}\n`);
+if (resume && verdict === 'CERTIFIED') {
+  for (const engine of ['chromium', 'webkit']) {
+    checkpoints.progress(path.dirname(REPORT), engine, identity).clear();
+  }
+}
 process.exit(verdict === 'CERTIFIED' ? 0 : 1);
