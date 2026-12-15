@@ -39,7 +39,7 @@ npm run doctor
 
 ```text
 Repository: drfahadkhan477-lab/drnerd, branch from master. Read AGENTS.md first and follow it exactly; read
-tasks/lessons.md. Then read docs/DESIGN-PLAN.md sections B and F (rows H1 and H2), docs/3DHEART-HANDOFF.md,
+tasks/lessons.md. Then read docs/DESIGN-PLAN.md sections B and F (rows H1 and H2), docs/DESIGN-PLAN.md, "3D heart handoff",
 scripts/medical-asset.js, src/ui/medical-viewer.mjs (finishFromColour, embeddedImages, the loader and the Inspect
 viewer), src/ui/medicalheart.js (HERO_MEDICAL_ASSET), the medical-heart lines of scripts/build-pwa.js (search
 "medicalAsset") and scripts/assemble-app.js (search "loadMedicalAsset"), scripts/heart-bake.js and scripts/prep-glb.js

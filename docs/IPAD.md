@@ -219,7 +219,7 @@ preceding tool definitions for Anthropic's five-minute prompt cache. Each
 turn sends the profile, memory, question, notes and conversation after that
 breakpoint. Cache eligibility depends on the model's minimum prefix length.
 Use reported read and write counts to measure usage.
-[Apex measurement guide](APEX-QUALITY.md)
+[Apex measurement guide](APEX.md)
 
 What bounds the cost: Access means only your signed-in address can reach the
 endpoint, and the Worker checks that itself instead of assuming it. It reads
@@ -446,7 +446,7 @@ For one reading:
    60 frames a second.
 
 Then do one session without `#frames`, so the line's own cost can be told
-apart. [IPAD-RUNSHEET.md](IPAD-RUNSHEET.md) has both sessions in the order of a
+apart. [the trial run sheet](#ipad-trial-run-sheet) has both sessions in the order of a
 whole trial, with a place for each result. `tests/verify-frames.js` holds the app to drawing nothing off screen
 or behind a hidden page. The line is how the iPad shows what it does draw.
 
@@ -470,3 +470,119 @@ or behind a hidden page. The line is how the iPad shows what it does draw.
 Memorizer moved to its own repository,
 [drfahadkhan477-lab/Memorizer](https://github.com/drfahadkhan477-lab/Memorizer),
 with how to put it on the iPad and on a laptop.
+
+## Device preflight
+
+*Folded in from the "Device preflight" section in December 2026.*
+
+What was checked without an iPad, before a trial with one. It follows the
+preflight record in the Memorizer repository (`memorizer/DEVICE-PREFLIGHT.md`):
+each entry names the commit it was measured on and how, says what it does not
+show, and keeps measured results apart from results reused or recorded earlier.
+The trial itself is [the trial run sheet](#ipad-trial-run-sheet).
+
+An entry is added, never edited into a newer one: a later run gets its own
+heading with its own commit. Counts belong in the suite output and in
+`tests/test-stats.json`, not here; an entry says which suites ran, where and
+with what result.
+
+### What no preflight can show
+
+Linux Chromium and Linux WebKit are not Safari on an iPad. None of the entries
+below measures battery, memory pressure on the device, Safari's storage eviction,
+the Home Screen app's own process, Access sign-in on the device, or touch. Those
+are the run sheet's.
+
+### 14 December 2026
+
+**Measured on:** branch `claude/dazzling-turing-bxyh9x` from master `1b2b11b`,
+Node 22, in a cloud container; no licensed export, no iPad.
+
+- **Access in front of the deployed address.** An unauthenticated request to
+  `systole-9hq.pages.dev` (`/` and `/systole.html`) was redirected to the
+  Cloudflare Access login. Measured with a plain HTTPS request; it does not show
+  what the iPad's signed-in session receives.
+- **Storage failure paths, in Node.** `tests/verify-store-pure.js`, with
+  `tests/_fakeidb.js` (ported from Memorizer), drives `src/core/store.js`
+  through a write refused by its own request, a migration whose read-back
+  fails, a write held open, a write that never finishes (with and without an
+  answered abort), and a stored key the session could not read. Two were
+  defects and are fixed in the same change: a write that never finished held
+  `flush()` for ever, and a key that could not be read was written over by the
+  session's next save. Run here and under `TZ=America/New_York`; passed.
+- **The store in a browser.** `verify-store`, `verify-flushguard`,
+  `verify-inksave`, `verify-backup` and `verify-quietquiz` on the synthetic
+  build in Chromium, measured now; passed. WebKit is not installed in this
+  container: those suites' WebKit run is CI's, on the pull request.
+- **Not run here:** the private build and its release gate (the laptop's), and
+  every row of the run sheet.
+
+```sh
+node tests/verify-store-pure.js
+TZ=America/New_York node tests/verify-store-pure.js
+node scripts/verify.js <synthetic build> --only store,flushguard,inksave,backup,quietquiz --engine chromium
+```
+
+## iPad trial run sheet
+
+*Folded in from the "iPad trial run sheet" section in December 2026.*
+
+A page to work through with the iPad in your hand: an order of work and a place
+to write results. It follows the run sheet in the Memorizer repository
+(`memorizer/IPAD-RUNSHEET.md`). The detail lives elsewhere and is not repeated
+here: installing and Access in [IPAD.md](IPAD.md) ("Deploying it"), the battery
+reading in [IPAD.md](IPAD.md) ("Measuring battery: the #frames line"), the
+on-device checks in [BUILD.md](BUILD.md) ("Checking a build on the device
+itself"), and the build and deploy in [UI-REVAMP.md](UI-REVAMP.md) (T5.7).
+
+Every result starts **not run**, and stays that way until you have done the step
+and written down what you saw. A step you skipped is not run, not passed.
+Linux WebKit in CI shares an engine with Safari; it is not an iPad. What CI and
+the cloud sessions measured before a trial is in
+[the device preflight](#device-preflight).
+
+### Before you leave the desk
+
+- [ ] The build is the one T5.7 deployed: write down its commit and the release
+      report's `dist` root (`build/release-report.md`).
+- [ ] Export an encrypted backup from Progress and keep the file off the iPad's
+      app (Files, or the laptop). Nothing below restores over your progress;
+      the export is there in case something else does.
+- [ ] Charge the iPad, close other apps, and note which. Note the battery
+      percentage and the time.
+- [ ] Note the iPad model and the iPadOS version (Settings, General, About).
+
+### On the iPad, in this order
+
+Time each step from the tap to the app saying it is done.
+
+| # | Step | What to write down | Result |
+| --- | --- | --- | --- |
+| 1 | Signed out of Access, open the deployed address in Safari. | It stops at the Access login (yes / no) | not run |
+| 2 | Sign in; open the Home Screen app (add it if it is not there). | Seconds to the home screen; anything that flashed or jumped | not run |
+| 3 | Press **Download the rest** if it is offered. | Seconds; any error | not run |
+| 4 | Add `#selftest` to the address, in portrait, then rotate and press **Run again**. | Each row's verdict, both orientations | not run |
+| 5 | Move between Home, Brain, Labs, a chapter and back, by the capsule and by the screens' own buttons. | Anything that missed a tap, overlapped, or showed the capsule where it should not | not run |
+| 6 | Set text size to its largest in Settings; read a question and its explanation; set it back. | Anything cut off or overlapping | not run |
+| 7 | Study for the session [IPAD.md](IPAD.md) describes, opened with `#frames`. | Battery % and time after; the screens used; any canvas the line showed drawing every frame | not run |
+| 8 | Answer the discovery doc's questions ([ux-discovery/2026-10-27-systole-discovery.md](ux-discovery/2026-10-27-systole-discovery.md)). | Your answers, item 3 above all: what you ignored | not run |
+| 9 | Turn on Airplane Mode; close the app from the app switcher; reopen it. | It opens; a question, a figure and your notes are there | not run |
+| 10 | Still offline, answer a question and write a note; turn the network back on; close and reopen. | The answer and the note are still there | not run |
+| 11 | Open Apex and ask one question about the open item. | An answer, or the error message as shown | not run |
+| 12 | Another day: one more session without `#frames`, the same length. | Battery % and time before and after | not run |
+
+### When to stop
+
+Stop and write it down, rather than push on, if the app reloads by itself, a
+screen stays blank, something you saved is missing after a reopen, or Access
+lets you in without signing in. One session surviving once does not show the
+next will.
+
+### Afterwards
+
+- Copy the filled table into [ROADMAP-NOTES.md](ROADMAP-NOTES.md), under E5 for
+  the battery readings and under the UI revamp for the rest, with the commit and
+  the `dist` root from the desk. Counts, percentages and verdicts only; never a
+  question's words.
+- A row that failed becomes an issue or a task with the step number, what you
+  saw, and the orientation and text size it happened at.

@@ -35,7 +35,7 @@ retiring themes (D6), the question-reading screens (quiz, results, mock), a phon
 `scripts/leak-guard.js` and the offline behaviour are untouched.
 
 **Model and effort**: every task carries a recommended model and effort from the project's own rules (`docs/ROADMAP-NOTES.md` section 7,
-`docs/CLAUDE-USAGE.md`). Run each task in a fresh session (AGENTS.md: one session per task).
+`docs/APEX.md`, "Models, usage, and limits in Claude Code"). Run each task in a fresh session (AGENTS.md: one session per task).
 
 ---
 
@@ -264,7 +264,7 @@ check whose FAIL evidence matters (the default for real work).
 | T5.2 | Glass budget guard: visible `backdrop-filter` ceiling; nothing animates under blur, including the Rhythm, Echo and Practice canvases | Opus · high | Check design |
 | T5.3 | Floor-table rows (`scripts/css-floor-table.js`, e.g. `conic-gradient`), `verify-floor`, hover guard | Sonnet · high | Touches the floor machinery |
 | T5.4 | Full measured runs: `npm test`, `SYSTOLE_ENGINE=webkit npm test` where WebKit exists (CI), pure suites under `TZ=America/New_York`; watch CI; report "N measured now, M reused" | Sonnet · low; Haiku · low to read one log for FAIL lines | Roadmap: watching a PR, reading CI |
-| T5.5 | Docs: record the reversal of "no tab bar" for inner screens in `docs/DESIGN-HANDOFF.md`, `docs/ROADMAP-NOTES.md` D1/D5 status, stale comments | Sonnet · low | Docs |
+| T5.5 | Docs: record the reversal of "no tab bar" for inner screens in `docs/DESIGN-PLAN.md`, "Quiet Atlas continuation", `docs/ROADMAP-NOTES.md` D1/D5 status, stale comments | Sonnet · low | Docs |
 | T5.6 | Whole-diff review (`/code-review high`) | Opus · high | Silent-failure hunt |
 | T5.7 | Private build and deploy to the Access-protected `systole` Pages project, only after the private gate passes (AGENTS.md authorises it; verify project, Access and SHA first) | Sonnet · high, on the owner's laptop | Touches the build and release |
 | T5.8 | A 30-40 minute real session on the iPad; note battery % before and after (the discovery doc's one experiment) | You | Use beats build |
@@ -277,7 +277,7 @@ check whose FAIL evidence matters (the default for real work).
 - T5.3: `conic-gradient` has its floor-table row (Phase 3); the new rules use nothing newer than the floor.
 - T5.4: the full measured run is CI's (both engines); here, the affected suites in Chromium and the pure suites, also under
   `TZ=America/New_York`.
-- T5.5: `DESIGN-HANDOFF.md` and `ROADMAP-NOTES.md` record the capsule and what landed.
+- T5.5: `docs/DESIGN-PLAN.md`, "Quiet Atlas continuation" and `ROADMAP-NOTES.md` record the capsule and what landed.
 - T5.6: `/code-review high` on this branch's diff (the `--card2` fix, T3.6, T5.1, T5.2). It found the glass budget blind to anything with
   `pointer-events:none` and to glass carried by a moving ancestor, and no browser suite still tapping the real back buttons, which phones
   rely on. All three are fixed, with smaller points. Phases 0 to 4, merged earlier, were reviewed on 15 December 2026 (below).
@@ -330,7 +330,7 @@ check whose FAIL evidence matters (the default for real work).
    that could quote a question.
 
 **T5.8 on the iPad**, the session `docs/IPAD.md` describes in "Measuring battery: the #frames line", on the build T5.7 deployed
-(the whole trial, with a place for each result, is [IPAD-RUNSHEET.md](IPAD-RUNSHEET.md)):
+(the whole trial, with a place for each result, is [the trial run sheet](IPAD.md#ipad-trial-run-sheet)):
 - Before: battery %, time, other apps closed. Open the Home Screen app with `#frames`.
 - Study as usual for 30-40 minutes; afterwards note battery % and time, the screens used, and any canvas the line showed at full
   rate.
@@ -381,7 +381,7 @@ npm test && SYSTOLE_ENGINE=webkit npm test        # WebKit only in CI from this 
 `app/css/home.css`, `cardiac.css`, `nav.css`, `apex.css` · new `app/css/glass.css`, `tools.css`, `gnav.css` and `src/app/gnav.js` ·
 `tests/verify-homescreen-pure.js`, `verify-home.js`, `verify-homepager.js`, `verify-taps.js`, `verify-glass.js`, `verify-echo.js`, `verify-pwa.js`, `_atlas-landing.js` ·
 `tests/verify-gnav-pure.js` and the var-resolves lint · `scripts/verify.js` (SUITES, PENDING_RECORD), `.github/workflows/verify.yml` and `verify-browser-shard.yml` ·
-`tests/css-floor-table.json` · `docs/SHELL-MAP.md`, `docs/DESIGN-HANDOFF.md`, `docs/ROADMAP-NOTES.md`.
+`tests/css-floor-table.json` · `docs/SHELL-MAP.md`, `docs/DESIGN-PLAN.md`, "Quiet Atlas continuation", `docs/ROADMAP-NOTES.md`.
 
 ## Risks and open decisions
 

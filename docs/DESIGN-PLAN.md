@@ -31,7 +31,7 @@ themes and not drawn on a light card. The viewer now reports the heart's project
 
 ## B. The heart should run on the app's own physiology
 
-What it is today (`src/ui/medical-viewer.mjs`, `src/ui/medicalheart.js`, `docs/3DHEART-HANDOFF.md`): one mesh, one
+What it is today (`src/ui/medical-viewer.mjs`, `src/ui/medicalheart.js`, the "3D heart handoff" section below): one mesh, one
 material, one 2048 px JPEG; drawn once per size. A voltage threshold on the hero's trace starts a 190 ms sine that
 scales the canvas by x +9%, y −12% about the vent, and lets out three wisps of steam, grey from `--muted`, which read
 as a smudge on light cards. The squash is anchored at the top, so the apex rises toward a fixed base: the reverse of
@@ -260,3 +260,188 @@ The re-run of H1's bake against the R2 master happens on the laptop at the next 
 
 The mechanical heart is "Heart of the Problem – medical" by Brian Trepanier, CC BY 4.0
 (`assets/medical-heart/ATTRIBUTION.md`).
+
+## Quiet Atlas continuation
+
+*Folded in from the "Quiet Atlas continuation" section in December 2026.*
+
+Open the existing repository in Claude Code or Codex and use this prompt:
+
+> Read AGENTS.md and inspect Git status before editing. Continue the Quiet Atlas
+> design in app/css/home.css and app/systole.html. Preserve private inputs,
+> reference notes and images, study state, backups, stashes and other worktrees.
+> Keep Memorizer outside this task. The selected design (the owner's, November
+> 2026) is one glass page: the early hero (a greeting, Systole, the bank in one
+> line and the live rhythm), the pearl under a small heading, the existing
+> interactive heart, and a door to Brain and one to Labs at its foot. There is
+> no navigation rail, tab bar, sideways swipe or session strip. Tablet Home, Brain and Labs landing pages
+> should fit the viewport; long reading, enlarged text and small windows must
+> remain accessible through scrolling. Preserve alternative palettes and dark
+> mode. Do not replace the physiological heart with a static illustration.
+>
+> *Since the UI revamp (November 2026, [UI-REVAMP.md](UI-REVAMP.md)):* Home's first page keeps all of the above. The other
+> screens wear a glass capsule in the header band on a tablet (Home, Brain, Labs, Chapters). It is a labelled group of
+> buttons, not a tab bar (no `role="tab"`, no `.home-tabs`), and while it is up it takes over each back button whose
+> destination it names. Phones, focus mode and the screens a question is read on have no capsule and keep their back
+> buttons. `src/app/gnav.js` and `app/css/gnav.css` say where it shows; `tests/verify-gnav-pure.js` and
+> `tests/verify-homepager.js` hold it.
+>
+> Run affected Home, homepager, pearl, typography, accessibility and theme
+> checks in Chromium and WebKit. Follow the repository's negative-test evidence
+> requirements. Use synthetic content for public checks. Locate and hash the
+> owner's export and complete reference library before a private build. Build
+> the app, regenerate the PWA, and validate the actual release artifacts. Never
+> infer current success from a previous conversation's test counts.
+>
+> Before a production release, verify the owner's deployment authorization,
+> current Cloudflare project, Access protection, final source commit and full
+> private validation. Preserve existing credentials and bindings. Keep licensed
+> content and raw validation logs outside Git. Report measured results,
+> limitations, artifact provenance and deployment status accurately.
+
+The Home styling is scoped to the landing pages so question reading keeps its
+existing measure. The three pages still sit side by side in the pager, but only
+Home's doors move it (homeOpen), and Brain and Labs each open with a Home
+button that goes back to the door it came by. What is due is reviewed from
+Brain's Review; the 20-minute plan is in Chapters.
+
+A different account cannot automatically access another session's files or
+credentials. Prefer using the existing laptop checkout. Otherwise transfer
+committed source through Git and the licensed inputs through a separate private
+archive; authenticate Cloudflare separately. Never include secrets in a handoff
+archive, and avoid concurrent agents editing or deploying the same checkout.
+
+Build using the actual private export path:
+
+```powershell
+npm run build -- ".\source\ACCSAP_12_super_v12.html"
+if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+npm run pwa
+if ($LASTEXITCODE -ne 0) { throw "PWA build failed" }
+```
+
+Consult `node scripts/verify.js --help` and the current suite registry before
+choosing validation options. Prepare reader assets before enabling offline test
+mode. Keep synthetic preview outputs separate from private release outputs.
+
+### Private validation checkpoint
+
+See `docs/validation/quiet-atlas-private-checkpoint.json` for the latest measured
+status. The licensed input archive has now been recovered and hash-verified.
+The initial full run was interrupted after reproducing a short-portrait reading
+failure. A layout correction is committed, but its focused probe is not a full
+suite pass. Rebuild the PWA and complete the listed validation gates before
+merging or deploying. Raw logs remain under the ignored
+`build/private-validation/atlas-release/` directory in the current workspace.
+
+
+The owner subsequently clarified that the redesign must preserve the previous
+Home behavior: a real pearl is visible on arrival and the physiological heart
+animates without an entry action. The invitation is now only the empty-library
+fallback; Recall, Paragraph, Read note and Another pearl remain on Home. The
+illustration is an optional view. A pearl explicitly requested with Another
+pearl must not be replaced by the automatic fitter; Show all provides access
+when it needs more room.
+
+Short portrait layouts compact the model row, session-strip description and
+first-visit hint before reducing reading space. The reading font floor, hint
+text and touch controls remain unchanged. Browser checks should start directly
+on the visible pearl and live model, rather than entering an invitation first.
+
+`docs/validation/quiet-atlas-home-redesign.json` records the earlier invitation-led
+composition. Treat it as historical evidence, not validation of the current
+interaction behavior. Keep current local validation and build provenance separate
+from those earlier checkpoints.
+
+## 3D heart handoff
+
+*Folded in from the "3D heart handoff" section in December 2026.*
+
+The Home hero uses Brian Trepanier's CC BY 4.0 mechanical heart. Attribution and the model source are in `assets/medical-heart/ATTRIBUTION.md`. The bundled web GLB is `assets/medical-heart/heart.glb`, derived from the owner's original in private Cloudflare R2. Keep the original Blender and GLB files in R2 as editable sources.
+
+The original GLB has 1,120,452 triangles and is 38,731,604 bytes. Build 599 used 358,461 triangles and 14,627,688 bytes. The optimized model has 81,789 triangles, one draw primitive and is 2,612,200 bytes. Its SHA-256 is `7c5053556d428ca036d327190d022ca0c27c07506d459258646e01015389ad00`. Its texture is 2048 pixels. The conversion uses glTF Transform 4.4.0, with parameters in `scripts/medical-asset.js`.
+
+The fixed camera, sizing and WebGL resource cleanup are in `src/ui/medical-viewer.mjs`. ECG-driven contraction and smoke are in `src/ui/medicalheart.js`. Home layout and controls are in `app/css/home.css` and `src/app/home.js`. The fallback and lifecycle are wired in `app/systole.html`. The PWA build is `scripts/build-pwa.js`. See `docs/BUILD.md` for the asset override and build instructions.
+
+Before release, build with the private export, exercise the actual model in Chromium and WebKit including pause, reduced motion, navigation and offline fallback, and verify the Cloudflare Access-protected production deployment. Never commit licensed question-bank material or credentials.
+
+## Quiet Atlas design comparison
+
+*Folded in from the "Quiet Atlas design comparison" section in December 2026.*
+
+> Historical composition review. The owner has since restored the previous
+> Home interaction: pearls and the live physiological heart appear immediately.
+> The invitation is only an empty-library fallback and the illustration is an
+> optional view. The invitation-led interactions described below are superseded;
+> see the "Quiet Atlas continuation" section above for current behavior. Earlier captures do not
+> establish the current build's validation status.
+
+final result: pass with documented visual differences
+
+This is the visual-composition review, not a declaration of release readiness.
+Full application validation is tracked separately in the validation checkpoints.
+
+### Reference and captures
+
+The visual target is the owner's attached ivory Quiet Atlas Home, including the
+large “Make one idea stick.” heading, three learning steps, anatomical heart,
+left navigation and bottom session strip. The black letterboxing is outside the
+app. The final Home capture uses a 1312×910 viewport matching that app region.
+The source was inspected in the conversation; a source-image file is not stored
+in this repository. Captures remain private under
+`build/private-validation/atlas-release/1312-0.png` and the corresponding tablet
+viewport files. No combined source/capture image is committed.
+
+### Reviewed steps
+
+1. **Home invitation — visually healthy.** The serif heading, ivory/teal colors,
+   horizontal Observe → Explain → Recall flow, prominent heart, search and
+   session strip now follow the reference composition. Session counts come from
+   the real deck; the empty queue opens Chapters rather than claiming 12 due.
+2. **Begin recall / Reveal / Back — functional.** The invitation opens the real
+   pearl reader, hides the answer, reveals it on request, and restores focus on
+   return. Read note opens its source. Long text keeps scrolling access.
+3. **Brain — visually healthy.** Chapter progress and the existing brain remain
+   accessible in the compact tablet layout.
+4. **Labs — visually healthy.** Rhythm, Echo and Practice remain visible with
+   their study-tool entry points.
+
+All three landing pages fit the measured 1180×820, 834×1194 and 1024×768
+viewports without page overflow. These geometry observations are recorded in the
+private capture log; they do not mean long reading content never scrolls.
+
+### Accessibility and motion
+
+Focused Chromium and desktop WebKit checks cover the landing interactions,
+keyboard rail navigation, typography, accessibility, alternate themes and touch
+areas. The new illustration respects reduced motion and Pause. Explore in 3D
+retains the physiological model and a separate Chambers & flow control. A
+subsequent full run exposed native caption-scroll timing; Home/End now explicitly
+move within the caption region, with the existing regression retained.
+
+### Remaining visual differences and limits
+
+- The heart is an original generated illustration, not the exact reference
+  image. Its decorative anatomy is labeled as illustrative; reference callouts
+  are not reproduced. The interactive physiological model remains separate.
+- The existing logo, selected-rail colors and theme controls are retained with
+  minor differences from the mockup. Paper texture is not reproduced.
+- Portrait adapts to the taller viewport; phone and enlarged reading content
+  may scroll. Desktop WebKit is not a physical iPad measurement.
+- Production has not been updated. A full green application run is still a
+  separate release gate; do not infer it from this visual review.
+
+
+### Latest-master integration
+
+Integrated origin/master through 5126783, including the Apex rail placement
+(Echo remains in Labs), scanned-model attribution/menu, pearl sizing/readability,
+chapter resume and CI changes. Fresh captures confirm the invitation, heart and
+session strip on the combined source. Portrait review caught the legacy hero
+summary leaking through a more-specific upstream rule; the corrected selector
+keeps that copy hidden. Geometry checks at 1312×910, 834×1194 and 744×1000 show
+Home, Brain and Labs fitting their page viewport. The focused reader reclaims
+the session strip's space and uses a compact hero on short portrait tablets.
+
+The visual comparison passes with the differences listed above. Full private
+Chromium and WebKit/PWA validation remains a separate, pending release gate.
