@@ -522,6 +522,48 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     ok(`${at}: and the keyboard meets them in the order the eye does`, JSON.stringify(t.dom) === JSON.stringify(t.visual), JSON.stringify({ dom: t.dom, visual: t.visual }));
   }
 
+  head('T4.3: the study tools arrive one after another, and the capsule gives under the finger');
+  /* docs/UI-REVAMP.md, T4.3 (tools.css, gnav.css). Arriving on Labs, each tool's icon rises in, in reading order; not under
+     reduced motion, nor under the heart's Pause, which stops what moves by itself. The icon moves, never the tile: the bento
+     checks above measure the tiles just after a landing, so they hold that. Read two frames after the page turns, while the
+     first delay has not run out, so an animation that is there is still there to be read. */
+  await page.setViewportSize({width:1180,height:820});
+  await page.evaluate(() => { if (atlasPaused) toggleAtlasMotion(); });
+  const arrive = async label => {
+    await page.evaluate(() => homeGo(0, false)); await still(label + ', from Home');
+    return page.evaluate(() => new Promise(res => { homeGo(2, false); requestAnimationFrame(() => requestAnimationFrame(() => res(
+      [...document.querySelectorAll('#homePage2 .lab-doors .door-ic')].map(el => el.getAnimations().filter(a => a.animationName === 'toolsEnter')
+        .map(a => Math.round(a.effect.getTiming().delay)).join(','))))); }));
+  };
+  const played = await arrive('Labs with motion');
+  ok('1180×820: arriving on Labs, the four tools\' icons rise in one after another, in reading order', JSON.stringify(played) === JSON.stringify(['120', '180', '240', '300']), JSON.stringify(played));
+  let stilled;
+  try { await page.evaluate(() => toggleAtlasMotion()); stilled = await arrive('Labs paused'); } finally { await page.evaluate(() => { if (atlasPaused) toggleAtlasMotion(); }); }
+  ok('1180×820: with the heart\'s motion paused, they arrive still', stilled.length === 4 && stilled.every(x => x === ''), JSON.stringify(stilled));
+  let calm;
+  /* Reduced motion has two guards here, either of which keeps the icons still: tools.css plays the entrance only under
+     no-preference, and figures.css cuts every animation to .001ms, so it is over before it is read. The check holds what
+     they give together; with both removed it fails. Back to 'no-preference', in a finally, as the slide check below does
+     and for its reason. */
+  try { await page.emulateMedia({ reducedMotion: 'reduce' }); calm = await arrive('Labs under reduced motion'); } finally { await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  ok('1180×820: and under reduced motion', calm.length === 4 && calm.every(x => x === ''), JSON.stringify(calm));
+  /* The press: held down on Brain's item, it gives (scale .94) once its transition has run; under reduced motion it does not.
+     The wait is for :active and no running transition, the state the reading is about; the press itself is what is read. */
+  const press = async label => {
+    await page.evaluate(() => homeGo(2, false)); await still(label);
+    const at = await page.evaluate(() => { const r = document.querySelector('#gnav [data-go="brain"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await page.mouse.move(at.x, at.y); await page.mouse.down();
+    try {
+      await settled(page, () => { const b = document.querySelector('#gnav [data-go="brain"]'); return b.matches(':active') && b.getAnimations().length === 0; }, { label: label + ': the item held down, its transition run' });
+      return await page.evaluate(() => { const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(document.querySelector('#gnav [data-go="brain"]')).transform); return m ? +(+m[1].split(',')[0]).toFixed(3) : 1; });
+    } finally { await page.mouse.up(); }
+  };
+  const gave = await press('Labs, before a press on Brain');
+  ok('1180×820: a capsule item held down gives under the finger', gave === 0.94, String(gave));
+  let firm;
+  try { await page.emulateMedia({ reducedMotion: 'reduce' }); firm = await press('Labs, before a press under reduced motion'); } finally { await page.emulateMedia({ reducedMotion: 'no-preference' }); }
+  ok('1180×820: and under reduced motion it stays as it is', firm === 1, String(firm));
+
   head('the header\'s capsule: Home, Brain, Labs, Chapters, in the bar and nowhere it would cover');
   /* docs/UI-REVAMP.md, C (src/app/gnav.js holds where it shows and what it lights; this holds the page): drawn in the header band,
      so it costs no height; never overlapping the brand or the header's buttons; its buttons 44px tall; gone on Home's first page,

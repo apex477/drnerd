@@ -309,6 +309,14 @@ check whose FAIL evidence matters (the default for real work).
   paints nothing since the island design, so the navy and paper rules in `cardiac.css` and `home.css`, and `gnav.css`'s
   override of them, are gone; the bar's computed style was the same before and after on Home, Labs, Chapters, a question
   and the installed app, in Daylight, Midnight and Contrast, at tablet and phone widths.
+- T4.3, done (December 2026). The capsule's lit item already slid (T3.2, checked by T3.4) and the study tools already
+  gave under a press; what was missing is added. Arriving on Labs, each tool's icon rises into its tile in reading order,
+  as Home's doors greet with theirs; the icon moves and the tile does not, so the checks that measure tiles stay true
+  mid-entrance (`tools.css`). A capsule item gives under the finger and springs back (`gnav.css`). Parity: reduced
+  motion takes away the entrance and both presses; the heart's Pause (`.atlas-paused`, on the pager that holds Labs)
+  takes away the entrance, which plays by itself, and leaves the presses, which are the reader's own act.
+  `verify-homepager` holds each of these, every check seen to fail on its own defect (the entrance under reduced motion
+  only with both of its guards removed: tools.css's and figures.css's cut of every animation).
 - T5.7 and T5.8 are the owner's: they need the licensed export, the Cloudflare login and the iPad. A cloud session cannot reach the
   laptop's `drnerd` folder (Remote Control does not offer it to cloud sessions), so what follows is the runbook for doing them there.
   Checked from a cloud session on 14 December 2026: master's public CI was green in both engines at `0020303`, and an unauthenticated
