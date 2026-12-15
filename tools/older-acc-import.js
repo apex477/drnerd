@@ -442,6 +442,7 @@ function merge() {
   const qm = QRE.exec(html), im = IRE.exec(html);
   if (!qm || !im) { console.error('could not find "const ALL_Q=" and "const IMGS=" in the build — is it a single-file build from npm run build (scripts/assemble-app.js)?'); process.exit(1); }
   const r = A.mergeBank(JSON.parse(qm[1]), JSON.parse(im[1]), staged, figData);
+  require('../scripts/older-spacing.js').applyOlderSpacing(r.bank);
   html = html.replace(QRE, () => '\nconst ALL_Q=' + JSON.stringify(r.bank) + ';\n');
   html = html.replace(IRE, () => '\nconst IMGS=' + JSON.stringify(r.imgs) + ';\n');
   /* Written beside the build and renamed over it: a merge that fails part

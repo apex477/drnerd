@@ -234,6 +234,16 @@ say. A bank whose manifest names another bank (`"bank": { "id": …, "name": …
 gets none of the ACCSAP corrections or flags, and the split build
 (`scripts/build-pwa.js`) ships it as it is. The older ACC import
 (`tools/older-acc-import.js --merge`) refuses such a build.
+
+For older PDF imports with missing spaces, keep the private correction file
+in `source/older-spacing.json` alongside your export. The assembler and
+`tools/older-acc-import.js --merge` apply it only to older ACC records. A
+key is the SHA-256 hex digest of an original UTF-8 field. Its value lists
+the lengths in Unicode code points of the corrected words, separated by
+ordinary spaces. The build preserves all other characters. No file means
+no corrections. A bank extracted from a corrected build already contains
+the restored text and can be reused without this file.
+
 A bank of your own is made the same way from study files, drafted by Claude
 from your reading or written by you, reviewed and signed by you, and built by
 `scripts/build-bank.js` (`npm run bank`); a bank you hold a licence to is

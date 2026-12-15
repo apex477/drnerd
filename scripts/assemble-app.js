@@ -45,6 +45,7 @@ const fs = require('fs');
 const path = require('path');
 const Slots = require('./app-slots.js');
 const { ensureKeyCorrections, ALL_Q_RE } = require('./answer-keys.js');
+const { applyOlderSpacing } = require('./older-spacing.js');
 const { applyContentFlags } = require('./content-flags.js');
 const { ACCSAP, bankOf, isAccsap } = require('./which-bank.js');
 const { buildRefSeed, REFS_DIR } = require('./ref-seed.js');
@@ -144,7 +145,7 @@ function singleFileBank(questions) {
 
 /* producers({ exportHtml | bank, refsDir, imagesDir, root }) → resolve(kind, name)
    Each value is computed once, on first use. bank is readBank()'s. */
-function producers({ exportHtml, bank, refsDir = REFS_DIR, imagesDir = IMAGES_DIR, root = ROOT }) {
+function producers({ exportHtml, bank, spacing, refsDir = REFS_DIR, imagesDir = IMAGES_DIR, root = ROOT }) {
   /* The export is ACCSAP 12's by what it is; a bank says, or is ACCSAP 12's. */
   const which = bank ? bankOf(bank.manifest) : ACCSAP;
   const repo = Slots.repoResolver(null, root);
@@ -160,6 +161,7 @@ function producers({ exportHtml, bank, refsDir = REFS_DIR, imagesDir = IMAGES_DI
         if (isAccsap(which)) try {
           ensureKeyCorrections(qs);
           applyContentFlags(qs);
+          applyOlderSpacing(qs, spacing);
         } catch (e) {
           /* The default is a guess about a bank that did not say. Say so,
              and how to make it say. */
@@ -174,6 +176,7 @@ function producers({ exportHtml, bank, refsDir = REFS_DIR, imagesDir = IMAGES_DI
       const qs = JSON.parse(m[1]);
       ensureKeyCorrections(qs);
       applyContentFlags(qs);
+      applyOlderSpacing(qs, spacing);
       return JSON.stringify(qs);
     },
     IMGS: () => {

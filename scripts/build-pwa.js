@@ -1158,34 +1158,27 @@ if (medicalAsset) {
 function showStudyAttribution() {
   const mark = document.createElement('div');
   mark.setAttribute('aria-hidden', 'true');
-  mark.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;pointer-events:none;' +
-    'z-index:2147483646;opacity:.09;overflow:hidden;color:currentColor';
-  const label = document.createElement('span');
-  label.style.cssText = 'transform:rotate(-27deg);font:bold 14px sans-serif;text-align:center;white-space:pre-line';
-  mark.appendChild(label);
-  document.body.appendChild(mark);
   const footer = 'position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 5px);left:calc(env(safe-area-inset-left,0px) + 8px);max-width:62vw;' +
     'font:10px/1.35 sans-serif;pointer-events:none;z-index:90;opacity:.7';
-  const original = mark.style.cssText;
+  mark.style.cssText = footer;
+  document.body.appendChild(mark);
   let sequence = 0;
   function clear() {
     sequence++;
-    label.textContent = '';
+    mark.textContent = '';
   }
   async function refresh() {
     const current = ++sequence;
-    label.textContent = '';
+    mark.textContent = '';
     try {
       const res = await fetch('/api/apex/identity', { cache: 'no-store', redirect: 'error' });
       if (!res.ok) return;
       const user = await res.json();
-      if (current !== sequence || !user.email || document.hidden) return;
-      mark.style.cssText = user.role ? footer : original;
-      label.style.transform = user.role ? 'none' : 'rotate(-27deg)';
-      label.style.font = user.role ? 'inherit' : 'bold 14px sans-serif';
-      label.textContent = user.role
-        ? user.owner + ' · ' + (user.role === 'owner' ? 'Owner: ' : 'Authorized user: ') + user.email + ' · Private educational use'
-        : user.owner + '\n' + user.email;
+      // Only the role-based footer is shown. An unconfigured role used to
+      // put the account email diagonally across every question and figure.
+      if (current !== sequence || !user.email || !user.role || document.hidden) return;
+      mark.textContent = user.owner + ' · ' + (user.role === 'owner' ? 'Owner: ' : 'Authorized user: ') +
+        user.email + ' · Private educational use';
     } catch (_) { /* Offline study stays available. */ }
   }
   window.addEventListener('online', refresh);

@@ -568,6 +568,10 @@ head('iPadOS standalone safe areas, fast sequential taps, cold-start chrome and 
   ok('the study-attribution footer carries the bottom and the left safe-area inset',
      /bottom:calc\(env\(safe-area-inset-bottom/.test(attributionFooter) && /left:calc\(env\(safe-area-inset-left/.test(attributionFooter), attributionFooter.slice(0, 90));
 
+  const attribution = (pwaCode.match(/function showStudyAttribution\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  ok('private study attribution stays in the footer and never covers the reading area',
+     /mark\.style\.cssText = footer;/.test(attribution) && !/rotate\(|align-items:center|justify-content:center/.test(attribution));
+
   /* 4. Initial theme-color unified & pre-paint script updates meta[name="theme-color"]. */
   const shellMeta = (shellRaw.match(/<meta name="theme-color" content="([^"]+)">/) || [])[1];
   const pwaTheme = (pwaCode.match(/theme_color:\s*'([^']+)'/) || [])[1];

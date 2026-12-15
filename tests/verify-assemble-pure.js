@@ -78,6 +78,34 @@ fs.writeFileSync(path.join(imgs, 'u', 'fig.png'), Buffer.from('89504e470d0a1a0a'
 
 const resolve = A.producers({ exportHtml: EXPORT, refsDir: refs, imagesDir: imgs });
 
+head('private spacing corrections for older imports');
+{
+  const entry = { id: 'OAB_synthetic', s: 'An8-year-oldvisitsat9:30.', o: [{t:'Read123.4mmHg'}, {t:'Unchanged'}],
+    ex: 'SeeFigure7.\n\nTryagain.', ci: 1, figs: ['example.png'] };
+  const corrected = { ...entry, s: 'An 8-year-old visits at 9:30.', o: [{t:'Read 123.4 mm Hg'}, entry.o[1]],
+    ex: 'See Figure 7.\n\nTry again.' };
+  const hash = t => crypto.createHash('sha256').update(t).digest('hex');
+  const spacing = Object.fromEntries([corrected.s, corrected.ex, corrected.o[0].t].map(t =>
+    [hash(t.replace(/ /g, '')), t.split(' ').map(w => w.length)]));
+  const other = { ...entry, id: 'FIXTURE_3' };
+  const older = [entry, other, { ...entry, id: 'OAB_changed', s: entry.s.replace('8', '9') }];
+  const fromExport = (rows, map) => JSON.parse(A.producers({
+    exportHtml: EXPORT.replace(JSON.stringify(BANK), JSON.stringify([...BANK, ...rows])), spacing: map
+  })('payload', 'ALL_Q')).slice(-rows.length);
+  const actual = fromExport(older, spacing);
+  ok('exact matches restore boundaries in all three fields without changing IDs, keys, figures or newlines',
+    JSON.stringify(actual[0]) === JSON.stringify(corrected));
+  ok('a different ID family and a changed measurement do not match',
+    JSON.stringify(actual[1]) === JSON.stringify(other) && actual[2].s === older[2].s);
+  ok('rebuilding corrected content or omitting the map leaves the input alone',
+    JSON.stringify(fromExport(actual, spacing)) === JSON.stringify(actual) &&
+    JSON.stringify(fromExport(older, null)) === JSON.stringify(older));
+  let refused = false;
+  try { fromExport(older, { [hash(entry.s)]: [1,-1,entry.s.length] }); }
+  catch (e) { refused = /spacing/.test(e.message); }
+  ok('invalid word lengths cannot truncate or duplicate text', refused);
+}
+
 head('each payload is what the app is built from');
 {
   const text = resolve('payload', 'ALL_Q');
