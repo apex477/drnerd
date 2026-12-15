@@ -16,6 +16,7 @@
     "test:fresh": "node scripts/test-public.js --fresh",
     "test:plan": "node scripts/test-public.js --plan",
     "test:pure": "node scripts/test-public.js --pure",
+    "corpus": "node tools/corpus/run.js",
     "test:private": "node scripts/verify.js",
     "test:private:reuse": "node scripts/verify.js --reuse",
     "test:laptop": "node scripts/verify.js --tag laptop",
