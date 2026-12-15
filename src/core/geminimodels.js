@@ -8,7 +8,7 @@
 
      list(env, key) → { models, raw } or { error, models: [], raw: [] }
        at most five pages, each asked with the key and the last page's token, and no more once a page has no token;
-       models are the pages' chat models in order, and raw every id Google returned, so an empty result can say
+       models are the pages' chat models in order (with a key, only those the free tier allows), and raw every id Google returned, so an empty result can say
        what came back. A fetch that fails says why (env.networkError), the sign-in page is env.LAPSED, and a reply
        that is not ok is what the provider said (env.apiError); nothing from the pages before it is kept. A reply
        that is ok is told to the page as the relay's, and one that is not JSON is read as an empty page.
@@ -35,7 +35,7 @@ async function list(env, key){
     if(!r.ok) return {error:await env.apiError(r,'gemini'), models:[], raw:[]};
     env.relayAnswered(r);
     let j={}; try{ j=await r.json(); }catch(_){}
-    const got=env.wire().gemini.models(j);
+    const got=env.wire().gemini.models(j,!!key);
     out.push(...got.models); raw.push(...got.raw);
     pageToken=j.nextPageToken||'';
     if(!pageToken) break;
