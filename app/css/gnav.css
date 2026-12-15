@@ -24,7 +24,11 @@
 .gnav-ind.on{opacity:1}
 html[data-palette="contrast"] .gnav{background:transparent;border:1px solid currentColor;box-shadow:none}
 html[data-palette="contrast"] .gnav-ind{background:transparent;box-shadow:0 0 0 2px currentColor}
-@media(prefers-reduced-motion:reduce){.gnav-ind{transition:none}}
+/* T4.3, the press: an item gives under the finger and springs back, as the study tools do (tools.css). The lit capsule is
+   not scaled with it: it is a sibling, and the slide is its motion. */
+.gnav-it{transition:transform .25s var(--spring)}
+.gnav-it:active{transform:scale(.94)}
+@media(prefers-reduced-motion:reduce){.gnav-ind{transition:none}.gnav-it{transition:none}.gnav-it:active{transform:none}}
 
 /* With the capsule up, Home's header (on Brain and Labs) folds its wide search pill into a button like the others, and
    drops the gutter its brand kept for the rail that is gone (measured: it was the difference between the capsule fitting

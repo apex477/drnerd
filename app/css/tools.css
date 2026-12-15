@@ -44,3 +44,15 @@
 @media(hover:hover){#homePage2 .lab-doors .door:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 var(--gl-rim),0 20px 36px -22px rgba(3,12,24,.5)}}
 html[data-palette="contrast"] #homePage2 .lab-doors .door{background:var(--card);border-color:var(--border)}
 @media(prefers-reduced-motion:reduce){#homePage2 .lab-doors .door{transition:none}#homePage2 .lab-doors .door:active{transform:none}}
+/* T4.3, the entrance: arriving on Labs, each tool's icon rises into its tile, one after another in reading order, as Home's
+   doors greet with their icons (home.css, homeLabsEnter). The icon moves and the tile does not, so every check that measures
+   a tile measures where it stands. It plays once each time Labs is reached (the selector starts to match when the pager's
+   data-page turns to 2, at the start of the pager's glide, hence the first icon's short wait), and not at all under reduced motion or the heart's Pause (.atlas-paused), which stop what moves by
+   itself. A press is the reader's own act, so Pause leaves it (above), and reduced motion takes it away. */
+@keyframes toolsEnter{0%{transform:translateY(6px) scale(.86)}60%{transform:translateY(-1px) scale(1.04)}100%{transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  #homePages[data-page="2"]:not(.atlas-paused) #homePage2 .lab-doors .door-ic{animation:toolsEnter .5s var(--ease) .12s backwards}
+  #homePages[data-page="2"]:not(.atlas-paused) #homePage2 .lab-doors .door:nth-child(2) .door-ic{animation-delay:.18s}
+  #homePages[data-page="2"]:not(.atlas-paused) #homePage2 .lab-doors .door:nth-child(3) .door-ic{animation-delay:.24s}
+  #homePages[data-page="2"]:not(.atlas-paused) #homePage2 .lab-doors .door:nth-child(4) .door-ic{animation-delay:.3s}
+}
