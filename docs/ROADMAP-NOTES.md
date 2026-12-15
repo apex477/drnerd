@@ -1759,7 +1759,7 @@ Memory and notes keep the per-turn fence, which changes on each turn.
 #400 reports cached-token counts from saved exchanges. The saved sample
 omitted those counts, so provider savings remain unmeasured.
 
-*Claude:* The [offline cache reporter](APEX-QUALITY.md#measure-prompt-cache-usage-offline)
+*Claude:* The [offline cache reporter](APEX.md#measure-prompt-cache-usage-offline)
 reads saved runner reviews, Messages responses and streams, including separate
 cache reads and writes. #496 added the cache breakpoint. Live measurements
 are pending.
@@ -1776,7 +1776,7 @@ runner supports both providers with a request limit, and the offline scorer
 records the provider and each claim's verdict. Scripted tool calls verify
 that both adapters deliver every synthetic case's expected evidence to the
 follow-up request. Live answer measurements are pending. See
-[APEX-QUALITY.md](APEX-QUALITY.md) for the rubric and replay commands.
+[APEX.md](APEX.md) for the rubric and replay commands.
 Without live provider credentials, the fixture runs can establish routing,
 evidence delivery and scoring behavior. Real answers and cache counters
 remain unmeasured.
@@ -1791,7 +1791,7 @@ unsupported ones. Build it only if A3 shows unsupported claims are common. *Opus
 This remains conditional while live claims are unmeasured.
 
 **A5 — Retrieval before embeddings.** BM25 is the retriever, and
-`docs/APEX-LOCAL-FIRST.md` rules out embeddings for now. Use A3 to count retrieval
+`docs/APEX.md`, "Local-first Apex" rules out embeddings for now. Use A3 to count retrieval
 misses; consider a small on-device embedding model only if they matter, and only
 within the shell budget. *Opus.*
 Scripted searches recover the expected evidence for the fixture cases. The
