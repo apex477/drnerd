@@ -439,13 +439,15 @@ let autoMinTimer=null;
    called, the thirteen moved among them, so verify-readsize's replacement of syncRailShown is still the one reached. */
 const PEN_ENV={T:()=>T,INK:()=>INK,NOTES:()=>NOTES,S:()=>S,INK_HOSTS:()=>INK_HOSTS,PencilFX:()=>PencilFX,
   get autoMinTimer(){ return autoMinTimer; },set autoMinTimer(v){ autoMinTimer=v; },
-  disarmAutoMinimize:()=>disarmAutoMinimize(),railMin:v=>railMin(v),syncInkMode:()=>syncInkMode(),buildRail:()=>buildRail(),
+  armAutoMinimize:()=>armAutoMinimize(),disarmAutoMinimize:()=>disarmAutoMinimize(),railMin:v=>railMin(v),syncInkMode:()=>syncInkMode(),buildRail:()=>buildRail(),
   drawNotes:(h,q)=>drawNotes(h,q),buildSticky:(h,q,n)=>buildSticky(h,q,n),currentQ:()=>currentQ(),sweepInkHosts:()=>sweepInkHosts(),
   syncRailShown:()=>syncRailShown(),attachInk:(h,k)=>attachInk(h,k),attachNotes:(h,q)=>attachNotes(h,q),pencilOn:()=>pencilOn(),
   displaySettings:()=>displaySettings()};
 function armAutoMinimize(){ Rail.armAutoMinimize(PEN_ENV); }
 function disarmAutoMinimize(){ Rail.disarmAutoMinimize(PEN_ENV); }
 function railMin(v){ Rail.railMin(v,PEN_ENV); }
+/* Auto-minimise moved off the rail into Settings with the simpler rail (December 2026). */
+function setPenAutoMin(v){ Rail.setAutoMin(v,PEN_ENV); }
 let penSeen=0;                                    // Apple-Pencil detection
 
 /* ── canvas layer bound to one host element ───────────────────────────────── */
@@ -467,7 +469,7 @@ function attachNotes(host,qid){ Rail.attachNotes(host,qid,PEN_ENV); }
 function drawNotes(host,qid){ Rail.drawNotes(host,qid,PEN_ENV); }
 /* A note, and a new one, are src/ui/rail.js's, with the tool rail. */
 @@SLOT[src:src/ui/rail.js]@@
-const RAIL_ENV={T:()=>T,PencilFX:()=>PencilFX,penSeen:()=>penSeen,toolColor:()=>toolColor,INK:()=>INK,NOTES:()=>NOTES,NOTE_KEY:()=>NOTE_KEY,
+const RAIL_ENV={T:()=>T,PencilFX:()=>PencilFX,penSeen:()=>penSeen,setPenSeen:()=>{ penSeen=Date.now(); },toolColor:()=>toolColor,INK:()=>INK,NOTES:()=>NOTES,NOTE_KEY:()=>NOTE_KEY,
   NOTE_COLORS:()=>NOTE_COLORS,icon,currentQ:()=>currentQ(),hasMarkup:id=>hasMarkup(id),railMin:v=>railMin(v),paletteFor:t=>paletteFor(t),
   syncInkMode:()=>syncInkMode(),armAutoMinimize:()=>armAutoMinimize(),disarmAutoMinimize:()=>disarmAutoMinimize(),saveInkSoon:()=>saveInkSoon(),
   saveInkNow:()=>saveInkNow(),repaintAll:()=>repaintAll(),saveJSON:(k,v)=>saveJSON(k,v),drawNotes:(h,q)=>drawNotes(h,q),attachNotes:(h,q)=>attachNotes(h,q),
@@ -2522,6 +2524,8 @@ const CHANGE_ACTIONS={
   setLayout:el=>updateDisplaySetting('layout',el.value),
   /* Settings' pencil tools on questions */
   setPencil:el=>updateDisplaySetting('pencil',el.value),
+  /* Settings' pencil tools put away by themselves after a still pen */
+  setPenAutoMin:el=>setPenAutoMin(el.value==='on'),
   setHeartModel:el=>setHeartModel(el.value),
   setHeartMotion:el=>setHeartMotion(el.value),
   setHomeWallpaper:el=>setHomeWallpaper(el.value),

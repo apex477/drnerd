@@ -119,7 +119,6 @@ head('the files this suite reads');
 const KNOWN_DIALOGS = [
   ['src/app/memory.js', 'confirm', 'Delete this memory? Apex will stop knowing it.'],
   ['src/app/memory.js', 'confirm', 'Forget everything Apex knows about you? This cannot be undone.'],
-  ['src/ui/rail.js', 'confirm', 'Clear all ink and notes on this question?'],
   ['src/app/refs.js', 'confirm', 'Delete this reference note?'],
   ['src/app/stats.js', 'confirm', 'Reset all scores, the missed-question list, and your spaced-repetition schedule?'],
   ['src/lab/ui.js', 'confirm', 'Forget everything the Practice Lab has recorded about you?'],
@@ -137,7 +136,8 @@ const KNOWN_DIALOGS = [
    SIX, NOT FIVE, for the same reason as five. The scan skipped a call written after a dot, so
    window.confirm(...) in the Practice Lab's reset was never seen; it is destructive and cannot be undone, so it
    is listed. And it read only a message that is one quoted string, so an alert() with a ?: message, the empty
-   deck in startQuiz(), was never seen either; that one was fixed in the app, a toast like its neighbours. */
+   deck in startQuiz(), was never seen either; that one was fixed in the app, a toast like its neighbours.
+   FIVE AGAIN since December 2026: the rail's Clear went with the simpler rail the owner asked for, and its entry with it. */
 
 head('no native dialog arrives without being meant');
 {
@@ -192,7 +192,7 @@ head('no native dialog arrives without being meant');
   const missing = pool.slice();
   ok('and every dialog on the list is still in the source — no stale exemption',
      missing.length === 0, missing.join(' | ') || 'none');
-  ok('the list has not quietly grown', KNOWN_DIALOGS.length === 6, `${KNOWN_DIALOGS.length} entries`);
+  ok('the list has not quietly grown', KNOWN_DIALOGS.length === 5, `${KNOWN_DIALOGS.length} entries`);
   /* alert() and prompt() have no entries at all, so any of either is new. */
   ok('there is no alert() anywhere', !found.some(f => f.kind === 'alert'),
      found.filter(f => f.kind === 'alert').map(f => f.file + ':' + f.line).join(', ') || 'none');

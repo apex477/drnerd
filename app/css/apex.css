@@ -38,7 +38,7 @@
 
 /* sticky notes */
 .note-layer{position:absolute;top:0;right:0;bottom:0;left:0;z-index:7;pointer-events:none}
-.sticky{position:absolute;min-width:120px;max-width:260px;pointer-events:auto;
+.sticky{position:absolute;width:184px;pointer-events:auto;
   background:var(--sticky-fef3c7);border:1px solid var(--sticky-fcd34d);border-radius:10px;padding:8px 10px 10px;
   box-shadow:0 4px 14px rgba(15,30,61,.14);font-size:13px;line-height:1.45;color:var(--sticky-3f2d06);
   touch-action:none}
@@ -49,10 +49,19 @@
 .sticky-grip{flex:1;height:12px;opacity:.35;
   background:repeating-linear-gradient(90deg,currentColor 0 3px,transparent 3px 6px);
   border-radius:2px}
-.sticky-x{border:none;background:transparent;font-size:13px;line-height:1;cursor:pointer;
-  opacity:.55;color:inherit;padding:2px 4px}
-.sticky textarea{width:100%;border:none;background:transparent;resize:none;outline:none;
+.sticky-x,.sticky-tool{border:none;background:transparent;font-size:13px;line-height:1;cursor:pointer;
+  opacity:.55;color:inherit;padding:2px 4px;border-radius:6px}
+.sticky-tool[hidden]{display:none}
+/* The pen button lit while the note takes handwriting. */
+.sticky.writing .sticky-write{opacity:1;background:rgba(15,30,61,.1)}
+/* The body holds the typed text and, over it, the handwriting. The pad takes the pen only while the note is writing; the
+   rest of the time it lets a tap through to the text. */
+.sticky-body{position:relative;min-height:84px}
+.sticky textarea{display:block;width:100%;min-height:84px;border:none;background:transparent;resize:none;outline:none;
   font:inherit;color:inherit;overflow:hidden}
+.sticky.inked textarea::placeholder{color:transparent}
+.sticky-pad{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;touch-action:none}
+.sticky.writing .sticky-pad{pointer-events:auto;cursor:crosshair}
 
 /* AI panel */
 /* The bar is out of the flow now, so the panes have to step around it.
