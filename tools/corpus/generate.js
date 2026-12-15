@@ -85,6 +85,20 @@
  *   option-row3 the row-wrap layout three cells to a row (A B C, then D E),
  *               narrower cells, so more options wrap, and a line can start
  *               at the middle or right cell's x0
+ *   table-bare  the key table with no header row and no rules: only the
+ *               "Answer key" title above rows of "12   C   <topic>"
+ *   table-merged  the key table with a Chapter column whose cell is merged
+ *               down over its chapter's rows: the first row of a chapter
+ *               reads "Chapter 2   9   C   <topic>", the rest of its rows
+ *               start at the Question column's x0, the merged cell blank.
+ *               Rules under a row inside a chapter start at the Question
+ *               column; a rule under a chapter's last row runs full width
+ *   landscape   the inline layout on landscape pages, 792 wide by 612 high,
+ *               each marked rotate: 90 as a page turned on its side is. Line
+ *               records are in the turned page's coordinates, as a viewer
+ *               shows them, so a line is up to 117 characters long, against
+ *               85 on a portrait page, and the running lines sit at the
+ *               landscape page's own top and bottom
  * THE TRAPS each layout carries, at rates seeded per document, because these
  * are the ways a parse silently goes wrong:
  *   wrap        an option long enough to wrap onto an indented second line
@@ -99,7 +113,8 @@
  *   columns     the two-column layout's interleaved lines (every question in it)
  *   option-row  every question of the option-row layout
  *   key-grid    a question whose key entry shares its line with others
- *   row-wrap, grid-columns, key-table, table-ruled, table-pages, option-row3
+ *   row-wrap, grid-columns, key-table, table-ruled, table-pages, option-row3,
+ *   table-bare, table-merged, landscape
  *               every question of the layout of that name
  *   stem-split, option-split
  *               not placed on purpose: recorded when the typesetter happened
@@ -114,12 +129,13 @@
 
 /* New layouts go at the end: a document's seed is derived from its layout's
    index, so appending one leaves every existing document unchanged. */
-const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned', 'two-column', 'book-key', 'option-row', 'key-grid', 'row-wrap', 'grid-columns', 'key-table', 'table-ruled', 'table-pages', 'option-row3'];
-const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer', 'columns', 'option-row', 'key-grid', 'row-wrap', 'grid-columns', 'key-table', 'table-ruled', 'table-pages', 'option-row3'];
+const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned', 'two-column', 'book-key', 'option-row', 'key-grid', 'row-wrap', 'grid-columns', 'key-table', 'table-ruled', 'table-pages', 'option-row3', 'table-bare', 'table-merged', 'landscape'];
+const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer', 'columns', 'option-row', 'key-grid', 'row-wrap', 'grid-columns', 'key-table', 'table-ruled', 'table-pages', 'option-row3', 'table-bare', 'table-merged', 'landscape'];
 
 const PAGE = { w: 612, h: 792, y0: 0, top: 700, bottom: 90, left: 72, right: 540 };
 const COLUMN = { width: 228, gutter: 12 };   // two columns: 72-300 and 312-540
 const HEADER_Y = 760, FOOTER_Y = 40;
+const LANDSCAPE = { w: 792, h: 612, y0: 0, top: 530, bottom: 70, left: 72, right: 720 };
 const BODY = { size: 11, font: 'Times-Roman' };
 const BOLD = { size: 11, font: 'Times-Bold', bold: true, bf: 1 };
 const LARGE = { size: 16, font: 'Calibri' };
@@ -197,18 +213,22 @@ function wrap(text, width, hyphenate = false) {
 }
 
 /* A typesetter: pages, a cursor, and the records it lays. */
-function Typesetter(docId, R, { running = true, columns = 1 } = {}) {
+function Typesetter(docId, R, { running = true, columns = 1, landscape = false } = {}) {
   const pages = [], images = [];
   let pg = null, y = 0, col = 0;
-  const width = columns === 2 ? COLUMN.width : PAGE.right - PAGE.left;
+  /* The page this document is set on. A portrait document uses PAGE itself,
+     so it lays out exactly as before landscape existed. */
+  const G = landscape ? LANDSCAPE : PAGE;
+  const width = columns === 2 ? COLUMN.width : G.right - G.left;
   const left = () => PAGE.left + col * (COLUMN.width + COLUMN.gutter);
   const newPage = () => {
-    pg = { p: pages.length + 1, w: PAGE.w, h: PAGE.h, y0: PAGE.y0, lines: [] };
+    pg = landscape ? { p: pages.length + 1, w: G.w, h: G.h, y0: G.y0, rotate: 90, lines: [] }
+      : { p: pages.length + 1, w: G.w, h: G.h, y0: G.y0, lines: [] };
     pages.push(pg);
-    y = PAGE.top;
+    y = G.top;
     col = 0;
     if (running) {
-      pg.lines.push(rec(HEADER_Y, 'Synthetic Review Series', { size: 9, font: 'Helvetica' }));
+      pg.lines.push(rec(landscape ? G.h - 32 : HEADER_Y, 'Synthetic Review Series', { size: 9, font: 'Helvetica' }));
       pg.lines.push(rec(FOOTER_Y, String(pg.p), { size: 9, font: 'Helvetica' }));
     }
   };
@@ -219,8 +239,8 @@ function Typesetter(docId, R, { running = true, columns = 1 } = {}) {
   });
   /* Out of room: the next column, or the next page. */
   const ensure = need => {
-    if (pg && y - need >= PAGE.bottom) return;
-    if (pg && columns === 2 && col === 0) { col = 1; y = PAGE.top; return; }
+    if (pg && y - need >= G.bottom) return;
+    if (pg && columns === 2 && col === 0) { col = 1; y = G.top; return; }
     newPage();
   };
   const t = {
@@ -260,11 +280,11 @@ function Typesetter(docId, R, { running = true, columns = 1 } = {}) {
     },
     /* Fill the rest of the column with nothing, so the next line starts a new
        one; on a one-column page that is a new page. */
-    breakPage() { y = PAGE.bottom - 1; },
+    breakPage() { y = G.bottom - 1; },
     /* A whole new page at the next line, whatever column the cursor is in.
        Lazy, as breakPage is, so a one-column document lays out exactly as it
        did before columns existed. */
-    breakToPage() { col = columns - 1; y = PAGE.bottom - 1; },
+    breakToPage() { col = columns - 1; y = G.bottom - 1; },
     /* Lines in order of height, left before right at the same height: what a
        line builder that sorts by y hands an engine. */
     sortByHeight() { for (const p of pages) p.lines.sort((a, b) => b.y - a.y || a.x0 - b.x0); },
@@ -376,7 +396,7 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
     if (L === 'bold') style = i === q.ci ? { ...BOLD } : BODY;
     if (T.para(o, style, { prefix: optPrefix(i), indent: 18 }).pages.size > 1) q.traps.add('option-split');
   });
-  if (L === 'answer-key' || L === 'book-key' || L === 'key-grid' || L === 'grid-columns' || L === 'key-table' || L === 'table-ruled' || L === 'table-pages') return { startPage, figures };
+  if (L === 'answer-key' || L === 'book-key' || L === 'key-grid' || L === 'grid-columns' || L === 'key-table' || L === 'table-ruled' || L === 'table-pages' || L === 'table-bare' || L === 'table-merged') return { startPage, figures };
 
   T.gap();
   if (L === 'heading') { T.line(`Answer: ${LETTERS[q.ci]}`, BOLD); T.gap(); }
@@ -396,7 +416,7 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
   for (const ref of q.refs) T.para(ref, { ...BODY, size: 9 }, { indent: 14 });
   if (q.refs.length) T.gap();
   if (q.keyPoint) { T.para(q.keyPoint, BODY, { prefix: 'Key point: ' }); T.gap(); }
-  if (L === 'inline' || L === 'two-column' || L === 'option-row' || L === 'row-wrap' || L === 'option-row3') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
+  if (L === 'inline' || L === 'two-column' || L === 'option-row' || L === 'row-wrap' || L === 'option-row3' || L === 'landscape') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
   return { startPage, figures };
 }
 
@@ -441,13 +461,36 @@ function setTable(T, qs, R, layout) {
   }
 }
 
+/* No header row and no rules: the title, then the rows. */
+function setBareTable(T, qs, R) {
+  for (const { q } of qs) T.line(`${String(q.n).padEnd(8)}   ${LETTERS[q.ci].padEnd(6)}   ${cap(phrase(R, 2, 4).join(' '))}`, BODY);
+}
+
+/* A Chapter column merged down over each chapter's rows. */
+function setMergedTable(T, qs, R) {
+  const CH = BODY.size * 0.5, gap = '   ';
+  const W = [10, 8, 6];                                // Chapter, Question, Answer; Topic takes the rest
+  const c1 = W[0] + gap.length;                        // where the Question column starts
+  const x0 = PAGE.left, x1 = PAGE.left + (c1 + W[1] + W[2] + 2 * gap.length + 34) * CH;
+  T.line(`${'Chapter'.padEnd(W[0])}${gap}${'Question'.padEnd(W[1])}${gap}${'Answer'.padEnd(W[2])}${gap}Topic`, BOLD);
+  T.rule(x0, x1);
+  qs.forEach(({ q, chapter }, i) => {
+    const first = i === 0 || qs[i - 1].chapter !== chapter;
+    const last = i === qs.length - 1 || qs[i + 1].chapter !== chapter;
+    const rest = `${String(q.n).padEnd(W[1])}${gap}${LETTERS[q.ci].padEnd(W[2])}${gap}${cap(phrase(R, 2, 4).join(' '))}`;
+    if (first) T.line(`${`Chapter ${chapter}`.padEnd(W[0])}${gap}${rest}`, BODY);
+    else T.line(rest, BODY, c1 * CH);
+    T.rule(last ? x0 : x0 + c1 * CH, x1);
+  });
+}
+
 /* ── one document ──────────────────────────────────────────────────────── */
 const DEFAULT_RATES = { wrap: 0.25, hyphen: 0.3, pagebreak: 0.15, reflist: 0.2, dose: 0.15, decoy: 0.25, figure: 0.3 };
 
 function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RATES, running = true }) {
   if (!LAYOUTS.includes(layout)) throw new Error(`unknown layout ${layout}`);
   const R = rng(seed);
-  const T = Typesetter(id, R, { running, columns: layout === 'two-column' ? 2 : 1 });
+  const T = Typesetter(id, R, { running, columns: layout === 'two-column' ? 2 : 1, landscape: layout === 'landscape' });
   const truth = [];
   const figSeq = { n: 1 };
   T.newPage();
@@ -455,7 +498,7 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
   T.line(cap(phrase(R, 4, 8).join(' ')), BODY);
   T.breakToPage();
 
-  if (['book-key', 'key-grid', 'grid-columns', 'key-table', 'table-ruled', 'table-pages'].includes(layout)) {
+  if (['book-key', 'key-grid', 'grid-columns', 'key-table', 'table-ruled', 'table-pages', 'table-bare', 'table-merged'].includes(layout)) {
     /* One numbering for the book, chapter headings between, and one key at
        the end that maps back across all of it. */
     const qs = [];
@@ -463,7 +506,7 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
     for (let n = 1; n <= questions; n++) {
       if (n === nextChapter) { T.gap(1.5); T.line(`Chapter ${++chapter}`, { ...BOLD, size: 14 }); nextChapter = n + R.int(6, 10); }
       const q = makeQuestion(R, n, layout, { ...rates, reflist: 0, pagebreak: 0 });
-      qs.push({ q, at: setQuestion(T, q, id, rates, R, figSeq) });
+      qs.push({ q, chapter, at: setQuestion(T, q, id, rates, R, figSeq) });
     }
     T.breakToPage();
     T.line('Answer key', BOLD);
@@ -480,6 +523,9 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
         T.line(cells.join('    ').trimEnd(), BODY);
       }
       for (const { q, at } of qs) { q.traps.add('grid-columns'); truth.push(toTruth(q, at, [], true)); }
+    } else if (layout === 'table-bare' || layout === 'table-merged') {
+      (layout === 'table-bare' ? setBareTable : setMergedTable)(T, qs, R);
+      for (const { q, at } of qs) { q.traps.add(layout); truth.push(toTruth(q, at, [], true)); }
     } else if (layout === 'table-ruled' || layout === 'table-pages') {
       setTable(T, qs, R, layout);
       for (const { q, at } of qs) { q.traps.add(layout); truth.push(toTruth(q, at, [], true)); }
@@ -541,6 +587,7 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
   }
   if (running) truth.forEach(t => t.traps.push('running'));
   if (layout === 'two-column') { T.sortByHeight(); truth.forEach(t => { t.traps.push('columns'); t.traps.sort(); }); }
+  if (layout === 'landscape') truth.forEach(t => { t.traps.push('landscape'); t.traps.sort(); });
   let pages = T.pages;
   if (layout === 'scanned') {
     /* The same pages with the text layer gone: what an image-only PDF gives. */

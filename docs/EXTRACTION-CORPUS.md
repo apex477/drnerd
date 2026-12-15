@@ -66,6 +66,16 @@ directly.
   `Answer key (continued)` and the header row.
 - **option-row3**: the row-wrap layout with three narrower cells to a row. A
   line can start at the middle or right cell's x0.
+- **table-bare**: the key table with no header row and no rules. Only the
+  "Answer key" title sits above the rows.
+- **table-merged**: a Chapter column whose cell is merged down over its
+  chapter's rows. A chapter's first row opens `Chapter 2   9   C …`, and its
+  other rows start at the Question column's x0. Rules inside a chapter start
+  at that column; the rule under a chapter's last row runs full width.
+- **landscape**: the inline layout on 792 × 612 pages marked `rotate: 90`.
+  The line records use the turned page's coordinates, so lines run longer
+  than a portrait page allows, and the running lines sit at the landscape
+  page's own top and bottom.
 
 New layouts are appended to the end of `LAYOUTS`. A document's seed comes
 from its layout's position in that list, so an appended layout leaves every
@@ -90,8 +100,8 @@ carries: a wrapped option, a hyphenated word, an explanation across a page
 break, a numbered reference list, a paragraph that opens with a dose, a
 decoy sentence naming a wrong letter, figures, running headers, and
 `columns`, `option-row`, `key-grid`, `row-wrap`, `grid-columns`,
-`key-table`, `table-ruled`, `table-pages` and `option-row3` for every
-question in those layouts. Two traps
+`key-table`, `table-ruled`, `table-pages`, `option-row3`, `table-bare`,
+`table-merged` and `landscape` for every question in those layouts. Two traps
 are recorded when the typesetter happens to produce them: a stem or an
 option split across pages. A scanned document's questions carry only
 `no-text-layer`, because no text engine can read them.
