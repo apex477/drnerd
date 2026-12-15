@@ -16,7 +16,9 @@
  *      hold several options to a line; a key grid several entries to a line;
  *      options wrap inside cells, a key grid reads down columns, and a key
  *      table rules its rows; a ruled table rules its columns too, a long
- *      table repeats its header on each page, and option rows hold three.
+ *      table repeats its header on each page, and option rows hold three; a
+ *      bare table has no header or rules, a merged Chapter cell spans its
+ *      rows, and landscape pages are turned with their own running lines.
  *   2. the scorer: the truth handed back as an extraction scores perfectly,
  *      and each injected defect — a wrong key, an invented key, a dropped
  *      question, a spurious one, a changed option, a contaminated or short
@@ -145,6 +147,40 @@ ok('option-row3 sets three options to a line, and starts a line at a later cell\
   return ls.some(l => (l.text.match(/(?:^|\s{3,})[A-H]\. /g) || []).length === 3) && ls.some(l => l.x0 > 72 && Math.round((l.x0 - 72) / 5.5) % 27 === 0);
 }));
 ok('every table-ruled, table-pages and option-row3 question carries its layout\'s trap', [...tr, ...tp, ...r3].every(d => d.truth.every(q => q.traps.includes(d.layout))));
+const keyRows = (d, re) => {
+  const ls = stream(d);
+  const at = ls.findIndex(l => l.text === 'Answer key');
+  return at < 0 ? [] : ls.slice(at + 1).filter(l => re.test(l.text));
+};
+const tb = corpus.docs.filter(d => d.layout === 'table-bare');
+ok('table-bare has a row per question, no header row and no rules', tb.length > 0 && tb.every(d => {
+  const ls = stream(d), at = ls.findIndex(l => l.text === 'Answer key');
+  return keyRows(d, /^\d+\s{3,}[A-H]\s{3,}\S/).length === d.truth.length && !ls.slice(at + 1).some(l => /^Question\b/.test(l.text)) &&
+    d.pages.every(pg => !pg.rules || !pg.rules.length);
+}));
+const tm = corpus.docs.filter(d => d.layout === 'table-merged');
+ok('table-merged opens each chapter with its merged Chapter cell and starts the chapter\'s other rows at the Question column', tm.length > 0 && tm.every(d => {
+  const rows = keyRows(d, /^(?:Chapter \d+\s{3,})?\d+\s{3,}[A-H]\s{3,}\S/);
+  const heads = rows.filter(l => /^Chapter \d+/.test(l.text));
+  const chapters = new Set(heads.map(l => l.text.match(/^Chapter (\d+)/)[1]));
+  return rows.length === d.truth.length && heads.length >= 2 && chapters.size === heads.length &&
+    heads.every(l => l.x0 === 72) && rows.filter(l => !/^Chapter/.test(l.text)).every(l => l.x0 === 72 + 13 * 5.5);
+}));
+ok('table-merged rules a chapter\'s inner rows from the Question column and its last row, and the header, full width', tm.every(d => {
+  const rules = d.pages.flatMap(pg => pg.rules || []);
+  const rows = keyRows(d, /^(?:Chapter \d+\s{3,})?\d+\s{3,}[A-H]\s{3,}\S/);
+  const chapters = rows.filter(l => /^Chapter \d+/.test(l.text)).length;
+  return rules.filter(r => r.x0 === 72).length === chapters + 1 && rules.filter(r => r.x0 === 72 + 13 * 5.5).length === rows.length - chapters;
+}));
+const ls = corpus.docs.filter(d => d.layout === 'landscape');
+ok('landscape pages are 792 by 612, turned 90, with lines longer than a portrait page holds', ls.length > 0 && ls.every(d =>
+  d.pages.every(pg => pg.w === 792 && pg.h === 612 && pg.rotate === 90) && d.pages.some(pg => pg.lines.some(l => l.text.length > G.perLine(11)))));
+ok('landscape running lines sit at the landscape page\'s own top and bottom', ls.every(d => d.pages.every(pg => {
+  const run = pg.lines.filter(RUNNING);
+  return run.length === 2 && run.some(l => l.y > pg.h * 0.9 && l.y < pg.h) && run.some(l => l.y < pg.h * 0.1);
+})));
+ok('no portrait page is marked turned', corpus.docs.filter(d => d.layout !== 'landscape').every(d => d.pages.every(pg => pg.rotate === undefined && pg.w === 612)));
+ok('every table-bare, table-merged and landscape question carries its layout\'s trap', [...tb, ...tm, ...ls].every(d => d.truth.every(q => q.traps.includes(d.layout))));
 const outside = [];
 for (const d of corpus.docs) for (const pg of d.pages) for (const l of (pg.lines || [])) {
   if (!(l.y > 0 && l.y < pg.h && l.x0 >= 0 && l.x1 <= pg.w + 1)) outside.push(`${d.id} p${pg.p}`);
@@ -228,7 +264,7 @@ for (const d of corpus.docs) {
     const optLines = own.filter(l => /^\(?[A-Ha-h]\s?\.\s/.test(l.text) && q.options.some(o => l.text.endsWith(o.slice(0, 1)) || l.text.includes(o.slice(0, 10))));
     const has = t => own.some(l => l.text === t);
     switch (d.layout) {
-      case 'heading': case 'inline': case 'two-column': case 'option-row': case 'row-wrap': case 'option-row3': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
+      case 'heading': case 'inline': case 'two-column': case 'option-row': case 'row-wrap': case 'option-row3': case 'landscape': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
       case 'large': if (!has(`Answer: ${L[q.ci].toLowerCase()}`)) keyMissing++; break;
       case 'spaced': if (!has(`(${L[q.ci].toLowerCase()})`)) keyMissing++; break;
       case 'ink': {
@@ -241,7 +277,7 @@ for (const d of corpus.docs) {
         if (bold.length !== 1 || !bold[0].text.startsWith(`${L[q.ci]}. `)) keyMissing++;
         break;
       }
-      case 'answer-key': case 'book-key': case 'key-grid': case 'grid-columns': case 'key-table': case 'table-ruled': case 'table-pages': break;
+      case 'answer-key': case 'book-key': case 'key-grid': case 'grid-columns': case 'key-table': case 'table-ruled': case 'table-pages': case 'table-bare': case 'table-merged': break;
       case 'unanswered':
         if (own.some(l => /^Answer\b/.test(l.text) || /^\(?[a-h]\)?$/i.test(l.text) || l.ink !== 'rgb~0,0,0' || l.bf >= 0.6)) keyExtra++;
         break;
@@ -277,6 +313,15 @@ for (const d of corpus.docs) {
     /* A row per question, in order: number, letter, topic. */
     const at = lines.findIndex(l => /^Question\s{3,}Answer\s{3,}Topic$/.test(l.text));
     const got = lines.slice(at + 1).map(l => /^(\d+)\s{3,}([A-H])\s{3,}\S/.exec(l.text)).filter(Boolean).map(m => `${m[1]}${m[2]}`);
+    const want = d.truth.map(q => `${q.n}${L[q.ci]}`);
+    if (at < 0 || got.join() !== want.join()) keyMissing += d.truth.length;
+  }
+  if (d.layout === 'table-bare' || d.layout === 'table-merged') {
+    /* Every row in order; a merged table's first row of a chapter opens with
+       its Chapter cell. */
+    const row = /^(?:Chapter \d+\s{3,})?(\d+)\s{3,}([A-H])\s{3,}\S/;
+    const at = lines.findIndex(l => l.text === 'Answer key');
+    const got = lines.slice(at + 1).map(l => row.exec(l.text)).filter(Boolean).map(m => `${m[1]}${m[2]}`);
     const want = d.truth.map(q => `${q.n}${L[q.ci]}`);
     if (at < 0 || got.join() !== want.join()) keyMissing += d.truth.length;
   }
