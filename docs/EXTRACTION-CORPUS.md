@@ -57,6 +57,15 @@ directly.
   point after the number. Each rule is a graphic in the page's
   `rules: [{ y, x0, x1 }]`, a field only pages that draw a rule have. The
   topic is not an explanation.
+- **table-ruled**: the key table ruled on every side. It has vertical rules
+  at both edges and between columns, stored as `{ x, y0, y1 }` alongside the
+  horizontal `{ y, x0, x1 }`. With rules doing the separating, the columns
+  are only two spaces apart in the text.
+- **table-pages**: a key table whose topics wrap onto a second line at the
+  topic column, so it runs over pages. Each later page repeats
+  `Answer key (continued)` and the header row.
+- **option-row3**: the row-wrap layout with three narrower cells to a row. A
+  line can start at the middle or right cell's x0.
 
 New layouts are appended to the end of `LAYOUTS`. A document's seed comes
 from its layout's position in that list, so an appended layout leaves every
@@ -80,8 +89,9 @@ reader a moment.
 carries: a wrapped option, a hyphenated word, an explanation across a page
 break, a numbered reference list, a paragraph that opens with a dose, a
 decoy sentence naming a wrong letter, figures, running headers, and
-`columns`, `option-row`, `key-grid`, `row-wrap`, `grid-columns` and
-`key-table` for every question in those layouts. Two traps
+`columns`, `option-row`, `key-grid`, `row-wrap`, `grid-columns`,
+`key-table`, `table-ruled`, `table-pages` and `option-row3` for every
+question in those layouts. Two traps
 are recorded when the typesetter happens to produce them: a stem or an
 option split across pages. A scanned document's questions carry only
 `no-text-layer`, because no text engine can read them.

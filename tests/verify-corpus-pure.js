@@ -15,7 +15,8 @@
  *      key follows the last question once, over one numbering; option rows
  *      hold several options to a line; a key grid several entries to a line;
  *      options wrap inside cells, a key grid reads down columns, and a key
- *      table rules its rows.
+ *      table rules its rows; a ruled table rules its columns too, a long
+ *      table repeats its header on each page, and option rows hold three.
  *   2. the scorer: the truth handed back as an extraction scores perfectly,
  *      and each injected defect — a wrong key, an invented key, a dropped
  *      question, a spurious one, a changed option, a contaminated or short
@@ -122,6 +123,28 @@ ok('key-table rules its header and every row, as graphics, and no row reads as a
   return rows.length === d.truth.length && rules === rows.length + 1 && under && rows.every(({ l }) => !/^\d{1,4}\s?[.):]/.test(l.text));
 }));
 ok('every row-wrap, grid-columns and key-table question carries its layout\'s trap', [...rw, ...gc, ...kt].every(d => d.truth.every(q => q.traps.includes(d.layout))));
+const tr = corpus.docs.filter(d => d.layout === 'table-ruled');
+ok('table-ruled sets its columns two spaces apart and rules them on every side, over every row', tr.length > 0 && tr.every(d =>
+  d.pages.filter(pg => (pg.lines || []).some(l => /^Question {2}Answer {2}Topic$/.test(l.text))).every(pg => {
+    const rows = pg.lines.filter(l => /^\d+ {2,}[A-H] {2,}\S/.test(l.text));
+    const v = (pg.rules || []).filter(r => 'x' in r), h = (pg.rules || []).filter(r => 'y' in r);
+    return rows.length > 0 && v.length >= 4 && h.length === rows.length + 1 && v.every(r => rows.every(l => l.y > r.y0 && l.y < r.y1));
+  }) && d.pages.some(pg => (pg.lines || []).some(l => /^Question {2}Answer {2}Topic$/.test(l.text)))));
+const tp = corpus.docs.filter(d => d.layout === 'table-pages');
+ok('table-pages runs its table over pages, each later page repeating the heading and the header row', tp.length > 0 && tp.every(d => {
+  const pgs = d.pages.filter(pg => (pg.lines || []).some(l => /^\d+ {3,}[A-H] {3,}\S/.test(l.text)));
+  return pgs.length >= 2 && pgs.every((pg, k) => {
+    const t = pg.lines.filter(l => !RUNNING(l)).map(l => l.text);
+    return t[0] === (k ? 'Answer key (continued)' : 'Answer key') && /^Question {3}Answer {3}Topic$/.test(t[1]);
+  });
+}));
+ok('a table-pages topic wraps onto a line of its own at the topic column', tp.every(d => d.pages.some(pg => (pg.lines || []).some(l => Math.abs(l.x0 - (72 + 20 * 5.5)) < 0.5))));
+const r3 = corpus.docs.filter(d => d.layout === 'option-row3');
+ok('option-row3 sets three options to a line, and starts a line at a later cell\'s x0', r3.length > 0 && r3.every(d => {
+  const ls = stream(d);
+  return ls.some(l => (l.text.match(/(?:^|\s{3,})[A-H]\. /g) || []).length === 3) && ls.some(l => l.x0 > 72 && Math.round((l.x0 - 72) / 5.5) % 27 === 0);
+}));
+ok('every table-ruled, table-pages and option-row3 question carries its layout\'s trap', [...tr, ...tp, ...r3].every(d => d.truth.every(q => q.traps.includes(d.layout))));
 const outside = [];
 for (const d of corpus.docs) for (const pg of d.pages) for (const l of (pg.lines || [])) {
   if (!(l.y > 0 && l.y < pg.h && l.x0 >= 0 && l.x1 <= pg.w + 1)) outside.push(`${d.id} p${pg.p}`);
@@ -162,22 +185,26 @@ const PREFIX = { spaced: n => `${n} . `, default: n => `${n}. ` };
 /* Options set in cells, two to a row (row-wrap), read back cell by cell: a
    line split at its run of three or more spaces, a line that starts at the
    right cell's x0 continuing the right cell, a short line the left. */
-function cellOptions(own) {
+/* Each fragment's cell comes from where it starts: the line's x0 in
+   characters plus its offset in the line, over the cell pitch. row-wrap has
+   two cells of 38 characters, option-row3 three of 24, three spaces apart. */
+const CELLS = { 'row-wrap': 38, 'option-row3': 24 };
+function cellOptions(own, layout) {
+  const CELL = CELLS[layout], pitch = CELL + 3, CH = 5.5;
   const start = own.findIndex(l => /^A\. /.test(l.text));
   if (start < 0) return [];
-  const cols = [[], []];
+  const cols = [[], [], []];
   const push = (c, frag) => {
     if (/^[A-H]\. /.test(frag)) cols[c].push(frag);
     else if (cols[c].length) cols[c][cols[c].length - 1] += ' ' + frag;
   };
   for (const l of own.slice(start)) {
-    const m = /\s{3,}/.exec(l.text);
-    if (l.x0 > 200) push(1, l.text);
-    else if (m) { push(0, l.text.slice(0, m.index)); push(1, l.text.slice(m.index + m[0].length)); }
-    else if (/^[A-H]\. /.test(l.text) || l.text.length <= 38) push(0, l.text);
-    else break;
+    const base = Math.round((l.x0 - 72) / CH);
+    const plain = base === 0 && !/\s{3,}/.test(l.text) && !/^[A-H]\. /.test(l.text) && l.text.length > CELL;
+    if (plain) break;                                   // the explanation
+    for (const m of l.text.matchAll(/\S+(?: \S+)*/g)) push(Math.floor((base + m.index) / pitch), m[0]);
   }
-  return [...cols[0], ...cols[1]].sort().map(c => c.slice(3));
+  return cols.flat().sort().map(c => c.slice(3));
 }
 for (const d of corpus.docs) {
   if (d.layout === 'scanned') continue;
@@ -188,7 +215,7 @@ for (const d of corpus.docs) {
   d.truth.forEach((q, i) => {
     const pre = (PREFIX[d.layout] || PREFIX.default)(q.n);
     if (!all.includes(pre + q.stem)) textMissing++;
-    if (d.layout === 'row-wrap') { if (cellOptions(ownOf(i)).join('|') !== q.options.join('|')) textMissing++; }
+    if (CELLS[d.layout]) { if (cellOptions(ownOf(i), d.layout).join('|') !== q.options.join('|')) textMissing++; }
     else for (const o of q.options) if (!all.includes(o)) textMissing++;
     for (const p of q.ex.split('\n')) if (!all.includes(p)) textMissing++;
   });
@@ -201,7 +228,7 @@ for (const d of corpus.docs) {
     const optLines = own.filter(l => /^\(?[A-Ha-h]\s?\.\s/.test(l.text) && q.options.some(o => l.text.endsWith(o.slice(0, 1)) || l.text.includes(o.slice(0, 10))));
     const has = t => own.some(l => l.text === t);
     switch (d.layout) {
-      case 'heading': case 'inline': case 'two-column': case 'option-row': case 'row-wrap': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
+      case 'heading': case 'inline': case 'two-column': case 'option-row': case 'row-wrap': case 'option-row3': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
       case 'large': if (!has(`Answer: ${L[q.ci].toLowerCase()}`)) keyMissing++; break;
       case 'spaced': if (!has(`(${L[q.ci].toLowerCase()})`)) keyMissing++; break;
       case 'ink': {
@@ -214,7 +241,7 @@ for (const d of corpus.docs) {
         if (bold.length !== 1 || !bold[0].text.startsWith(`${L[q.ci]}. `)) keyMissing++;
         break;
       }
-      case 'answer-key': case 'book-key': case 'key-grid': case 'grid-columns': case 'key-table': break;
+      case 'answer-key': case 'book-key': case 'key-grid': case 'grid-columns': case 'key-table': case 'table-ruled': case 'table-pages': break;
       case 'unanswered':
         if (own.some(l => /^Answer\b/.test(l.text) || /^\(?[a-h]\)?$/i.test(l.text) || l.ink !== 'rgb~0,0,0' || l.bf >= 0.6)) keyExtra++;
         break;
@@ -250,6 +277,16 @@ for (const d of corpus.docs) {
     /* A row per question, in order: number, letter, topic. */
     const at = lines.findIndex(l => /^Question\s{3,}Answer\s{3,}Topic$/.test(l.text));
     const got = lines.slice(at + 1).map(l => /^(\d+)\s{3,}([A-H])\s{3,}\S/.exec(l.text)).filter(Boolean).map(m => `${m[1]}${m[2]}`);
+    const want = d.truth.map(q => `${q.n}${L[q.ci]}`);
+    if (at < 0 || got.join() !== want.join()) keyMissing += d.truth.length;
+  }
+  if (d.layout === 'table-ruled' || d.layout === 'table-pages') {
+    /* Every row, over every page, in order: number, letter, topic; columns
+       two spaces apart when ruled, three otherwise. */
+    const g = d.layout === 'table-ruled' ? 2 : 3;
+    const row = new RegExp(`^(\\d+)\\s{${g},}([A-H])\\s{${g},}\\S`);
+    const at = lines.findIndex(l => l.text === 'Answer key');
+    const got = lines.slice(at + 1).map(l => row.exec(l.text)).filter(Boolean).map(m => `${m[1]}${m[2]}`);
     const want = d.truth.map(q => `${q.n}${L[q.ci]}`);
     if (at < 0 || got.join() !== want.join()) keyMissing += d.truth.length;
   }
