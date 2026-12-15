@@ -42,7 +42,8 @@ Time each step from the tap to the app saying it is done.
 | 9 | Turn on Airplane Mode; close the app from the app switcher; reopen it. | It opens; a question, a figure and your notes are there | not run |
 | 10 | Still offline, answer a question and write a note; turn the network back on; close and reopen. | The answer and the note are still there | not run |
 | 11 | Open Apex and ask one question about the open item. | An answer, or the error message as shown | not run |
-| 12 | Another day: one more session without `#frames`, the same length. | Battery % and time before and after | not run |
+| 12 | In a review, choose **Certain**, then a wrong option. | Only **Again** is offered with the line that it comes back; the question returns at the end of the review and asks for no rating | not run |
+| 13 | Another day: one more session without `#frames`, the same length. | Battery % and time before and after | not run |
 
 ## When to stop
 
