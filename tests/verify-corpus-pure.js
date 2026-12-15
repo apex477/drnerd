@@ -12,7 +12,8 @@
  *      in the document's lines the way its layout says; every figure has one
  *      owner; every layout and every trap is present; a two-column page
  *      interleaves its columns and keeps each line inside one; a book-wide
- *      key follows the last question once, over one numbering.
+ *      key follows the last question once, over one numbering; option rows
+ *      hold several options to a line; a key grid several entries to a line.
  *   2. the scorer: the truth handed back as an extraction scores perfectly,
  *      and each injected defect — a wrong key, an invented key, a dropped
  *      question, a spurious one, a changed option, a contaminated or short
@@ -89,6 +90,17 @@ ok('the book-key layout has one key, after its last question', bk.every(d => {
   const lastAt = ls.findIndex(l => l.text.startsWith(`${last.n}. ${last.stem.slice(0, 12)}`));
   return heads.length === 1 && lastAt >= 0 && heads[0] > lastAt && d.pages.some(pg => (pg.lines || []).some(l => /^Chapter 2$/.test(l.text)));
 }));
+const rowDocs = corpus.docs.filter(d => d.layout === 'option-row');
+ok('the option-row layout sets several options to a line, three or more spaces apart', rowDocs.length > 0 && rowDocs.every(d =>
+  d.truth.some(q => stream(d).some(l => l.text.startsWith(`A. ${q.options[0]}`) && /\S {3,}B\. /.test(l.text)))));
+ok('every option-row question has a line holding two of its options, and carries the trap', rowDocs.every(d => d.truth.every(q => {
+  const ls = stream(d);
+  const shared = ls.some(l => q.options.filter((o, i) => l.text.includes(`${'ABCDEFGH'[i]}. ${o}`)).length >= 2);
+  return shared && q.traps.includes('option-row');
+})));
+const gridDocs = corpus.docs.filter(d => d.layout === 'key-grid');
+ok('the key-grid layout sets five or more key entries to a line, and prints no explanation', gridDocs.length > 0 && gridDocs.every(d =>
+  stream(d).some(l => (l.text.match(/\d+\. [a-h](?=\s|$)/g) || []).length >= 5) && d.truth.every(q => q.ex === '' && q.traps.includes('key-grid'))));
 const outside = [];
 for (const d of corpus.docs) for (const pg of d.pages) for (const l of (pg.lines || [])) {
   if (!(l.y > 0 && l.y < pg.h && l.x0 >= 0 && l.x1 <= pg.w + 1)) outside.push(`${d.id} p${pg.p}`);
@@ -146,7 +158,7 @@ for (const d of corpus.docs) {
     const optLines = own.filter(l => /^\(?[A-Ha-h]\s?\.\s/.test(l.text) && q.options.some(o => l.text.endsWith(o.slice(0, 1)) || l.text.includes(o.slice(0, 10))));
     const has = t => own.some(l => l.text === t);
     switch (d.layout) {
-      case 'heading': case 'inline': case 'two-column': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
+      case 'heading': case 'inline': case 'two-column': case 'option-row': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
       case 'large': if (!has(`Answer: ${L[q.ci].toLowerCase()}`)) keyMissing++; break;
       case 'spaced': if (!has(`(${L[q.ci].toLowerCase()})`)) keyMissing++; break;
       case 'ink': {
@@ -159,7 +171,7 @@ for (const d of corpus.docs) {
         if (bold.length !== 1 || !bold[0].text.startsWith(`${L[q.ci]}. `)) keyMissing++;
         break;
       }
-      case 'answer-key': case 'book-key': break;
+      case 'answer-key': case 'book-key': case 'key-grid': break;
       case 'unanswered':
         if (own.some(l => /^Answer\b/.test(l.text) || /^\(?[a-h]\)?$/i.test(l.text) || l.ink !== 'rgb~0,0,0' || l.bf >= 0.6)) keyExtra++;
         break;
@@ -175,6 +187,14 @@ for (const d of corpus.docs) {
       if (lines[i].text.startsWith(`${q.n}. ${keyL(q.ci)}. `)) k++;
     }
     if (k !== d.truth.length) keyMissing += d.truth.length - k;
+  }
+  if (d.layout === 'key-grid') {
+    /* Every "n. x" entry after the key heading, in reading order, is the
+       truth's numbers and keys in order. */
+    const at = lines.findIndex(l => l.text === 'Answer key');
+    const got = lines.slice(at + 1).flatMap(l => [...l.text.matchAll(/(\d+)\. ([a-h])(?=\s|$)/g)].map(m => `${m[1]}${m[2]}`));
+    const want = d.truth.map(q => `${q.n}${L[q.ci].toLowerCase()}`);
+    if (at < 0 || got.join() !== want.join()) keyMissing += d.truth.length;
   }
 }
 ok('every stem, option and explanation paragraph is printed', textMissing === 0, `${textMissing} missing`);

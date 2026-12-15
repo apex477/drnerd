@@ -41,6 +41,11 @@ directly.
 - **book-key**: one numbering across chapter headings, no answers in the
   body, and a single "Answer key" section at the end of the book. A key
   entry has to map back across the whole document.
+- **option-row**: short options set several to a line, `A. Xxx   B. Yyy`,
+  three to five spaces apart.
+- **key-grid**: the book-key layout with no rationale anywhere. Its key is a
+  grid of five or six `n. c` entries to a line, and the questions have no
+  explanation, so an engine must not attach one.
 
 New layouts are appended to the end of `LAYOUTS`. A document's seed comes
 from its layout's position in that list, so an appended layout leaves every
@@ -64,7 +69,8 @@ reader a moment.
 carries: a wrapped option, a hyphenated word, an explanation across a page
 break, a numbered reference list, a paragraph that opens with a dose, a
 decoy sentence naming a wrong letter, figures, running headers, and
-`columns` for every question on a two-column page. Two traps
+`columns`, `option-row` and `key-grid` for every question in those
+layouts. Two traps
 are recorded when the typesetter happens to produce them: a stem or an
 option split across pages. A scanned document's questions carry only
 `no-text-layer`, because no text engine can read them.

@@ -52,6 +52,12 @@
  *               the body, then one "Answer key" section at the end of the book
  *               holds "12. C. rationale" for every question, so a key maps
  *               back by number across the whole document
+ *   option-row  short options set several to a line, "A. Xxx   B. Yyy   C. Zzz",
+ *               three or more spaces between them, then "Answer: C" after
+ *               the explanation
+ *   key-grid    the book-key layout with no rationale anywhere: its key is a
+ *               grid, "1. c    2. a    3. d    4. b" several entries to a
+ *               line, so a question's explanation is empty
  *
  * THE TRAPS each layout carries, at rates seeded per document, because these
  * are the ways a parse silently goes wrong:
@@ -65,6 +71,8 @@
  *   figure      one or two figures between the stem and the options
  *   running     a running header and a page number on every page
  *   columns     the two-column layout's interleaved lines (every question in it)
+ *   option-row  every question of the option-row layout
+ *   key-grid    a question whose key entry shares its line with others
  *   stem-split, option-split
  *               not placed on purpose: recorded when the typesetter happened
  *               to break a stem or an option across pages, as a long one does
@@ -78,8 +86,8 @@
 
 /* New layouts go at the end: a document's seed is derived from its layout's
    index, so appending one leaves every existing document unchanged. */
-const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned', 'two-column', 'book-key'];
-const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer', 'columns'];
+const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned', 'two-column', 'book-key', 'option-row', 'key-grid'];
+const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer', 'columns', 'option-row', 'key-grid'];
 
 const PAGE = { w: 612, h: 792, y0: 0, top: 700, bottom: 90, left: 72, right: 540 };
 const COLUMN = { width: 228, gutter: 12 };   // two columns: 72-300 and 312-540
@@ -239,10 +247,11 @@ function makeQuestion(R, n, layout, rates) {
   const stem = [sentence(R, 10, 22), sentence(R, 6, 14), cap(phrase(R, 6, 12).join(' ')) + '?'].join(' ');
   const options = [];
   const traps = new Set();
-  const wrapAt = R.chance(rates.wrap) ? R.int(0, nOpts - 1) : -1;
+  /* Options set side by side are short and never wrap. */
+  const wrapAt = layout !== 'option-row' && R.chance(rates.wrap) ? R.int(0, nOpts - 1) : -1;
   while (options.length < nOpts) {
     const i = options.length;
-    const o = i === wrapAt ? cap(phrase(R, 22, 30).join(' ')) : cap(phrase(R, 1, 6).join(' '));
+    const o = i === wrapAt ? cap(phrase(R, 22, 30).join(' ')) : cap(phrase(R, 1, layout === 'option-row' ? 2 : 6).join(' '));
     if (!options.includes(o)) options.push(o);
   }
   if (wrapAt >= 0) traps.add('wrap');
@@ -296,13 +305,29 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
   if (s.pages.size > 1) q.traps.add('stem-split');
   const figures = [];
   for (let f = 0; f < q.nFig; f++) figures.push(T.figure(`${docId}-fig${figSeq.n++}`).id);
-  q.options.forEach((o, i) => {
+  if (L === 'option-row') {
+    /* Pack options into rows as wide as the line allows, set apart by a run
+       of three to five spaces: the gap the importer keeps as three. */
+    const width = perLine(BODY.size);
+    let row = '';
+    const rows = [];
+    q.options.forEach((o, i) => {
+      const cell = `${LETTERS[i]}. ${o}`;
+      const sep = ' '.repeat(R.int(3, 5));
+      if (row && row.length + sep.length + cell.length <= width) row += sep + cell;
+      else { if (row) rows.push(row); row = cell; }
+    });
+    rows.push(row);
+    /* Options are at most two words, so every question shares a line. */
+    q.traps.add('option-row');
+    rows.forEach(r => T.line(r, BODY));
+  } else q.options.forEach((o, i) => {
     let style = BODY;
     if (L === 'ink') style = { ...BODY, ink: i === q.ci ? BLUE : BLACK };
     if (L === 'bold') style = i === q.ci ? { ...BOLD } : BODY;
     if (T.para(o, style, { prefix: optPrefix(i), indent: 18 }).pages.size > 1) q.traps.add('option-split');
   });
-  if (L === 'answer-key' || L === 'book-key') return { startPage, figures };
+  if (L === 'answer-key' || L === 'book-key' || L === 'key-grid') return { startPage, figures };
 
   T.gap();
   if (L === 'heading') { T.line(`Answer: ${LETTERS[q.ci]}`, BOLD); T.gap(); }
@@ -322,7 +347,7 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
   for (const ref of q.refs) T.para(ref, { ...BODY, size: 9 }, { indent: 14 });
   if (q.refs.length) T.gap();
   if (q.keyPoint) { T.para(q.keyPoint, BODY, { prefix: 'Key point: ' }); T.gap(); }
-  if (L === 'inline' || L === 'two-column') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
+  if (L === 'inline' || L === 'two-column' || L === 'option-row') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
   return { startPage, figures };
 }
 
@@ -340,7 +365,7 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
   T.line(cap(phrase(R, 4, 8).join(' ')), BODY);
   T.breakToPage();
 
-  if (layout === 'book-key') {
+  if (layout === 'book-key' || layout === 'key-grid') {
     /* One numbering for the book, chapter headings between, and one key at
        the end that maps back across all of it. */
     const qs = [];
@@ -353,7 +378,17 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
     T.breakToPage();
     T.line('Answer key', BOLD);
     T.gap();
-    for (const { q, at } of qs) {
+    if (layout === 'key-grid') {
+      /* Five or six entries to a line; no rationale, so no explanation. */
+      const per = R.int(5, 6);
+      for (let i = 0; i < qs.length; i += per) {
+        T.line(qs.slice(i, i + per).map(({ q }) => `${q.n}. ${LETTERS[q.ci].toLowerCase()}`).join('    '), BODY);
+      }
+      for (const { q, at } of qs) {
+        q.traps.add('key-grid');
+        truth.push(toTruth(q, at, [], true));
+      }
+    } else for (const { q, at } of qs) {
       const rationale = q.paras.join(' ');
       T.para(rationale, BODY, { prefix: `${q.n}. ${LETTERS[q.ci]}. ` });
       T.gap(0.5);
