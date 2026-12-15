@@ -58,7 +58,21 @@
  *   key-grid    the book-key layout with no rationale anywhere: its key is a
  *               grid, "1. c    2. a    3. d    4. b" several entries to a
  *               line, so a question's explanation is empty
- *
+ *   row-wrap    options two to a row in cells (A beside B, C beside D), long
+ *               enough to wrap INSIDE their cells. A line builder joins
+ *               what shares a height, so one line record holds the first
+ *               part of A, three or more spaces, then the first part of B;
+ *               the next holds both continuations. Where only the right cell
+ *               continues, the record starts at that cell's x0
+ *   grid-columns  the key-grid key laid out down columns: a line reads
+ *               "1. c   7. a   13. d   19. b", so key order is not line order
+ *   key-table   the book-key body, with the key as a ruled table: a header
+ *               "Question   Answer   Topic", then a row per question,
+ *               "12   C   <topic words>", columns three or more spaces apart,
+ *               a horizontal rule under the header and each row (pages carry
+ *               them as rules: [{ y, x0, x1 }], graphics, not text). No
+ *               point after the number, so no row reads as a numbered line.
+ *               The topic is not an explanation: the questions have none
  * THE TRAPS each layout carries, at rates seeded per document, because these
  * are the ways a parse silently goes wrong:
  *   wrap        an option long enough to wrap onto an indented second line
@@ -73,6 +87,8 @@
  *   columns     the two-column layout's interleaved lines (every question in it)
  *   option-row  every question of the option-row layout
  *   key-grid    a question whose key entry shares its line with others
+ *   row-wrap, grid-columns, key-table
+ *               every question of the layout of that name
  *   stem-split, option-split
  *               not placed on purpose: recorded when the typesetter happened
  *               to break a stem or an option across pages, as a long one does
@@ -86,8 +102,8 @@
 
 /* New layouts go at the end: a document's seed is derived from its layout's
    index, so appending one leaves every existing document unchanged. */
-const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned', 'two-column', 'book-key', 'option-row', 'key-grid'];
-const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer', 'columns', 'option-row', 'key-grid'];
+const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned', 'two-column', 'book-key', 'option-row', 'key-grid', 'row-wrap', 'grid-columns', 'key-table'];
+const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer', 'columns', 'option-row', 'key-grid', 'row-wrap', 'grid-columns', 'key-table'];
 
 const PAGE = { w: 612, h: 792, y0: 0, top: 700, bottom: 90, left: 72, right: 540 };
 const COLUMN = { width: 228, gutter: 12 };   // two columns: 72-300 and 312-540
@@ -209,6 +225,10 @@ function Typesetter(docId, R, { running = true, columns = 1 } = {}) {
       return pg.p;
     },
     gap(k = 0.8) { if (pg) y -= (BODY.size) * k; },
+    /* A horizontal rule just under the line last set: a graphic, so it goes
+       in pg.rules, never in the text. Only a page that draws one has the
+       field, so pages from before rules existed are unchanged. */
+    rule(x0, x1) { (pg.rules = pg.rules || []).push({ y: +(y + BODY.size * 0.9).toFixed(1), x0, x1 }); },
     /* A paragraph, wrapped; the first line may carry a prefix ("12. ") and
        continuation lines an indent. Returns { pages: Set, hyph }. */
     para(text, style = BODY, { prefix = '', indent = 0, hyphenate = false } = {}) {
@@ -248,10 +268,10 @@ function makeQuestion(R, n, layout, rates) {
   const options = [];
   const traps = new Set();
   /* Options set side by side are short and never wrap. */
-  const wrapAt = layout !== 'option-row' && R.chance(rates.wrap) ? R.int(0, nOpts - 1) : -1;
+  const wrapAt = layout !== 'option-row' && layout !== 'row-wrap' && R.chance(rates.wrap) ? R.int(0, nOpts - 1) : -1;
   while (options.length < nOpts) {
     const i = options.length;
-    const o = i === wrapAt ? cap(phrase(R, 22, 30).join(' ')) : cap(phrase(R, 1, layout === 'option-row' ? 2 : 6).join(' '));
+    const o = i === wrapAt ? cap(phrase(R, 22, 30).join(' ')) : cap((layout === 'row-wrap' ? phrase(R, 3, 12) : phrase(R, 1, layout === 'option-row' ? 2 : 6)).join(' '));
     if (!options.includes(o)) options.push(o);
   }
   if (wrapAt >= 0) traps.add('wrap');
@@ -305,7 +325,21 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
   if (s.pages.size > 1) q.traps.add('stem-split');
   const figures = [];
   for (let f = 0; f < q.nFig; f++) figures.push(T.figure(`${docId}-fig${figSeq.n++}`).id);
-  if (L === 'option-row') {
+  if (L === 'row-wrap') {
+    /* Two cells to a row, each CELL characters wide; a visual line joins the
+       two cells' pieces at one height. */
+    const CELL = 38, GAP = 3, rightX = (CELL + GAP) * BODY.size * 0.5;
+    for (let i = 0; i < q.options.length; i += 2) {
+      const cell = k => (k < q.options.length ? wrap(`${LETTERS[k]}. ${q.options[k]}`, CELL).pieces : []);
+      const a = cell(i), b = cell(i + 1);
+      for (let r = 0; r < Math.max(a.length, b.length); r++) {
+        if (a[r] && b[r]) T.line(a[r].padEnd(CELL) + ' '.repeat(GAP) + b[r], BODY);
+        else if (a[r]) T.line(a[r], BODY);
+        else T.line(b[r], BODY, rightX);
+      }
+    }
+    q.traps.add('row-wrap');
+  } else if (L === 'option-row') {
     /* Pack options into rows as wide as the line allows, set apart by a run
        of three to five spaces: the gap the importer keeps as three. */
     const width = perLine(BODY.size);
@@ -327,7 +361,7 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
     if (L === 'bold') style = i === q.ci ? { ...BOLD } : BODY;
     if (T.para(o, style, { prefix: optPrefix(i), indent: 18 }).pages.size > 1) q.traps.add('option-split');
   });
-  if (L === 'answer-key' || L === 'book-key' || L === 'key-grid') return { startPage, figures };
+  if (L === 'answer-key' || L === 'book-key' || L === 'key-grid' || L === 'grid-columns' || L === 'key-table') return { startPage, figures };
 
   T.gap();
   if (L === 'heading') { T.line(`Answer: ${LETTERS[q.ci]}`, BOLD); T.gap(); }
@@ -347,7 +381,7 @@ function setQuestion(T, q, docId, rates, R, figSeq) {
   for (const ref of q.refs) T.para(ref, { ...BODY, size: 9 }, { indent: 14 });
   if (q.refs.length) T.gap();
   if (q.keyPoint) { T.para(q.keyPoint, BODY, { prefix: 'Key point: ' }); T.gap(); }
-  if (L === 'inline' || L === 'two-column' || L === 'option-row') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
+  if (L === 'inline' || L === 'two-column' || L === 'option-row' || L === 'row-wrap') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
   return { startPage, figures };
 }
 
@@ -365,7 +399,7 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
   T.line(cap(phrase(R, 4, 8).join(' ')), BODY);
   T.breakToPage();
 
-  if (layout === 'book-key' || layout === 'key-grid') {
+  if (['book-key', 'key-grid', 'grid-columns', 'key-table'].includes(layout)) {
     /* One numbering for the book, chapter headings between, and one key at
        the end that maps back across all of it. */
     const qs = [];
@@ -378,7 +412,28 @@ function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RA
     T.breakToPage();
     T.line('Answer key', BOLD);
     T.gap();
-    if (layout === 'key-grid') {
+    if (layout === 'grid-columns') {
+      /* Four columns, filled top to bottom, then the next column. */
+      const cols = 4, rows = Math.ceil(qs.length / cols);
+      for (let r = 0; r < rows; r++) {
+        const cells = [];
+        for (let c = 0; c < cols; c++) {
+          const e = qs[c * rows + r];
+          if (e) cells.push(`${e.q.n}. ${LETTERS[e.q.ci].toLowerCase()}`.padEnd(8));
+        }
+        T.line(cells.join('    ').trimEnd(), BODY);
+      }
+      for (const { q, at } of qs) { q.traps.add('grid-columns'); truth.push(toTruth(q, at, [], true)); }
+    } else if (layout === 'key-table') {
+      const x1 = PAGE.left + 60 * BODY.size * 0.5;
+      T.line(`${'Question'.padEnd(10)}   ${'Answer'.padEnd(6)}   Topic`, BOLD);
+      T.rule(PAGE.left, x1);
+      for (const { q } of qs) {
+        T.line(`${String(q.n).padEnd(10)}   ${LETTERS[q.ci].padEnd(6)}   ${cap(phrase(R, 2, 4).join(' '))}`, BODY);
+        T.rule(PAGE.left, x1);
+      }
+      for (const { q, at } of qs) { q.traps.add('key-table'); truth.push(toTruth(q, at, [], true)); }
+    } else if (layout === 'key-grid') {
       /* Five or six entries to a line; no rationale, so no explanation. */
       const per = R.int(5, 6);
       for (let i = 0; i < qs.length; i += per) {

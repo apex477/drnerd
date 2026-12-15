@@ -13,7 +13,9 @@
  *      owner; every layout and every trap is present; a two-column page
  *      interleaves its columns and keeps each line inside one; a book-wide
  *      key follows the last question once, over one numbering; option rows
- *      hold several options to a line; a key grid several entries to a line.
+ *      hold several options to a line; a key grid several entries to a line;
+ *      options wrap inside cells, a key grid reads down columns, and a key
+ *      table rules its rows.
  *   2. the scorer: the truth handed back as an extraction scores perfectly,
  *      and each injected defect — a wrong key, an invented key, a dropped
  *      question, a spurious one, a changed option, a contaminated or short
@@ -101,6 +103,25 @@ ok('every option-row question has a line holding two of its options, and carries
 const gridDocs = corpus.docs.filter(d => d.layout === 'key-grid');
 ok('the key-grid layout sets five or more key entries to a line, and prints no explanation', gridDocs.length > 0 && gridDocs.every(d =>
   stream(d).some(l => (l.text.match(/\d+\. [a-h](?=\s|$)/g) || []).length >= 5) && d.truth.every(q => q.ex === '' && q.traps.includes('key-grid'))));
+const rw = corpus.docs.filter(d => d.layout === 'row-wrap');
+ok('row-wrap puts two cells\' continuations on one line, and a right cell\'s alone at its own x0', rw.length > 0 && rw.every(d => {
+  const ls = stream(d);
+  const both = ls.some(l => { const m = /\s{3,}/.exec(l.text); return m && !/^[A-H]\. /.test(l.text) && !/^[A-H]\. /.test(l.text.slice(m.index + m[0].length)); });
+  return both && ls.some(l => l.x0 > 200);
+}));
+const gc = corpus.docs.filter(d => d.layout === 'grid-columns');
+ok('grid-columns reads down its columns: a key line jumps in number', gc.length > 0 && gc.every(d => stream(d).some(l => {
+  const ns = [...l.text.matchAll(/(\d+)\. [a-h](?=\s|$)/g)].map(m => +m[1]);
+  return ns.length >= 3 && ns.every((n, i) => !i || n - ns[i - 1] > 1);
+})));
+const kt = corpus.docs.filter(d => d.layout === 'key-table');
+ok('key-table rules its header and every row, as graphics, and no row reads as a numbered line', kt.length > 0 && kt.every(d => {
+  const rows = d.pages.flatMap(pg => (pg.lines || []).filter(l => /^\d+\s{3,}[A-H]\s{3,}/.test(l.text)).map(l => ({ pg, l })));
+  const rules = d.pages.reduce((n, pg) => n + (pg.rules || []).length, 0);
+  const under = rows.every(({ pg, l }) => pg.rules.some(r => r.y < l.y && l.y - r.y < 11));
+  return rows.length === d.truth.length && rules === rows.length + 1 && under && rows.every(({ l }) => !/^\d{1,4}\s?[.):]/.test(l.text));
+}));
+ok('every row-wrap, grid-columns and key-table question carries its layout\'s trap', [...rw, ...gc, ...kt].every(d => d.truth.every(q => q.traps.includes(d.layout))));
 const outside = [];
 for (const d of corpus.docs) for (const pg of d.pages) for (const l of (pg.lines || [])) {
   if (!(l.y > 0 && l.y < pg.h && l.x0 >= 0 && l.x1 <= pg.w + 1)) outside.push(`${d.id} p${pg.p}`);
@@ -138,27 +159,49 @@ function joined(lines) {
 head('what the truth says is what the pages print');
 let textMissing = 0, keyMissing = 0, keyExtra = 0;
 const PREFIX = { spaced: n => `${n} . `, default: n => `${n}. ` };
+/* Options set in cells, two to a row (row-wrap), read back cell by cell: a
+   line split at its run of three or more spaces, a line that starts at the
+   right cell's x0 continuing the right cell, a short line the left. */
+function cellOptions(own) {
+  const start = own.findIndex(l => /^A\. /.test(l.text));
+  if (start < 0) return [];
+  const cols = [[], []];
+  const push = (c, frag) => {
+    if (/^[A-H]\. /.test(frag)) cols[c].push(frag);
+    else if (cols[c].length) cols[c][cols[c].length - 1] += ' ' + frag;
+  };
+  for (const l of own.slice(start)) {
+    const m = /\s{3,}/.exec(l.text);
+    if (l.x0 > 200) push(1, l.text);
+    else if (m) { push(0, l.text.slice(0, m.index)); push(1, l.text.slice(m.index + m[0].length)); }
+    else if (/^[A-H]\. /.test(l.text) || l.text.length <= 38) push(0, l.text);
+    else break;
+  }
+  return [...cols[0], ...cols[1]].sort().map(c => c.slice(3));
+}
 for (const d of corpus.docs) {
   if (d.layout === 'scanned') continue;
   const lines = stream(d);
   const all = joined(lines);
-  for (const q of d.truth) {
+  const stemAt = d.truth.map(q => lines.findIndex(l => l.text.startsWith((PREFIX[d.layout] || PREFIX.default)(q.n) + q.stem.slice(0, 12))));
+  const ownOf = i => lines.slice(stemAt[i], i + 1 < stemAt.length ? stemAt[i + 1] : lines.length);
+  d.truth.forEach((q, i) => {
     const pre = (PREFIX[d.layout] || PREFIX.default)(q.n);
     if (!all.includes(pre + q.stem)) textMissing++;
-    for (const o of q.options) if (!all.includes(o)) textMissing++;
+    if (d.layout === 'row-wrap') { if (cellOptions(ownOf(i)).join('|') !== q.options.join('|')) textMissing++; }
+    else for (const o of q.options) if (!all.includes(o)) textMissing++;
     for (const p of q.ex.split('\n')) if (!all.includes(p)) textMissing++;
-  }
+  });
   /* The key, per layout. Questions in order, each owning the lines from its
      stem to the next stem; the answer-key layout's keys sit in its ANSWERS
      sections. */
   const L = 'ABCDEFGH';
-  const stemAt = d.truth.map(q => lines.findIndex(l => l.text.startsWith((PREFIX[d.layout] || PREFIX.default)(q.n) + q.stem.slice(0, 12))));
   d.truth.forEach((q, i) => {
-    const own = lines.slice(stemAt[i], i + 1 < stemAt.length ? stemAt[i + 1] : lines.length);
+    const own = ownOf(i);
     const optLines = own.filter(l => /^\(?[A-Ha-h]\s?\.\s/.test(l.text) && q.options.some(o => l.text.endsWith(o.slice(0, 1)) || l.text.includes(o.slice(0, 10))));
     const has = t => own.some(l => l.text === t);
     switch (d.layout) {
-      case 'heading': case 'inline': case 'two-column': case 'option-row': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
+      case 'heading': case 'inline': case 'two-column': case 'option-row': case 'row-wrap': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
       case 'large': if (!has(`Answer: ${L[q.ci].toLowerCase()}`)) keyMissing++; break;
       case 'spaced': if (!has(`(${L[q.ci].toLowerCase()})`)) keyMissing++; break;
       case 'ink': {
@@ -171,7 +214,7 @@ for (const d of corpus.docs) {
         if (bold.length !== 1 || !bold[0].text.startsWith(`${L[q.ci]}. `)) keyMissing++;
         break;
       }
-      case 'answer-key': case 'book-key': case 'key-grid': break;
+      case 'answer-key': case 'book-key': case 'key-grid': case 'grid-columns': case 'key-table': break;
       case 'unanswered':
         if (own.some(l => /^Answer\b/.test(l.text) || /^\(?[a-h]\)?$/i.test(l.text) || l.ink !== 'rgb~0,0,0' || l.bf >= 0.6)) keyExtra++;
         break;
@@ -194,6 +237,20 @@ for (const d of corpus.docs) {
     const at = lines.findIndex(l => l.text === 'Answer key');
     const got = lines.slice(at + 1).flatMap(l => [...l.text.matchAll(/(\d+)\. ([a-h])(?=\s|$)/g)].map(m => `${m[1]}${m[2]}`));
     const want = d.truth.map(q => `${q.n}${L[q.ci].toLowerCase()}`);
+    if (at < 0 || got.join() !== want.join()) keyMissing += d.truth.length;
+  }
+  if (d.layout === 'grid-columns') {
+    /* The same entries as the truth, read in any order. */
+    const at = lines.findIndex(l => l.text === 'Answer key');
+    const got = lines.slice(at + 1).flatMap(l => [...l.text.matchAll(/(\d+)\. ([a-h])(?=\s|$)/g)].map(m => [+m[1], m[2]]));
+    const want = d.truth.map(q => `${q.n}${L[q.ci].toLowerCase()}`).join();
+    if (at < 0 || got.sort((a, b) => a[0] - b[0]).map(([n, c]) => `${n}${c}`).join() !== want) keyMissing += d.truth.length;
+  }
+  if (d.layout === 'key-table') {
+    /* A row per question, in order: number, letter, topic. */
+    const at = lines.findIndex(l => /^Question\s{3,}Answer\s{3,}Topic$/.test(l.text));
+    const got = lines.slice(at + 1).map(l => /^(\d+)\s{3,}([A-H])\s{3,}\S/.exec(l.text)).filter(Boolean).map(m => `${m[1]}${m[2]}`);
+    const want = d.truth.map(q => `${q.n}${L[q.ci]}`);
     if (at < 0 || got.join() !== want.join()) keyMissing += d.truth.length;
   }
 }

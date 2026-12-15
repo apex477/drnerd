@@ -46,6 +46,17 @@ directly.
 - **key-grid**: the book-key layout with no rationale anywhere. Its key is a
   grid of five or six `n. c` entries to a line, and the questions have no
   explanation, so an engine must not attach one.
+- **row-wrap**: options two to a row in cells, long enough to wrap inside
+  their cells. One line record holds the start of A, a gap, then the start
+  of B. The next record holds both continuations. A continuation of the
+  right cell alone starts at that cell's x0.
+- **grid-columns**: the key-grid key filled down four columns, so a line
+  reads `1. c   7. a   13. d   19. b`.
+- **key-table**: the key as a ruled table: a `Question   Answer   Topic`
+  header, then one row per question (`12   C   topic words`). Rows have no
+  point after the number. Each rule is a graphic in the page's
+  `rules: [{ y, x0, x1 }]`, a field only pages that draw a rule have. The
+  topic is not an explanation.
 
 New layouts are appended to the end of `LAYOUTS`. A document's seed comes
 from its layout's position in that list, so an appended layout leaves every
@@ -69,8 +80,8 @@ reader a moment.
 carries: a wrapped option, a hyphenated word, an explanation across a page
 break, a numbered reference list, a paragraph that opens with a dose, a
 decoy sentence naming a wrong letter, figures, running headers, and
-`columns`, `option-row` and `key-grid` for every question in those
-layouts. Two traps
+`columns`, `option-row`, `key-grid`, `row-wrap`, `grid-columns` and
+`key-table` for every question in those layouts. Two traps
 are recorded when the typesetter happens to produce them: a stem or an
 option split across pages. A scanned document's questions carry only
 `no-text-layer`, because no text engine can read them.
