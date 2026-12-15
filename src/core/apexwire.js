@@ -423,7 +423,12 @@ async function read(r,reader,env){
    waiting on a frame that may not come before the caller moves on. */
 function painter(live,body,getText,env){
   let raf=0;
-  const paint=()=>{ raf=0; if(live){ live.innerHTML=env.md(getText())+env.toolStrip(); env.apexStick(body); } };
+  /* The panel may be drawn again while the reply streams (a tap on the question, a tool step), and the element handed
+     here is then gone from the page: painting it painted nothing, and the reply looked stalled until it ended. So the
+     reply's place is found again; when the thread on screen is another one, there is none, and nothing is painted. */
+  const paint=()=>{ raf=0;
+    if((!live||live.isConnected===false)&&typeof document!=='undefined'){ live=document.getElementById('aiLive'); body=document.getElementById('aiBody'); }
+    if(live){ live.innerHTML=env.md(getText())+env.toolStrip(); env.apexStick(body); } };
   return {
     schedule(){ if(!raf) raf=requestAnimationFrame(paint); },
     flush(){ if(raf){ cancelAnimationFrame(raf); raf=0; } paint(); },

@@ -67,16 +67,19 @@ const inlineOf = html => [...html.matchAll(/\s(on[a-z]+)\s*=/gi)].map(m => m[1])
 head('the head');
 {
   const h = headOf(Q);
-  const sub = x => g1(x, /<span class="ai-sub">([\s\S]*?)<\/span><\/span>\s*<span class="ai-mark-close"/) || '';
-  ok('one button, the head, which closes Apex (toggleAI) and says so: its avatar, its name, and a chevron',
-     h.startsWith('<div class="ai-head">\n      <button class="ai-mark" type="button" data-action="toggleAI" title="Close Apex">\n        <span class="ai-avatar"><canvas id="apexAvatar" aria-hidden="true"></canvas></span>')
-     && h.includes('<span class="ai-title">Apex</span>') && h.includes('<span class="ai-mark-close" aria-hidden="true">[icon chevron-down icon-sm]</span><span class="sr-only">, close</span>') && h.endsWith('</button>\n    </div>'), h.slice(0, 160));
+  const sub = x => g1(x, /<span class="ai-sub">([\s\S]*?)<\/span><\/span>\s*<\/div>/) || '';
+  const CTL = '<div class="ai-ctl">\n        <button class="ai-ctl-btn ai-size" type="button" data-action="toggleApexFull" title="Full screen"\n          aria-label="Full screen" aria-pressed="false">[icon expand icon-sm]</button>\n        <button class="ai-ctl-btn ai-close" type="button" data-action="toggleAI" title="Close Apex" aria-label="Close Apex"\n          >[icon x icon-sm]</button>\n      </div>\n    </div>';
+  ok('the head: its avatar and its name, which are not a control (a tap on them once closed Apex by accident)',
+     h.startsWith('<div class="ai-head">\n      <div class="ai-mark">\n        <span class="ai-avatar"><canvas id="apexAvatar" aria-hidden="true"></canvas></span>')
+     && h.includes('<span class="ai-title">Apex</span>') && !/<button[^>]*class="ai-mark/.test(h) && !h.includes('ai-mark-close'), h.slice(0, 160));
+  ok('then two buttons of their own: full screen, and close (toggleAI), each named', h.endsWith(CTL), h.slice(-420));
+  ok('full screen already, the same button says it goes back, and shows the collapse mark', headOf(Q, { full: true }).includes('title="Beside the question"\n          aria-label="Leave full screen" aria-pressed="true">[icon collapse icon-sm]</button>'));
   ok('the question\'s number, and what the model sees of its figures (it changes what the answers can be trusted with)', sub(h).trim() === 'Item 12 · VB(Q1)', sub(h));
-  ok('and the session the page draws, in the head after Apex\'s name, and nothing without one', run(() => M.headHtml(Q, kitOf(), '[S]')).endsWith('</button>[S]\n    </div>') && h.endsWith('</button>\n    </div>'));
+  ok('and the session the page draws, in the head after Apex\'s name and before the buttons, and nothing without one', run(() => M.headHtml(Q, kitOf(), '[S]')).includes('</div>[S]<div class="ai-ctl">') && h.includes('</div><div class="ai-ctl">'));
   ok('away from a question, "Cardiology tutor", and no figures asked about', sub(headOf(null)).trim() === 'Cardiology tutor', sub(headOf(null)));
   const g = headOf(Q, { AI_GROUNDED: true }), g1n = headOf(null, { AI_GROUNDED: true, REF: [1] });
   ok('grounded, the notes it answers from instead, and "note" for one', sub(g).trim() === '<span class="grounded-tag">grounded · 3 notes</span>' && g1n.includes('grounded · 1 note</span>') && headOf(null, { AI_GROUNDED: true, REF: [] }).includes('grounded · 0 notes</span>'), sub(g));
-  ok('and nothing else in it: grounding, full screen and the connection are Settings\' (one action, one button)', J(actionsOf(h)) === J(['toggleAI']) && J(actionsOf(g)) === J(['toggleAI']) && (h.match(/<button/g) || []).length === 1, J(actionsOf(h)));
+  ok('and nothing else in it: grounding and the connection are Settings\' (two actions, two buttons)', J(actionsOf(h)) === J(['toggleApexFull', 'toggleAI']) && J(actionsOf(g)) === J(['toggleApexFull', 'toggleAI']) && (h.match(/<button/g) || []).length === 2, J(actionsOf(h)));
   ok('and the head carries no inline handler, grounded or not', [h, g, headOf(null)].every(x => inlineOf(x).length === 0), [h, g].map(x => inlineOf(x).join(' ')).join(' | ') || 'none');
 }
 
@@ -96,6 +99,15 @@ head('the thread');
   const none = panel(Q, []);
   ok('with no thread, one quiet line asking for a question, and on no question for anything', none.includes('<div class="ai-body" id="aiBody" role="region" aria-label="Apex conversation" tabindex="0"><div class="msg bot ai-hello"><p>Ask about this question, or anything in cardiology.</p></div></div>') && panel(null, []).includes('<p>Ask anything in cardiology.</p>') && !none.includes('[LOCAL]'), g1(none, /<div class="msg bot[^>]*>([\s\S]*?)<\/div>/));
   ok('while a reply is being written, the dots after the thread, and only then', panel(Q, HIST, { aiBusy: true }).includes('MD(Because **x**)</div><div class="msg bot" id="aiLive"><span class="typing"><i></i><i></i><i></i></span></div></div>') && !p.includes('aiLive'));
+  /* The owner's report of 15 December 2026: on to the next question while a reply was written, the dots showed in the
+     new question's empty thread, then nothing, and the answer was found on going back. */
+  const mine = panel(Q, HIST, { aiBusy: true, busy: { key: 'Q1', label: 'Item 12' } });
+  const away = panel(Q, [], { aiBusy: true, busy: { key: 'Q9', label: 'Item 40' } });
+  ok('the dots are drawn in the thread the reply belongs to', mine.includes('id="aiLive"') && !mine.includes('ai-elsewhere'), g1(mine, /tabindex="0">([\s\S]{0,200})/));
+  ok('in another thread, no dots: where the reply is going, and the way back to it', !away.includes('id="aiLive"') && away.includes('<div class="ai-elsewhere" role="status">[icon message-circle icon-sm]<span>Apex is still answering in E(Item 40). The reply is kept there.</span><button type="button" class="ai-elsewhere-go" data-jump-back="E(Q9)">Go back</button></div>') && !away.includes('ai-hello'), g1(away, /tabindex="0">([\s\S]{0,300})/));
+  const landed = panel(Q, [], { aiBusy: false, busy: { key: 'Q9', label: 'Item 40' } });
+  ok('once it has come, that it is ready there, until that thread is seen', landed.includes('<span>Apex’s reply is ready in E(Item 40).</span><button type="button" class="ai-elsewhere-go" data-jump-back="E(Q9)">Go back</button>') && !landed.includes('id="aiLive"'), g1(landed, /tabindex="0">([\s\S]{0,300})/));
+  ok('the general thread has no question to go back to: it says where it is, with no button', panel(Q, [], { aiBusy: true, busy: { key: '_general', label: 'x' } }).includes('Apex is still answering in E(your general conversation, on Home). The reply is kept there.</span></div>') && !panel(Q, [], { aiBusy: true, busy: { key: '_general', label: 'x' } }).includes('data-jump-back'));
 }
 
 head('what a reply drew on');
@@ -131,7 +143,7 @@ head('the tray, the box and the caution');
   ok('the tray: the session\'s asks and the actions on this device first (the page\'s, for the tray), then the prompts that apply to the question, the first two hot, each through e()', chips.startsWith('<div class="chips" id="aiChips">[TRAY]<button class="chip hot" data-chip="0">E(Why <is> this?)</button><button class="chip hot" data-chip="1">E(Kill)</button><button class="chip" data-chip="2">E(Picked)</button>\n') && !chips.includes('Never') && !p.replace(chips, '').includes('[TRAY]') && !p.includes('[LOCAL]'), chips.slice(0, 120));
   ok('then Explain draft, and Clear thread once there is one', chips.includes('<button class="chip" data-chip="explain" title="Explain your draft using supplied context, without study tools">Explain draft · no tools</button>') && chips.endsWith('<button class="chip" data-chip="clear">Clear thread</button></div>') && !panel(Q, []).includes('data-chip="clear"'));
   ok('the prompts open, and the button to them on and expanded, only when open', panel(Q, HIST, { apexChipsOpen: true }).includes('<div class="chips open" id="aiChips">') && panel(Q, HIST, { apexChipsOpen: true }).includes('<button class="ai-more on" id="aiMore" type="button"\n         aria-controls="aiChips" aria-expanded="true"') && p.includes('<button class="ai-more" id="aiMore" type="button"\n         aria-controls="aiChips" aria-expanded="false"'));
-  ok('the box to write in, and Send', p.includes('<textarea id="aiIn" rows="1" placeholder="Ask about this question…"></textarea>') && p.includes('<button class="ai-send" id="aiSend" type="button"\n         title="Send" aria-label="Send"\n         >[icon send icon-sm]</button>'));
+  ok('the box to write in, named, asking about the question or, on none, anything; and Send', p.includes('<textarea id="aiIn" rows="1" placeholder="Ask about this question…" aria-label="Message Apex"></textarea>') && panel(null, HIST).includes('placeholder="Ask Apex anything in cardiology…"') && p.includes('<button class="ai-send" id="aiSend" type="button"\n         title="Send" aria-label="Send"\n         >[icon send icon-sm]</button>'));
   ok('while a reply is being written, Stop', panel(Q, HIST, { aiBusy: true }).includes('<button class="ai-send stopping" id="aiSend" type="button"\n         title="Stop" aria-label="Stop generating"\n         >■</button>'));
   ok('the caution closes the panel, and nothing after it: no model or provider line, which Settings says', p.endsWith('</div><div class="ai-disclaim">Study aid, not clinical advice — Apex can be wrong; check anything that changes care.</div></div>') && !/ai-powered|Powered by/.test(p), p.slice(-160));
   ok('in that order: the conversation, what it drew on, the figures, the tray, the box, the caution', ['id="aiBody"', 'data-apex-sources', 'id="aiFigWrap"', 'id="aiChips"', 'id="aiIn"', 'id="aiSend"', 'class="ai-disclaim"'].every((t, i, a) => i === 0 || p.indexOf(a[i - 1]) < p.indexOf(t)) && p.endsWith('</div></div>'));
@@ -185,14 +197,14 @@ const KIT_READS = new Set();
   const outs = [run(() => M.headHtml(deepWatch(Q, 'q'), kit)), run(() => M.setupPanelHtml('[HEAD]', kit)), run(() => M.panelHtml('[HEAD]', deepWatch(Q, 'q'), deepWatch(HIST, 'hist'), kit)),
     run(() => M.headHtml(null, watched(kitOf({ AI_GROUNDED: true }), KIT_READS, 'kit')))];
   const names = [...KIT_READS].sort().join(' ');
-  ok('of its kit, seventeen names', !outs.some(o => o.startsWith('THREW')) && names === 'AI_GROUNDED CHIPS REF aiBusy apexChipsOpen apexFigsFor apexFigsOpen apexLocalHtml clip e icon lastHits lastHitsKey md refImgAttrs setupHtml visionBadge', names);
+  ok('of its kit, nineteen names: the page\'s seventeen, and the two build() adds (busy, full)', !outs.some(o => o.startsWith('THREW')) && names === 'AI_GROUNDED CHIPS REF aiBusy apexChipsOpen apexFigsFor apexFigsOpen apexLocalHtml busy clip e full icon lastHits lastHitsKey md refImgAttrs setupHtml visionBadge', names);
   ok('it sets, deletes and defines nothing on the question, the thread, the notes drawn on, the settings or the kit', wrote.length === 0, wrote.join(', ') || 'nothing');
   const deep = o => { if (o && typeof o === 'object') { Object.values(o).forEach(deep); Object.freeze(o); } return o; };
   const frozen = run(() => M.panelHtml('[HEAD]', deep(Object.assign({}, Q)), deep(HIST.map(m => Object.assign({}, m))), deep(kitOf({ lastHits: HITS.map(h => Object.assign({}, h)), apexFigsFor: () => FIGS }))));
   ok('given everything frozen, it draws the same panel', !frozen.startsWith('THREW') && frozen === panel(Q, HIST) && frozen.includes('2 figures from those notes'), frozen.slice(0, 60));
   const readsOf = f => { const r = new Set(); run(() => f(watched(kitOf({ AI_GROUNDED: true }), r, 'kit'))); run(() => f(watched(kitOf(), r, 'kit'))); return [...r].sort().join(' '); };
-  ok('of those, the head reads four, the setup two and the panel thirteen, each only what it draws with', readsOf(k => M.headHtml(Q, k)) === 'AI_GROUNDED REF icon visionBadge' && readsOf(k => M.setupPanelHtml('[HEAD]', k)) === 'apexLocalHtml setupHtml'
-     && readsOf(k => M.panelHtml('[HEAD]', Q, HIST, k)) === 'CHIPS aiBusy apexChipsOpen apexFigsFor apexFigsOpen apexLocalHtml clip e icon lastHits lastHitsKey md refImgAttrs', readsOf(k => M.headHtml(Q, k)) + ' · ' + readsOf(k => M.setupPanelHtml('[HEAD]', k)) + ' · ' + readsOf(k => M.panelHtml('[HEAD]', Q, HIST, k)));
+  ok('of those, the head reads five, the setup two and the panel fourteen, each only what it draws with', readsOf(k => M.headHtml(Q, k)) === 'AI_GROUNDED REF full icon visionBadge' && readsOf(k => M.setupPanelHtml('[HEAD]', k)) === 'apexLocalHtml setupHtml'
+     && readsOf(k => M.panelHtml('[HEAD]', Q, HIST, k)) === 'CHIPS aiBusy apexChipsOpen apexFigsFor apexFigsOpen apexLocalHtml busy clip e icon lastHits lastHitsKey md refImgAttrs', readsOf(k => M.headHtml(Q, k)) + ' · ' + readsOf(k => M.setupPanelHtml('[HEAD]', k)) + ' · ' + readsOf(k => M.panelHtml('[HEAD]', Q, HIST, k)));
 }
 
 head('the page hands the module what it has, and keeps what touches the page');
@@ -212,38 +224,42 @@ head('the page hands the module what it has, and keeps what touches the page');
   const panelWas=env.apexPanelState();
   const q=(env.S().screen==='quiz'&&env.S().questions.length)?env.S().questions[env.S().qIdx]:null;
   const hist=env.chatFor(q);
-  const session=env.apexSessionHtml(), kit=env.apexKit(), head=headHtml(q,kit,session);
+  const session=env.apexSessionHtml(), kit=env.apexKit();
+  if(busyThread&&!env.aiBusy&&busyThread.key===(q?q.id:'_general')) busyThread=null;
+  kit.full=env.apexIsFull(); kit.busy=busyThread;
+  const head=headHtml(q,kit,session);
   wrap.classList.toggle('has-session',!!session);`;
   const BRANCH = `  if(!env.cur().key && !env.apexHosted()) {
     wrap.innerHTML=setupPanelHtml(head,kit); env.bindSetup(); env.mountApexAvatar(); return; }
   env.apexPutPanel(wrap,panelHtml(head,q,hist,kit));
   wrap.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>env.peekQuestion(b.dataset.jump));
+  wrap.querySelectorAll('[data-jump-back]').forEach(b=>b.onclick=()=>env.jumpTo(b.dataset.jumpBack));
   env.bindChat(q);
   env.apexPanelRestore(panelWas);
   env.mountApexAvatar();
 }`;
   const MEMO = `function figsFor(hits,lastBot,hist,env){
 ${' '.repeat(2)}`;
-  ok('buildAI() reads the panel\'s state and the thread, makes the kit once, and draws the head first, with the session in it (the master Apex Brain)', mcount(BUILD) === 1 && count(PAGE_BUILD) === 1 && count('function buildAI(') === 1);
-  ok('then, with no key, the setup, bound; otherwise the panel, its questions wired to peekQuestion(), the chat bound, the state restored, the avatar started', mcount(BRANCH) === 1 && mod.indexOf(BRANCH) > mod.indexOf(BUILD) && mod.indexOf(BRANCH) - mod.indexOf(BUILD) < BUILD.length + 200);
+  ok('buildAI() reads the panel\'s state and the thread, makes the kit once, tells it whether Apex is full screen and which thread a reply is for (forgotten once that thread is seen with the reply in it), and draws the head first, with the session in it (the master Apex Brain)', mcount(BUILD) === 1 && count(PAGE_BUILD) === 1 && count('function buildAI(') === 1);
+  ok('then, with no key, the setup, bound; otherwise the panel, its questions wired to peekQuestion() and its way back to a reply to jumpTo(), the chat bound, the state restored, the avatar started', mcount(BRANCH) === 1 && mod.indexOf(BRANCH) > mod.indexOf(BUILD) && mod.indexOf(BRANCH) - mod.indexOf(BUILD) < BUILD.length + 200);
   ok('the module is written into the page once, above apexKit() and buildAI()', count(SLOT) === 1 && page.indexOf(SLOT) < page.indexOf('const apexKit=') && page.indexOf(SLOT) < page.indexOf(PAGE_BUILD));
   ok('the kit is made at each drawing, never kept: a function, called by buildAI() alone, through APEX_BUILD_ENV', count(KIT) === 1 && count('apexKit') === 3 && count('apexKit:()=>apexKit()') === 1 && count('apexKit()') === 1 && mcount('apexKit') === 1 && mcount('env.apexKit()') === 1, count('apexKit') + ' ' + count('apexKit()') + ' ' + mcount('env.apexKit()'));
   const handed = String(g1(page, /const apexKit=\(\)=>\(\{([^}]*)\}\);/)).replace(/\s+/g, '');
-  ok('the kit is the seventeen names the module was seen to ask for, each under its own name', KIT_READS.size === 17 && handed.split(',').sort().join(' ') === [...KIT_READS].sort().join(' '), handed);
+  ok('the kit is the seventeen names the module was seen to ask for of the page, each under its own name', KIT_READS.size === 19 && handed.split(',').concat(['busy', 'full']).sort().join(' ') === [...KIT_READS].sort().join(' '), handed);
   const memo = g1(mod, /(function figsFor\(hits,lastBot,hist,env\)\{[\s\S]*?\n\})/) || '';
   ok('the figures\' memo is the module\'s: keyed on the notes, the reply\'s length and whether one is being written, kept in figMemo, which figsFor alone writes', memo.startsWith(MEMO) && memo.includes("const figKey=hits.map(h=>h.id).join(',')+'|'+lastBot.length+'|'+(env.aiBusy?1:0);") && memo.includes('if(figMemo.key!==figKey){') && memo.endsWith('  return figMemo.figs;\n}') && mcount('let figMemo={key:null,figs:[]};') === 1 && mcount('figMemo=') === 2 && count('apexFigMemo') === 0
      && count('function apexFigsFor(hits,lastBot,hist){ return ApexPanel.figsFor(hits,lastBot,hist,APEX_BUILD_ENV); }') === 1, memo.slice(0, 80));
   ok('and finds none while a reply is being written or with no thread, three at most, none the reply already placed', memo.includes("figMemo={ key:figKey, figs:(hist.length&&!env.aiBusy)\n      ? env.refFiguresForHits(hits,3).filter(f=>lastBot.indexOf('refimg://'+f.key)<0)\n      : [] };"));
   const all = headOf(Q) + panel(Q, HIST) + setup();
   const handlers = [...new Set(actionsOf(all))].sort();
-  ok('its markup names two actions, and carries no inline handler', J(handlers) === J(['openFigureFrom', 'toggleAI']) && inlineOf(all).length === 0, handlers.join(' ') + ' · inline: ' + (inlineOf(all).join(' ') || 'none'));
+  ok('its markup names three actions, and carries no inline handler', J(handlers) === J(['openFigureFrom', 'toggleAI', 'toggleApexFull']) && inlineOf(all).length === 0, handlers.join(' ') + ' · inline: ' + (inlineOf(all).join(' ') || 'none'));
   ok('and each is a function the page declares, once', handlers.length > 0 && handlers.every(n => count('function ' + n + '(') === 1), handlers.map(n => n + ':' + count('function ' + n + '(')).join(' '));
   /* Each in the page's ACTIONS table once, calling the page's function of that name; a figure hands itself, as its
      handler's (this) did, so openFigureFrom() can bring the figures around it. */
-  const TABLE = { openFigureFrom: 'openFigureFrom:el=>openFigureFrom(el),', toggleAI: 'toggleAI:()=>toggleAI(),' };
+  const TABLE = { openFigureFrom: 'openFigureFrom:el=>openFigureFrom(el),', toggleAI: 'toggleAI:()=>toggleAI(),', toggleApexFull: 'toggleApexFull:()=>toggleApexFull(),' };
   const table = (page.match(/const ACTIONS=\{([\s\S]*?)\n\};/) || [])[1] || '';
   ok('each is in the page\'s ACTIONS table once, calling the page\'s function of that name; a figure is handed itself',
-     handlers.length === 2 && handlers.every(n => table.split(TABLE[n] || '\u0000').length === 2), handlers.map(n => n + ':' + (table.split(TABLE[n] || '\u0000').length - 1)).join(' '));
+     handlers.length === 3 && handlers.every(n => table.split(TABLE[n] || '\u0000').length === 2), handlers.map(n => n + ':' + (table.split(TABLE[n] || '\u0000').length - 1)).join(' '));
   /* The gathering is src/ui/figzoom.js's (FigZoom.gather), read with its comments blanked like the page. */
   const figzoom = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'figzoom.js'), 'utf8'));
   ok('and openFigureFrom() gathers the figures that name its action, with the pearl\'s',
@@ -298,7 +314,7 @@ ${' '.repeat(2)}`;
   ok('and the page then wires the question drawn on, binds the chat to the question, restores what it read, and starts the avatar, in that order', J(firstLog) === J(['state', 'figures n1,Q9 3', 'bindChat Q1', 'restore {"s":1}', 'avatar']), J(firstLog));
   log.length = 0; ask('buildAI()');
   ok('the panel is marked as holding a session when it does (full screen gives it a column)', classes[classes.length - 1] === 'has-session true', J(classes));
-  ok('the session is in the head, after Apex\'s name, before the conversation', /<\/button>\[SESSION\]<\/div><div class="ai-body"/.test(first.replace(/\s*\n\s*/g, '')), (first.match(/.{40}\[SESSION\].{30}/) || ['no session'])[0]);
+  ok('the session is in the head, after Apex\'s name and before its buttons, before the conversation', /<\/span><\/span><\/div>\[SESSION\]<div class="ai-ctl">[\s\S]*?<\/div><\/div><div class="ai-body"/.test(first.replace(/\s*\n\s*/g, '')), (first.match(/.{40}\[SESSION\].{30}/) || ['no session'])[0]);
   ok('drawn again with nothing changed, the same panel, and the figures are not looked for again', wrap.innerHTML === first && !log.some(l => l.startsWith('figures')), J(log));
   log.length = 0; ask('aiBusy=true; buildAI()');
   const busyLog = log.slice(); log.length = 0; ask('aiBusy=false; buildAI()');
@@ -309,7 +325,7 @@ ${' '.repeat(2)}`;
   ok('and it was drawn with the dots and Stop, and no figures', wrap.innerHTML.includes('id="aiLive"') && wrap.innerHTML.includes('aria-label="Stop generating"') && !wrap.innerHTML.includes('fig-strip'));
   log.length = 0; ask('aiBusy=false; location.protocol="file:"; buildAI()');
   ok('with no key and no site to call through: the setup, bound, with no conversation', wrap.innerHTML.includes('id="aiKey"') && !wrap.innerHTML.includes('id="aiBody"') && wrap.innerHTML.endsWith('check anything that changes care.</div>') && J(log) === J(['state', 'bindSetup', 'avatar']), J(log));
-  ok('and on the setup screen too, in the head', /<\/button>\[SESSION\]<\/div>/.test(wrap.innerHTML.replace(/\s*\n\s*/g, '')) && wrap.innerHTML.indexOf('[SESSION]') < wrap.innerHTML.indexOf('id="aiKey"'));
+  ok('and on the setup screen too, in the head', /<\/div>\[SESSION\]<div class="ai-ctl">/.test(wrap.innerHTML.replace(/\s*\n\s*/g, '')) && wrap.innerHTML.indexOf('[SESSION]') < wrap.innerHTML.indexOf('id="aiKey"'));
 }
 
 head('the actions on this device and the tool chips, moved from the page');
@@ -480,7 +496,7 @@ head('the panel itself, moved from the page in E1, part 7r: what survives a rebu
     ['aiIn', 'aiBody', 'shell', 'aiFab', 'apexAvatar', 'apexFabAvatar', 'markEl', 'doorEl'].forEach(id => { els[id] = node(id, (over.nodes || {})[id]); });
     (over.missing || []).forEach(id => { delete els[id]; });
     const doc = { activeElement: over.active ? els[over.active] : null, getElementById: id => els[id] || null,
-      querySelector: sel => (sel === '#ai .ai-mark' ? els.markEl : sel === '.home-door-apex' ? els.doorEl : null) };
+      querySelector: sel => (sel === '#ai .ai-body' ? els.markEl : sel === '.home-door-apex' ? els.doorEl : null) };
     const c = { document: doc, localStorage: { setItem: (k, v) => { store[k] = v; } } };
     c.window = c; vm.createContext(c); vm.runInContext(SRC, c);
     let made = 0;
@@ -538,7 +554,7 @@ head('the panel itself, moved from the page in E1, part 7r: what survives a rebu
     const none = world({ missing: ['shell'] }); none.P.toggleFull(none.env);
     ok('with no shell, nothing', none.log.length === 0 && none.P.isFull() === false); }
   { const w = world(); w.P.openHome(w.env); const once = w.log.filter(x => x === 'toggleFull').length; w.P.openHome(w.env);
-    ok('Home\'s door opens Apex full screen, once, and puts the focus on its mark without a jump', once === 1 && w.log.filter(x => x === 'toggleFull').length === 1 && w.P.isFull() && J(w.els.markEl.log) === J(['focus preventScroll', 'focus preventScroll']), J(w.log)); }
+    ok('Home\'s door opens Apex full screen, once, and puts the focus on its conversation without a jump', once === 1 && w.log.filter(x => x === 'toggleFull').length === 1 && w.P.isFull() && J(w.els.markEl.log) === J(['focus preventScroll', 'focus preventScroll']), J(w.log)); }
   { const w = world({ opensFull: true }); w.P.toggle(w.env);
     ok('opened: full screen when Settings says so, remembered, the floating button hidden, the panel drawn, Home\'s motion asked',
        w.els.shell.cls.has('ai-open') && w.els.shell.cls.has('ai-full') && w.store['accsap12.aiopen'] === '1' && w.els.aiFab.style.display === 'none' && J(w.log) === J(['buildAI', 'motion']), J([w.store, w.log]));

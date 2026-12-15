@@ -131,9 +131,27 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   });
 
   const side = await geoOf();
-  /* The owner's choice of November 2026: the head is one control, which closes Apex; grounding, full page and the
-     connection are Settings' Apex section, chosen there below. */
-  ok('the header is one control, which closes Apex', side.head === 'toggleAI', side.head);
+  /* The head is the name, which is not a control, then full screen and close (owner's report of 15 December 2026: the whole
+     head closed Apex, and a tap meant for the thread shut it mid-answer). Grounding and the connection are Settings'. */
+  ok('the header has two controls: full screen, and close', side.head === 'toggleApexFull,toggleAI', side.head);
+  await page.click('.ai-head .ai-title');
+  await page.waitForTimeout(200);
+  const afterName = await page.evaluate(() => document.getElementById('shell').classList.contains('ai-open'));
+  ok('a tap on Apex\'s name does not close it', afterName);
+  await page.click('.ai-head [data-action="toggleApexFull"]');
+  await settled(page, () => document.getElementById('shell').classList.contains('ai-full'), { label: 'Apex full screen from its head' }).catch(() => {});
+  const viaHead = await geoOf();
+  const sizeSays = await page.evaluate(() => document.querySelector('.ai-head .ai-size').getAttribute('aria-label'));
+  await page.click('.ai-head [data-action="toggleApexFull"]');
+  await settled(page, () => !document.getElementById('shell').classList.contains('ai-full'), { label: 'Apex beside the question again' }).catch(() => {});
+  const backSide = await geoOf();
+  ok('its full-screen button takes the whole page, says it will go back, and goes back', viaHead.full && viaHead.w >= viaHead.vw - 2 && sizeSays === 'Leave full screen' && !backSide.full && backSide.w > 0 && backSide.w < backSide.vw * 0.75,
+     JSON.stringify({ full: viaHead.full, w: viaHead.w, sizeSays, back: backSide.full, bw: backSide.w }));
+  /* A redraw while a reply is written (an option tapped, a tool step) put the dots back over what had come. */
+  const keptLive = await page.evaluate(() => { aiBusy = true; buildAI(); const live = document.getElementById('aiLive'); if (!live) return 'no reply place';
+    live.innerHTML = '<p>half a reply</p>'; buildAI(); const now = document.getElementById('aiLive'); const t = now ? now.textContent : 'gone';
+    aiBusy = false; buildAI(); return t; });
+  ok('a redraw while a reply is being written keeps what has come of it', keptLive === 'half a reply', keptLive);
   ok('as a side panel it takes part of the width, not all of it',
      side.w > 0 && side.w < side.vw * 0.75, `${side.w} of ${side.vw}px`);
 
@@ -173,8 +191,20 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   ok('and the panel really spans the viewport', full.w >= full.vw - 2,
      `${full.w} of ${full.vw}px`);
   ok('the quiz behind it is hidden rather than showing through', !full.appVisible);
-  ok('the thread keeps a readable measure instead of running the full width',
-     full.bodyW > 0 && full.bodyW <= 900, `${full.bodyW}px column in a ${full.vw}px window`);
+  /* One column for the head, the thread and the box: each region spans the page (so the thread scrolls from its edge),
+     and its content starts and ends on the same two lines. */
+  const cols = await page.evaluate(() => {
+    const hist = chatFor(S.screen === 'quiz' && S.questions.length ? S.questions[S.qIdx] : null);
+    hist.length = 0; hist.push({ role: 'user', content: 'q' }, { role: 'assistant', content: 'An invented answer long enough to fill the column it is set in, and then some more of it, so that its line runs to the column\'s end and wraps.' });
+    buildAI();
+    const box = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return [Math.round(r.left + parseFloat(cs.paddingLeft)), Math.round(r.right - parseFloat(cs.paddingRight))]; };
+    const head = box(document.querySelector('.ai-head')), body = box(document.getElementById('aiBody')), foot = box(document.querySelector('.ai-foot'));
+    const bot = document.querySelector('.ai-body .msg.bot').getBoundingClientRect();
+    return { head, body, foot, bot: [Math.round(bot.left), Math.round(bot.right)] };
+  });
+  ok('full page, the head, the thread, an answer and the box share one column, narrower than the page',
+     [cols.body, cols.foot, cols.bot].every(c => Math.abs(c[0] - cols.head[0]) <= 1 && Math.abs(c[1] - cols.head[1]) <= 1) && cols.head[1] - cols.head[0] <= 900 && cols.head[1] - cols.head[0] < full.vw - 100,
+     JSON.stringify(cols));
 
   head('and gives the page back');
   await page.keyboard.press('Escape');

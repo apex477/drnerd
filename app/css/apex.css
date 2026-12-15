@@ -68,12 +68,23 @@
   display:flex;flex-direction:column;position:sticky;
   top:calc(var(--navh) + var(--sat));height:calc(100vh - var(--navh) - var(--sat));height:calc(100dvh - var(--navh) - var(--sat))}
 #shell.ai-open #ai{flex:0 0 min(46vw,560px);width:auto}
+/* ONE COLUMN, EVERY REGION. The head, the thread, the tray and the composer share one centred column, so the name sits
+   over the answer and the box to write in under it, in the side panel, under the question and full screen alike. The
+   column is the reading line (528px, 33 lines of 16px type's em: about 71 characters of DM Sans, inside the 50-75
+   tests/verify-readsize.js holds); a Narrow reading line narrows it, and only Full widens it, to 640px (about 87). In pixels, not em: an em is each region's own
+   font size, and the head and the composer do not share the thread's, so their columns came out different widths. Each region is a child of #ai, so its padding's percentage is of the panel: the
+   gutter is whatever the panel has beyond the column, and never less than 16px. Padding, not a max-width, so the thread
+   scrolls from the panel's own edge and a scroll begun in the margin still moves it. */
+#ai{--apex-col:528px;--apex-gut:max(16px,calc((100% - var(--apex-col)) / 2))}
+html[data-reading-width="narrow"] #ai{--apex-col:448px}
+html[data-reading-width="full"] #ai{--apex-col:640px}
+#ai>.ai-head,#ai>.ai-body,#ai>.chips,#ai>.src-strip,#ai>.fig-strip,#ai>.ai-foot{padding-left:var(--apex-gut);padding-right:var(--apex-gut)}
 .grounded-btn{background:var(--card);border-color:var(--border);color:var(--muted)}
 .grounded-btn.on{background:var(--teal4);border-color:var(--teal);color:var(--teal-ink)}
 .grounded-tag{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;
   text-transform:uppercase;color:var(--teal-ink);font-weight:600}
 .ref-src{font-family:var(--font-mono);font-size:13px;color:var(--muted);margin-top:5px;line-height:1.45}
-.ai-head{display:flex;align-items:center;gap:9px;padding:12px 14px;
+.ai-head{display:flex;align-items:center;gap:10px;padding-top:10px;padding-bottom:10px;
   border-bottom:1px solid var(--border2);background:var(--card)}
 .ai-avatar{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;
   justify-content:center;background:linear-gradient(135deg,var(--navy3),var(--teal));font-size:16px;
@@ -81,16 +92,21 @@
 .ai-avatar canvas{width:100%;height:100%;display:block}
 .ai-title{display:block;font-weight:700;font-size:13px;letter-spacing:-.01em}
 .ai-sub{display:block;font-size:11px;color:var(--muted)}
-/* The head is one control: the mark and the name close the panel (the owner's choice, November 2026), and a chevron
-   says so; grounding, full screen and the connection are in Settings. A large target, the whole row. */
-.ai-mark{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:9px;padding:0;margin:0;border:0;background:none;
-  color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:12px}
+/* Who is speaking, which is not a control, then two that are: full screen and back, and close. The whole row closed
+   the panel once, and a tap meant for the thread shut it mid-answer (apexpanel.js, headHtml). */
+.ai-mark{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:10px}
 .ai-mark-text{display:flex;flex-direction:column;min-width:0}
-.ai-mark-close{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;
-  border-radius:50%;color:var(--muted);border:1px solid var(--border)}
-.ai-mark:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
-@media (hover:hover){.ai-mark:hover .ai-mark-close{color:var(--text);border-color:var(--teal)}}
-.ai-body{flex:1;min-height:0;overflow-y:auto;padding:18px 18px 20px;
+.ai-title,.ai-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-ctl{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+.ai-ctl-btn{position:relative;width:40px;height:40px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--border);background:var(--white);color:var(--muted);cursor:pointer;padding:0;
+  transition:color .16s var(--ease),border-color .16s var(--ease),background .16s var(--ease)}
+/* 40 drawn, 44 to a finger. */
+.ai-ctl-btn::after{content:'';position:absolute;top:-2px;right:-2px;bottom:-2px;left:-2px}
+.ai-ctl-btn:active{transform:scale(.94)}
+.ai-ctl-btn:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+@media (hover:hover){.ai-ctl-btn:hover{color:var(--text);border-color:var(--teal)}}
+.ai-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-top:18px;padding-bottom:22px;
   display:flex;flex-direction:column;gap:18px;
   /* THE GESTURE STOPS HERE. Without this, reaching the end of the thread
      chains the scroll to a parent — which in the portrait split is html/body
@@ -104,7 +120,7 @@
   overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch}
 .ai-body:focus{outline:2px solid var(--teal-ink);outline-offset:-4px}
-.msg{max-width:96%;font-size:16px;line-height:1.75}
+.msg{max-width:100%;min-width:0;font-size:16px;line-height:1.75;overflow-wrap:break-word;word-break:break-word}
 /* 32em, not 72ch. `ch` is the advance of the ZERO glyph, which in DM Sans at
    16px is 11.00px against 7.40px for the average character of running text, so
    `max-width:72ch` was 792px and measured 107 characters — not 72. In the
@@ -113,8 +129,7 @@
    face: inside the 50-75 band, and under the 80 WCAG 1.4.8 names. em rather
    than ch so the reading-size control scales the measure with the type instead
    of widening it. The list cap is new; list items were never capped at all. */
-.msg p{margin:0 0 13px;max-width:32em}
-.msg.bot li{max-width:32em}
+.msg p{margin:0 0 13px}
 .msg p:last-child{margin-bottom:0}
 .msg h3,.msg h4{font-size:16px;font-weight:700;margin:14px 0 6px;line-height:1.35}
 .msg ul{margin:0 0 10px;padding-left:20px}
@@ -130,9 +145,16 @@
 .msg tbody tr:last-child td{border-bottom:0}
 /* A reader's own message: white on the raw accent read 1.9:1 on the light accents (verify-contrast). The accent's ink, set
    by each theme to read on its ground, fills the bubble, and the text is the ground's colour. */
-.msg.user{align-self:flex-end;background:var(--teal-ink);color:var(--bg);padding:9px 13px;
-  border-radius:14px 14px 4px 14px}
-.msg.bot{align-self:flex-start;color:var(--text)}
+.msg.user{align-self:flex-end;max-width:85%;background:var(--teal-ink);color:var(--bg);padding:10px 14px;
+  border-radius:16px 16px 4px 16px;white-space:pre-wrap}
+/* An answer takes the column's whole width, so every answer starts and ends on the same lines as the name above it and
+   the box below; the column is the reading line, so no paragraph, list or table inside needs a measure of its own. */
+.msg.bot{align-self:stretch;color:var(--text)}
+/* A redraw puts the thread in again, and every message replayed its entrance (figures.css, .msg), the whole conversation
+   flickering out and back after each tool step; one that never ran its entrance stayed invisible. Only the reply being
+   written comes in. */
+#ai .msg{animation:none}
+#ai #aiLive{animation:riseIn .34s var(--glide,ease) both}
 .msg.bot h3{font-size:13px;margin:10px 0 4px;color:var(--teal-ink);letter-spacing:-.01em}
 .msg.bot strong{font-weight:700}
 .msg.bot ul,.msg.bot ol{margin:6px 0 6px 18px}
@@ -157,21 +179,9 @@
    1024px the column's padding keeps the text clear of it (ipad.css). So below it a screen ends in the button's own space:
    its height, its distance from the edge and a gap, and the last lines can always be scrolled clear of it. */
 @media(max-width:1023px){body:not(.on-home) #app::after{content:'';display:block;height:calc(max(14px,env(safe-area-inset-bottom)) + 50px + 12px)}}
-/* One centred column for all three stacked regions, so the composer lines up
-   under the thread instead of running the width of an iPad. */
-#shell.ai-full .ai-head>.ai-mark,
-#shell.ai-full .ai-body,
-#shell.ai-full .chips,
-#shell.ai-full .src-strip,
-#shell.ai-full .fig-strip,
-#shell.ai-full .ai-foot>*{max-width:860px;margin-left:auto;margin-right:auto;width:100%}
-#shell.ai-full .ai-body{padding:28px 24px 32px;gap:24px}
-#shell.ai-full .ai-head{padding:14px 20px}
-/* The head is one button, the mark and the name, which closes the panel: capped as the column is, at its left. */
-#shell.ai-full .ai-head>.ai-mark{margin-left:0;margin-right:auto}
-#shell.ai-full .msg{max-width:100%}
-#shell.ai-full .msg.user{max-width:min(82%,620px)}
-#shell.ai-full .msg.bot p,#shell.ai-full .msg.bot li{max-width:34em}
+/* Full screen is the same column, centred in the whole width (#ai's --apex-gut), with more air round the thread. */
+#shell.ai-full .ai-body{padding-top:28px;padding-bottom:32px;gap:24px}
+#shell.ai-full .ai-head{padding-top:12px;padding-bottom:12px}
 
 /* ── how an answer reads ──────────────────────────────────────────────────
    Written after the .msg.bot block above, so these override it by order. */
@@ -203,10 +213,18 @@
 .msg.bot pre{margin:0 0 14px;padding:12px 14px;border-radius:10px;
   background:var(--card);border:1px solid var(--border);overflow-x:auto}
 .msg.bot pre code{background:none;padding:0;font-size:13px;line-height:1.6}
+/* A reply is in another thread (apexpanel.js, panelHtml): where it is going, and the way back. */
+.ai-elsewhere{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 12px;border-radius:12px;
+  background:var(--card);border:1px solid var(--border);color:var(--muted);font-size:13px;line-height:1.5}
+.ai-elsewhere .icon{color:var(--teal-ink);flex:none}
+.ai-elsewhere span{flex:1 1 12em;min-width:0}
+.ai-elsewhere-go{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--teal);background:var(--white);
+  color:var(--teal-ink);font:inherit;font-weight:700;cursor:pointer}
 /* Closed by default and genuinely absent from the layout — display:none
    rather than height:0, so it takes no space and nothing inside it is
    focusable while it is shut. */
 .chips{display:flex;flex-wrap:wrap;gap:7px 9px;padding:0 18px 12px}
+#ai>.chips{padding-top:10px}
 /* Deliberately quieter than the options. This is an aside the fellow may
    ignore entirely, not a second question competing with the first. */
 .cf-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 18px 10px}
@@ -250,7 +268,7 @@
   transition:all .16s var(--ease)}
 .chip:active{transform:scale(.95)}
 .chip.hot{border-color:var(--teal);color:var(--teal-ink)}
-.ai-foot{border-top:1px solid var(--border2);padding:10px 12px;
+.ai-foot{border-top:1px solid var(--border2);padding-top:10px;
   padding-bottom:max(10px,env(safe-area-inset-bottom));background:var(--card)}
 .ai-input{display:flex;gap:8px;align-items:flex-end}
 .ai-input textarea{flex:1;min-width:0;border:1.5px solid var(--border);border-radius:12px;
@@ -411,6 +429,11 @@
    inside themselves instead of taking the conversation with them. */
 .ai-body img,.ai-body table,.ai-body pre,.ai-body figure,.ai-body .ref-fig{max-width:100%}
 .ai-body pre,.ai-body table{overflow-x:auto;display:block}
+/* A table in its scroller (.tw) is a table again, the scroller's width at least, so its rows' stripes and rules run to
+   its border; a wide one scrolls inside the scroller, never the thread. */
+.ai-body .tw{max-width:100%}
+.ai-body .tw>table{display:table;width:100%;max-width:none;overflow:visible}
+.ai-body td{min-width:6em}
 .src-lbl{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .src-pill{border:1px solid var(--border);background:var(--card);color:var(--muted);
   border-radius:99px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;
