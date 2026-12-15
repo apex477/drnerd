@@ -54,6 +54,7 @@ function syncSettingsControls(env){
   const v=env.displaySettings();
   box.querySelector('[name="layout"]').value=v.layout;
   const pen=box.querySelector('[name="pencil"]'); if(pen) pen.value=v.pencil;
+  const pam=box.querySelector('[name="penAutoMin"]'); if(pam){ let on=false; try{ on=localStorage.getItem('accsap12.autominimize')==='1'; }catch(_){} pam.value=on?'on':'off'; }
   const gr=box.querySelector('[name="apexGrounded"]'); if(gr) gr.value=env.AI_GROUNDED()?'grounded':'open';
   const op=box.querySelector('[name="apexOpens"]'); if(op) op.value=env.apexOpensFull()?'full':'side';
   const hm=box.querySelector('[name="heartModel"]'); if(hm) hm.value=env.prefersSteampunk()?'steampunk':'anatomical';
@@ -187,6 +188,8 @@ function openSettings(env,section='reading'){
       <p>Side by side appears after answering when both columns have room to read comfortably.</p>
       <label>Pencil tools on questions<select name="pencil" data-action="setPencil"><option value="off">Off</option><option value="on">On</option></select></label>
       <p>On shows the pencil button on each question, for writing and highlighting with an Apple Pencil or a finger.</p>
+      <label>Put the pencil tools away by themselves<select name="penAutoMin" data-action="setPenAutoMin"><option value="off">Off</option><option value="on">On</option></select></label>
+      <p>On folds the tools away a couple of seconds after the pen stops, and brings them back when an Apple Pencil touches a question.</p>
       ${env.readSizeHtml().split('role="menuitemradio"').join('role="radio"').replace('role="group"','role="radiogroup"')}
       ${env.readWidthHtml().split('role="menuitemradio"').join('role="radio"').replace('role="group"','role="radiogroup"')}</section>
     <section aria-labelledby="appearanceSettingsHeading"><h3 id="appearanceSettingsHeading" tabindex="-1"><span class="set-ico" aria-hidden="true">${icon('set-appearance')}</span>Appearance</h3><p class="set-lede">The theme Systole is drawn in.</p><div id="settingsThemes" role="radiogroup" aria-label="Theme"></div>

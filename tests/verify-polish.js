@@ -172,20 +172,17 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   ok('a pre-existing stroke with no size/tilt fields still renders without error',
      legacyStroke.hasCanvas && legacyStroke.noThrow);
 
-  head('pencil: size picker in the real rail UI');
-  const sizePicker = await page.evaluate(() => {
+  head('pencil: the simpler rail in the real UI');
+  /* The owner asked for a simpler rail (December 2026): pen, highlighter, eraser and sticky note, and undo. The size
+     picker, Auto and clear went; a stroke still carries the size kept from before (below). */
+  const simple = await page.evaluate(() => {
     S.resume = {}; startQuiz('Arrhythmias');
     render();
     railMin(false);
-    const dots = [...document.querySelectorAll('.size-dot')].map(d => d.dataset.sz);
-    document.querySelector('[data-sz="L"]').click();
-    const afterClick = T.sizeKey;
-    const persisted = localStorage.getItem('accsap12.inksize');
-    return { dots, afterClick, persisted };
+    return { acts: [...document.querySelectorAll('#rail [data-a]')].map(b => b.dataset.a), sizes: document.querySelectorAll('#rail .size-dot').length };
   });
-  ok('three size options are shown, in order', sizePicker.dots.join(',') === 'S,M,L', sizePicker.dots.join(','));
-  ok('clicking a size updates T.sizeKey', sizePicker.afterClick === 'L');
-  ok('size choice is persisted', sizePicker.persisted === 'L');
+  ok('the rail offers put away, pen, highlighter, eraser, a sticky note and undo, and no sizes',
+     simple.acts.join(',') === 'min,pen,hl,erase,note,undo' && simple.sizes === 0, JSON.stringify(simple));
 
   head('pencil: a stroke drawn right now actually carries the current size');
   /* Real input, not a hand-dispatched PointerEvent: page.mouse goes through
@@ -226,12 +223,13 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   ok('the freshly drawn stroke is tagged with the active size', strokeCarriesSize.sz === 'L',
      JSON.stringify(strokeCarriesSize));
 
-  head('pencil: auto-minimize toggle and the Pencil-triggered expand+draw');
+  head('pencil: auto-minimize from Settings and the Pencil-triggered expand+draw');
   const autoMin = await page.evaluate(() => {
-    document.querySelector('[data-a="automin"]').click();
+    const box = document.createElement('select'); box.innerHTML = '<option value="off"></option><option value="on"></option>'; box.value = 'on';
+    CHANGE_ACTIONS.setPenAutoMin(box);   /* Settings' choice since the rail lost its Auto button */
     return { onAfterFirstClick: T.autoMin, persisted: localStorage.getItem('accsap12.autominimize') };
   });
-  ok('toggle flips T.autoMin', autoMin.onAfterFirstClick === true);
+  ok('Settings\' choice turns T.autoMin on', autoMin.onAfterFirstClick === true);
   ok('auto-minimize preference persists', autoMin.persisted === '1');
 
   /* These three checks dispatch synthetic PointerEvents directly (rather than

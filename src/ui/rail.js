@@ -6,18 +6,23 @@
    through the page's buildRail):
 
      buildRail(env)               the rail: put away, one pencil button (marked when the question has ink), redrawn only
-                                  when that button would change; out, minimise, Auto, pen, highlighter, eraser, the
-                                  tool's colours, the three sizes, a sticky note, undo and clear, and a badge once the
-                                  Pencil has been seen. A colour picks the tool's colour and takes the pen up; a size is
-                                  kept for the next launch.
-     railAction(a, env)           what each button does: put away and bring back, Auto on and off (kept), pen and
-                                  highlighter (a second tap puts it down), the eraser, a note, undo (the last stroke of the
-                                  question's most-marked host), and clear (asked first); then the rail is drawn again.
+                                  when that button would change; out, put away, pen, highlighter, eraser, a sticky note,
+                                  the tool's colours while the pen or highlighter is in hand, and undo (the owner's ask of
+                                  December 2026 for a simpler rail: Auto moved to Settings, the sizes and clear went). A
+                                  colour picks the tool's colour and takes the pen up.
+     railAction(a, env)           what each button does: put away and bring back, pen and highlighter (a second tap puts it
+                                  down), the eraser, a note, and undo (the last stroke of the question's most-marked host);
+                                  then the rail is drawn again.
+     setAutoMin(v, env)           Settings' auto-minimise, kept, and its timer armed or stopped.
      selectTool(t, env)           a tool picked keeps the colour each tool last had.
      buildSticky(host, qid, n, env)
-                                  one note: its text kept as it is typed and the box grown to it, deleted with its x,
-                                  dragged by its head within the host and kept where it is dropped.
-     addSticky(env)               a new note on the current question's card, in the next colour, and focused.
+                                  one note: its text kept as it is typed and the box grown to it, handwriting on it with the
+                                  pen (notePad), deleted with its x, dragged by its head onto its card or into the margin
+                                  beside it (noteSpan), and kept where it is dropped.
+     addSticky(env)               a new note beside the current question's card when the margin has room, else on its top
+                                  right corner (notePlace), in the next colour, and focused.
+     noteSpan(r, viewW, noteW), notePlace(r, viewW, count), strokesNear(ink, x, y, rad)
+                                  the arithmetic of those, over plain numbers.
      palette(tool, hl, ink)       the colours a tool offers: the highlighter's (hl) for 'hl', the pen's (ink) for any
                                   other tool. It was the page's paletteFor(), which keeps its name and hands in
                                   HL_COLORS and INK_COLORS; the rail asks for it through env.paletteFor.
@@ -25,7 +30,7 @@
    icon is taken from env as a local, so the buttons' markup reads as the page's did and verify-ui-pure's scan of
    icon-only buttons still sees every one of them.
 
-   env: T() (the tools' state), PencilFX(), penSeen(), toolColor() (each tool's last colour), INK(), NOTES(), NOTE_KEY(),
+   env: T() (the tools' state), PencilFX(), penSeen(), setPenSeen(), toolColor() (each tool's last colour), INK(), NOTES(), NOTE_KEY(),
    NOTE_COLORS(), and the page's icon, currentQ, hasMarkup, railMin, paletteFor, syncInkMode, armAutoMinimize,
    disarmAutoMinimize, saveInkSoon, saveInkNow, repaintAll, saveJSON, drawNotes, attachNotes and refreshRail.
 
@@ -35,17 +40,115 @@
 (function (root) {
 'use strict';
 
+/* A note is NOTE_W wide (app/css/apex.css, .sticky), and may stand in the margin beside its card as well as on it: a note
+   is put beside the question, where it covers nothing, whenever the margin has room for it (the owner's ask, December 2026). */
+const NOTE_W=184, NOTE_GAP=12, EDGE=8;
+/* Where a note's left edge may go, as a share of the card's width: from the left of the screen to the right of it, less the
+   note's own width. A screen with no width known (no layout yet) keeps the note on its card, as it always was. */
+function noteSpan(r,viewW,noteW){
+  const w=r.width||1, nw=noteW||NOTE_W;
+  if(!(viewW>0)) return {lo:0, hi:Math.max(0,(w-nw)/w)};
+  return {lo:Math.min(0,(EDGE-r.left)/w), hi:Math.max(0,(viewW-EDGE-nw-r.left)/w)};
+}
+/* Where a new note goes: in the margin to the right of the card when a whole note fits there, else in the card's top right
+   corner; each further note a note's height lower (NOTE_STEP pixels, five deep, then round again), so a new one does not
+   cover the last. */
+const NOTE_STEP=140;
+function notePlace(r,viewW,count){
+  const w=r.width||1, h=r.height||1, step=Math.min(.9,(8+NOTE_STEP*(count%5))/h);
+  if(viewW>0&&viewW-r.right>=NOTE_W+NOTE_GAP+EDGE) return {x:(w+NOTE_GAP)/w, y:step};
+  return {x:Math.max(0,(w-NOTE_W-14)/w), y:step};
+}
+function viewWidth(){
+  const d=typeof document!=='undefined'&&document.documentElement;
+  return (d&&d.clientWidth)||(typeof window!=='undefined'&&window.innerWidth)||0;
+}
+
+/* Handwriting on a note. A stroke is a flat list of points [x0,y0,x1,y1,…] in CSS pixels from the note's body's top left,
+   to a tenth of a pixel, kept in the note's own ink and saved with it. A Pencil that touches the note writes; a finger
+   types, once a Pencil has been seen (a palm is a touch too); with no Pencil, the note's pen button turns writing on and off
+   for a finger or a mouse. The eraser picked on the rail rubs out a stroke it crosses. */
+function drawNoteStroke(g,s){
+  if(!s||s.length<2) return;
+  g.beginPath(); g.moveTo(s[0],s[1]);
+  if(s.length===2){ g.arc(s[0],s[1],1.1,0,Math.PI*2); g.fill(); return; }
+  for(let i=2;i<s.length-2;i+=2){ const mx=(s[i]+s[i+2])/2, my=(s[i+1]+s[i+3])/2; g.quadraticCurveTo(s[i],s[i+1],mx,my); }
+  g.lineTo(s[s.length-2],s[s.length-1]); g.stroke();
+}
+/* The strokes of a note that pass within rad of (x, y). */
+function strokesNear(ink,x,y,rad){
+  const r2=rad*rad, out=[];
+  (ink||[]).forEach((s,i)=>{ for(let k=0;k<s.length;k+=2){ const dx=s[k]-x, dy=s[k+1]-y; if(dx*dx+dy*dy<=r2){ out.push(i); break; } } });
+  return out;
+}
+function notePad(el,n,env){
+  const body=el.querySelector('.sticky-body'), pad=el.querySelector('.sticky-pad'), ta=el.querySelector('textarea');
+  const wbtn=el.querySelector('.sticky-write'), ubtn=el.querySelector('.sticky-undo');
+  const save=()=>env.saveJSON(env.NOTE_KEY(),env.NOTES());
+  let writing=false, live=null, erasing=false;
+  const paint=()=>{
+    const w=body.clientWidth, h=body.clientHeight; if(!w||!h||!pad.getContext) return;
+    const d=(typeof window!=='undefined'&&window.devicePixelRatio)||1, W=Math.round(w*d), H=Math.round(h*d);
+    if(pad.width!==W||pad.height!==H){ pad.width=W; pad.height=H; }
+    const g=pad.getContext('2d'); if(!g) return;
+    g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,w,h);
+    const c=(typeof getComputedStyle==='function'&&getComputedStyle(el).color)||'black';
+    g.strokeStyle=c; g.fillStyle=c; g.lineWidth=2; g.lineCap='round'; g.lineJoin='round';
+    (n.ink||[]).forEach(s=>drawNoteStroke(g,s)); if(live) drawNoteStroke(g,live);
+  };
+  /* The undo shows only with something to undo; a note written on hides its placeholder, which would show through. */
+  const showUndo=()=>{ const has=!!(n.ink&&n.ink.length); if(ubtn) ubtn.hidden=!has; el.classList.toggle('inked',has); };
+  const setWriting=v=>{
+    writing=v; el.classList.toggle('writing',v);
+    if(wbtn) wbtn.setAttribute('aria-pressed',v?'true':'false');
+    ta.readOnly=v; if(v&&ta.blur) ta.blur();
+  };
+  const at=e=>{ const r=body.getBoundingClientRect(); return [Math.round((e.clientX-r.left)*10)/10, Math.round((e.clientY-r.top)*10)/10]; };
+  const rub=p=>{ const hit=strokesNear(n.ink,p[0],p[1],10); if(!hit.length) return;
+    n.ink=n.ink.filter((_,i)=>hit.indexOf(i)<0); if(!n.ink.length) delete n.ink; paint(); showUndo(); };
+  const begin=e=>{
+    if(pad.setPointerCapture) pad.setPointerCapture(e.pointerId);
+    const p=at(e); erasing=!!env.T().erase;
+    if(erasing){ rub(p); return; }
+    live=p; paint();
+  };
+  const end=()=>{
+    if(erasing){ erasing=false; save(); return; }
+    if(!live) return;
+    (n.ink=n.ink||[]).push(live); live=null; save(); paint(); showUndo(); env.refreshRail();
+  };
+  body.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='pen'){ if(typeof env.setPenSeen==='function') env.setPenSeen(); if(!writing) setWriting(true); e.preventDefault(); begin(e); return; }
+    if(!writing) return;
+    /* A finger, once a Pencil has been seen, is a hand that means to type, or a palm. */
+    if(e.pointerType==='touch'&&env.penSeen()){ setWriting(false); if(ta.focus) ta.focus(); return; }
+    e.preventDefault(); begin(e);
+  });
+  pad.addEventListener('pointermove',e=>{
+    if(erasing){ rub(at(e)); return; }
+    if(!live) return; const p=at(e); live.push(p[0],p[1]); paint();
+  });
+  pad.addEventListener('pointerup',end); pad.addEventListener('pointercancel',end);
+  if(wbtn) wbtn.addEventListener('click',()=>{ setWriting(!writing); if(!writing&&ta.focus) ta.focus(); });
+  if(ubtn) ubtn.addEventListener('click',()=>{ if(!n.ink||!n.ink.length) return; n.ink.pop(); if(!n.ink.length) delete n.ink; save(); paint(); showUndo(); });
+  showUndo();
+  return {paint, setWriting, writing:()=>writing};
+}
+
 function buildSticky(host,qid,n,env){
   const icon=env.icon;
   const el=document.createElement('div');
   el.className='sticky'+(n.color?' '+n.color:'');
   el.style.left=(n.x*100)+'%'; el.style.top=(n.y*100)+'%';
   el.innerHTML=`<div class="sticky-head"><span class="sticky-grip"></span>
+    <button class="sticky-tool sticky-write" aria-label="Write on this note with the pen" aria-pressed="false">${icon('pencil','icon-sm')}</button>
+    <button class="sticky-tool sticky-undo" aria-label="Undo the last handwriting">${icon('rotate-ccw','icon-sm')}</button>
     <button class="sticky-x" aria-label="Delete note">${icon('x','icon-sm')}</button></div>
-    <textarea rows="2" placeholder="Note…"></textarea>`;
+    <div class="sticky-body"><textarea rows="3" placeholder="Type, or write with the pen…"></textarea><canvas class="sticky-pad" aria-hidden="true"></canvas></div>`;
   const ta=el.querySelector('textarea');
   ta.value=n.text||'';
-  const grow=()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';};
+  const pad=notePad(el,n,env);
+  const grow=()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'; pad.paint();};
   ta.addEventListener('input',()=>{ n.text=ta.value; grow(); env.saveJSON(env.NOTE_KEY(),env.NOTES()); });
   setTimeout(grow,0);
   el.querySelector('.sticky-x').addEventListener('click',()=>{
@@ -56,18 +159,18 @@ function buildSticky(host,qid,n,env){
   const head=el.querySelector('.sticky-head');
   let drag=null;
   head.addEventListener('pointerdown',e=>{
-    /* The x lives in this header, and a press that began on it is a click on it. Capturing the pointer here sent the
-       release to the header, so the click landed on the header: the x answered a script's .click() and nothing a
+    /* The note's buttons live in this header, and a press that began on one is a click on it. Capturing the pointer here sent
+       the release to the header, so the click landed on the header: the x answered a script's .click() and nothing a
        finger, a Pencil or a mouse did. */
-    if(e.target.closest&&e.target.closest('.sticky-x')) return;
+    if(e.target.closest&&e.target.closest('button')) return;
     head.setPointerCapture(e.pointerId);
     const r=host.getBoundingClientRect();
-    drag={dx:e.clientX-(n.x*r.width)-r.left, dy:e.clientY-(n.y*r.height)-r.top, r};
+    drag={dx:e.clientX-(n.x*r.width)-r.left, dy:e.clientY-(n.y*r.height)-r.top, r, span:noteSpan(r,viewWidth(),el.offsetWidth)};
     e.preventDefault();
   });
   head.addEventListener('pointermove',e=>{
     if(!drag)return;
-    n.x=Math.min(.92,Math.max(0,(e.clientX-drag.r.left-drag.dx)/drag.r.width));
+    n.x=Math.min(drag.span.hi,Math.max(drag.span.lo,(e.clientX-drag.r.left-drag.dx)/drag.r.width));
     n.y=Math.min(.94,Math.max(0,(e.clientY-drag.r.top-drag.dy)/drag.r.height));
     el.style.left=(n.x*100)+'%'; el.style.top=(n.y*100)+'%';
   });
@@ -79,9 +182,11 @@ function addSticky(env){
   const q=env.currentQ(); if(!q)return;
   const host=document.querySelector('.q-card.ink-host')||document.querySelector('.q-card');
   if(!host)return;
-  (env.NOTES()[q.id]=env.NOTES()[q.id]||[]).push({
-    id:'n'+Date.now().toString(36), x:.06, y:.08,
-    text:'', color:env.NOTE_COLORS()[(env.NOTES()[q.id].length)%env.NOTE_COLORS().length]});
+  const list=(env.NOTES()[q.id]=env.NOTES()[q.id]||[]);
+  const at=notePlace(host.getBoundingClientRect(),viewWidth(),list.length);
+  list.push({
+    id:'n'+Date.now().toString(36), x:at.x, y:at.y,
+    text:'', color:env.NOTE_COLORS()[list.length%env.NOTE_COLORS().length]});
   env.saveJSON(env.NOTE_KEY(),env.NOTES());
   if(host.__noteLayer) env.drawNotes(host,q.id); else { env.attachNotes(host,q.id); }
   env.refreshRail();
@@ -110,33 +215,25 @@ function buildRail(env){
     return rail;
   }
   rail.__html=null;
+  /* Four tools and undo (the owner's ask, December 2026: "a pen, an eraser, a highlighter and sticky notes"). The colours
+     show only while the pen or the highlighter is in hand, and are that tool's. */
+  const T=env.T(), inHand=T.active&&!T.erase&&(T.tool==='pen'||T.tool==='hl');
   rail.innerHTML=`
-    <button class="tool rail-min" data-a="min" title="Minimise" aria-label="Minimise tools">${icon('chevron-down')}</button>
-    <button class="tool${env.T().autoMin?' auto-on':''} tool-auto" data-a="automin"
-        title="Auto-minimise after a couple seconds" aria-label="Toggle auto-minimise">Auto</button>
+    <button class="tool rail-min" data-a="min" title="Put the tools away" aria-label="Put the tools away">${icon('chevron-down')}</button>
     <div class="tool-sep"></div>
-    <button class="tool${env.T().active&&!env.T().erase&&env.T().tool==='pen'?' on':''}" data-a="pen"  title="Pen" aria-label="Pen">${icon('pencil')}</button>
-    <button class="tool${env.T().active&&!env.T().erase&&env.T().tool==='hl'?' on':''}"  data-a="hl"   title="Highlighter" aria-label="Highlighter">${icon('highlighter')}</button>
-    <button class="tool danger${env.T().erase?' on':''}" data-a="erase" title="Eraser" aria-label="Eraser">${icon('eraser')}</button>
-    <div class="tool-sep"></div>
-    <div class="swatches">${env.paletteFor(env.T().tool).map(c=>
-      `<span class="sw${env.T().color===c?' on':''}" data-c="${c}" style="background:${c}"></span>`).join('')}</div>
-    <div class="tool-sep"></div>
-    <div class="size-picker">${env.PencilFX().SIZE_ORDER.map(k=>
-      `<button class="size-dot${env.T().sizeKey===k?' on':''}" data-sz="${k}" title="${k==='S'?'Small':k==='M'?'Medium':'Large'}" aria-label="${k==='S'?'Small':k==='M'?'Medium':'Large'} size"></button>`).join('')}</div>
-    <div class="tool-sep"></div>
+    <button class="tool${T.active&&!T.erase&&T.tool==='pen'?' on':''}" data-a="pen" title="Pen" aria-label="Pen">${icon('pencil')}</button>
+    <button class="tool${T.active&&!T.erase&&T.tool==='hl'?' on':''}" data-a="hl" title="Highlighter" aria-label="Highlighter">${icon('highlighter')}</button>
+    <button class="tool danger${T.erase?' on':''}" data-a="erase" title="Eraser" aria-label="Eraser">${icon('eraser')}</button>
     <button class="tool" data-a="note" title="Sticky note" aria-label="Sticky note">${icon('sticky-note')}</button>
-    <button class="tool" data-a="undo" title="Undo" aria-label="Undo">${icon('rotate-ccw')}</button>
-    <button class="tool" data-a="clear" title="Clear this question" aria-label="Clear this question">${icon('trash')}</button>
-    ${env.penSeen()?`<div class="pen-badge">${icon('pencil','icon-sm')} pencil</div>`:''}`;
+    ${inHand?`<div class="tool-sep"></div>
+    <div class="swatches">${env.paletteFor(T.tool).map(c=>
+      `<span class="sw${T.color===c?' on':''}" data-c="${c}" style="background:${c}"></span>`).join('')}</div>`:''}
+    <div class="tool-sep"></div>
+    <button class="tool" data-a="undo" title="Undo" aria-label="Undo">${icon('rotate-ccw')}</button>`;
   rail.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>railAction(b.dataset.a,env));
   rail.querySelectorAll('[data-c]').forEach(s=>s.onclick=()=>{
-    env.T().color=s.dataset.c; env.toolColor()[env.T().tool]=env.T().color;
-    env.T().erase=false; env.T().active=true; buildRail(env); env.syncInkMode();
-  });
-  rail.querySelectorAll('[data-sz]').forEach(b=>b.onclick=()=>{
-    env.T().sizeKey=b.dataset.sz; try{localStorage.setItem('accsap12.inksize',env.T().sizeKey);}catch(_){}
-    buildRail(env);
+    T.color=s.dataset.c; env.toolColor()[T.tool]=T.color;
+    T.erase=false; T.active=true; buildRail(env); env.syncInkMode();
   });
   return rail;
 }
@@ -148,12 +245,6 @@ function selectTool(t,env){
 function railAction(a,env){
   if(a==='min'){ env.disarmAutoMinimize(); env.railMin(true); return; }
   if(a==='expand'){ env.railMin(false); return; }
-  if(a==='automin'){
-    env.T().autoMin=!env.T().autoMin;
-    try{localStorage.setItem('accsap12.autominimize',env.T().autoMin?'1':'0');}catch(_){}
-    if(env.T().autoMin) env.armAutoMinimize(); else env.disarmAutoMinimize();
-    buildRail(env); return;
-  }
   if(a==='pen'||a==='hl'){
     if(env.T().active&&!env.T().erase&&env.T().tool===a){ env.T().active=false; }
     else selectTool(a,env);
@@ -166,13 +257,6 @@ function railAction(a,env){
     let best=null,bt=-1;
     keys.forEach(k=>{ const s=env.INK()[k]; if(s.length&&s.length>bt){bt=s.length;best=k;} });
     if(best){ env.INK()[best].pop(); if(!env.INK()[best].length)delete env.INK()[best]; env.saveInkSoon(); env.repaintAll(); }
-  }
-  else if(a==='clear'){
-    const q=env.currentQ(); if(!q)return;
-    if(!confirm('Clear all ink and notes on this question?'))return;
-    Object.keys(env.INK()).filter(k=>k.startsWith(q.id+':')).forEach(k=>delete env.INK()[k]);
-    delete env.NOTES()[q.id];
-    env.saveInkNow(); env.saveJSON(env.NOTE_KEY(),env.NOTES()); env.repaintAll();
   }
   buildRail(env); env.syncInkMode(); env.armAutoMinimize();
 }
@@ -191,6 +275,13 @@ function armAutoMinimize(env){
 
 function disarmAutoMinimize(env){ if(env.autoMinTimer){ clearTimeout(env.autoMinTimer); env.autoMinTimer=null; } }
 
+/* Auto-minimise on or off, kept for the next launch, and the timer with it: Settings' choice since the rail lost its Auto button. */
+function setAutoMin(v,env){
+  env.T().autoMin=!!v;
+  try{localStorage.setItem('accsap12.autominimize',v?'1':'0');}catch(_){}
+  if(v) env.armAutoMinimize(); else env.disarmAutoMinimize();
+}
+
 function railMin(v,env){ env.T().min=v; if(!v)env.T().active=env.T().active;
   try{localStorage.setItem('accsap12.railmin',v?'1':'0');}catch(_){}
   if(v){env.T().active=false;env.syncInkMode();} env.buildRail(); }
@@ -207,7 +298,10 @@ function attachNotes(host,qid,env){
 function drawNotes(host,qid,env){
   const layer=host.__noteLayer; if(!layer)return;
   layer.innerHTML='';
-  (env.NOTES()[qid]||[]).forEach(n=>layer.appendChild(env.buildSticky(host,qid,n)));
+  const list=env.NOTES()[qid]||[];
+  /* A card with notes lets them stand in the margin beside it (app/css/refinements.css, .q-card.has-notes). */
+  if(host.classList) host.classList.toggle('has-notes',list.length>0);
+  list.forEach(n=>layer.appendChild(env.buildSticky(host,qid,n)));
 }
 
 function refreshRail(env){ if(document.getElementById('rail')) env.buildRail(); }
@@ -224,6 +318,6 @@ function syncRailShown(env){
   if(!env.pencilOn()&&(env.T().active||env.T().erase)){ env.T().active=false; env.T().erase=false; env.syncInkMode(); env.buildRail(); }
 }
 
-root.Rail = { buildRail, railAction, selectTool, buildSticky, addSticky, palette, armAutoMinimize, disarmAutoMinimize, railMin, attachNotes, drawNotes, refreshRail, syncInkMode, pencilOn, syncRailShown };
+root.Rail = { buildRail, railAction, selectTool, setAutoMin, buildSticky, addSticky, palette, noteSpan, notePlace, strokesNear, armAutoMinimize, disarmAutoMinimize, railMin, attachNotes, drawNotes, refreshRail, syncInkMode, pencilOn, syncRailShown };
 
 })(typeof window !== 'undefined' ? window : this);

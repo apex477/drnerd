@@ -567,6 +567,12 @@ head('iPadOS standalone safe areas, fast sequential taps, cold-start chrome and 
   const attributionFooter = (pwaCode.match(/const footer = [\s\S]*?;\n/) || [''])[0];
   ok('the study-attribution footer carries the bottom and the left safe-area inset',
      /bottom:calc\(env\(safe-area-inset-bottom/.test(attributionFooter) && /left:calc\(env\(safe-area-inset-left/.test(attributionFooter), attributionFooter.slice(0, 90));
+  /* The owner asked for the watermark across the background to go (December 2026): the attribution is that corner line alone,
+     never turned or centred over the page, and it is written for an authorized user (a guest) only, never for the owner. */
+  const attribution = (pwaCode.match(/function showStudyAttribution\(\) \{[\s\S]*?\n\}\n/) || [''])[0];
+  ok('the study attribution draws no mark across the background, and nothing for the owner',
+     attribution.length > 0 && !/rotate\(|justify-content:center|align-items:center/.test(attribution) &&
+     /if \(user\.role !== 'guest'\) return;/.test(attribution) && !/'Owner: '/.test(attribution), attribution.length ? 'found' : 'showStudyAttribution not found');
 
   /* 4. Initial theme-color unified & pre-paint script updates meta[name="theme-color"]. */
   const shellMeta = (shellRaw.match(/<meta name="theme-color" content="([^"]+)">/) || [])[1];

@@ -370,7 +370,9 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
       const tools = [...r.querySelectorAll('button')].filter(b => b.offsetWidth);
       const reach = tools.map(b => { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const q = b.getBoundingClientRect(); const el = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!el && b.contains(el); });
       return { box: [rr.left, rr.top, rr.right, rr.bottom].map(Math.round), inView: rr.left >= 0 && rr.right <= innerWidth && rr.top >= 0 && rr.bottom <= innerHeight, tools: tools.length, reach: reach.filter(Boolean).length }; });
-    ok(w + 'x' + h + ': the open rail is inside the screen, and every one of its tools can be reached and tapped', m.inView && m.tools >= 8 && m.reach === m.tools, JSON.stringify(m));
+    /* Six buttons since the simpler rail of December 2026 (put away, pen, highlighter, eraser, note, undo; src/ui/rail.js):
+       fewer would mean the rail measured is not the one drawn. */
+    ok(w + 'x' + h + ': the open rail is inside the screen, and every one of its tools can be reached and tapped', m.inView && m.tools >= 6 && m.reach === m.tools, JSON.stringify(m));
     await page.context().close();
   }
 
