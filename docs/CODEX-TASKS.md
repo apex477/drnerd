@@ -50,7 +50,7 @@ material with only a baseColorTexture (a 2048x2048 JPEG), metallicFactor 0, roug
 viewer draws that colour into a 1024 px canvas and runs finishFromColour over every pixel to make a
 metal-roughness map (G = roughness, B = metalness). The hero and the Inspect viewer both load the same 2048 px colour.
 
-Two PRs, in this order, both yours. Open each as a draft early with the WORK-MAP.md handoff block; alias "codex-cx1".
+Two PRs, in this order, both yours. Open each as a draft early with the handoff block in ROADMAP.md; alias "codex-cx1".
 
 PR 1 (H1), branch codex/heart-bake-finish: bake the finish at build time.
 - At build time (loadMedicalAsset, which both the single-file and split builds call), write the metal-roughness map
@@ -104,7 +104,7 @@ the style of the others (no unguarded counts).
 Repository: drfahadkhan477-lab/drnerd, branch codex/public-host from master. Read AGENTS.md first and follow it
 exactly; read tasks/lessons.md, docs/PUBLIC-APP.md (whole), scripts/build-public.js (whole), the --public paths of
 scripts/build-pwa.js (read only; do not edit that file), scripts/csp.js and tests/verify-public-pure.js. Open a draft PR
-early with the WORK-MAP.md handoff block; alias "codex-cx2".
+early with the handoff block in ROADMAP.md; alias "codex-cx2".
 
 Goal: everything step 4 needs except what only the owner can do (create the Cloudflare project, deploy, decide the
 byline). After this PR, `npm run build:public` produces a folder the owner can upload to a new Pages project with no
