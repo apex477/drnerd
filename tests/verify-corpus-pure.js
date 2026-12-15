@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+'use strict';
+/*
+ * The synthetic extraction corpus (tools/corpus/) — is its truth the truth,
+ * and does its scorer count each kind of error it claims to?
+ *
+ *   node tests/verify-corpus-pure.js
+ *
+ * Three parts:
+ *   1. the generator: the same seed gives the same corpus; every question,
+ *      option, explanation paragraph and answer the truth records is printed
+ *      in the document's lines the way its layout says; every figure has one
+ *      owner; every layout and every trap is present.
+ *   2. the scorer: the truth handed back as an extraction scores perfectly,
+ *      and each injected defect — a wrong key, an invented key, a dropped
+ *      question, a spurious one, a changed option, a contaminated or short
+ *      explanation, a misplaced figure, a wrong number, a crash — moves its
+ *      own count by exactly one and no wrong-key count it should not.
+ *   3. the engine on master runs over the whole corpus without throwing. Its
+ *      scores are a report (tools/corpus/run.js), not asserted here: no
+ *      threshold is set from a measurement no one has decided is good enough.
+ *
+ * Everything here is invented; nothing licensed is read.
+ */
+const path = require('path');
+const { spawnSync } = require('child_process');
+const G = require('../tools/corpus/generate.js');
+const S = require('../tools/corpus/score.js');
+const { ENGINES, loadEngine } = require('../tools/corpus/engines.js');
+
+let passed = 0, failed = 0;
+const ok = (label, cond, detail = '') => {
+  cond ? passed++ : failed++;
+  console.log((cond ? '  PASS  ' : '  FAIL  ') + label + (detail ? '  → ' + detail : ''));
+};
+const head = t => console.log('\n── ' + t + ' ──');
+const clone = x => JSON.parse(JSON.stringify(x));
+
+const corpus = G.generateCorpus({ seed: 1 });
+
+/* ── 1. the generator ──────────────────────────────────────────────────── */
+head('the same seed, the same corpus');
+const again = G.generateCorpus({ seed: 1 });
+ok('seed 1 twice is byte-identical', JSON.stringify(again) === JSON.stringify(corpus));
+const other = G.generateCorpus({ seed: 2 });
+ok('seed 2 differs from seed 1', JSON.stringify(other.docs.map(d => d.truth)) !== JSON.stringify(corpus.docs.map(d => d.truth)));
+ok('every layout has its documents', G.LAYOUTS.every(l => corpus.docs.filter(d => d.layout === l).length === corpus.perLayout),
+  G.LAYOUTS.filter(l => !corpus.docs.some(d => d.layout === l)).join(','));
+ok('every document has its questions', corpus.docs.every(d => d.truth.length === corpus.questions));
+
+head('the truth is well formed');
+const allTruth = corpus.docs.flatMap(d => d.truth.map(q => ({ d, q })));
+const badOpts = allTruth.filter(({ q }) => q.options.length < 2 || new Set(q.options).size !== q.options.length);
+ok('every question has two or more distinct options', badOpts.length === 0, `${badOpts.length} not`);
+const badCi = allTruth.filter(({ d, q }) => !(Number.isInteger(q.ci) && q.ci >= -1 && q.ci < q.options.length) ||
+  ((d.layout === 'unanswered') !== (q.ci === -1)));
+ok('every key is an option, and only the unanswered layout has none', badCi.length === 0, `${badCi.length} not`);
+let figProblems = 0;
+for (const d of corpus.docs) {
+  const owned = d.truth.flatMap(q => q.figures);
+  const ids = d.images.map(i => i.id);
+  if (new Set(owned).size !== owned.length) figProblems++;
+  if (owned.length !== ids.length || !owned.every(f => ids.includes(f))) figProblems++;
+}
+ok('every figure belongs to exactly one question, and every question\'s figure exists', figProblems === 0, `${figProblems} documents not`);
+ok('the corpus has figures to place', allTruth.some(({ q }) => q.figures.length));
+const ak = corpus.docs.find(d => d.layout === 'answer-key');
+ok('the answer-key layout restarts its numbering per chapter', ak.truth.filter(q => q.n === 1).length >= 2);
+const outside = [];
+for (const d of corpus.docs) for (const pg of d.pages) for (const l of (pg.lines || [])) {
+  if (!(l.y > 0 && l.y < pg.h && l.x0 >= 0 && l.x1 <= pg.w + 1)) outside.push(`${d.id} p${pg.p}`);
+}
+ok('every line sits on its page', outside.length === 0, outside.slice(0, 3).join(' '));
+const scanned = corpus.docs.filter(d => d.layout === 'scanned');
+ok('a scanned document has no text layer on any page', scanned.length > 0 && scanned.every(d => d.pages.every(pg => pg.noText && !pg.lines)));
+const trapsSeen = new Set(allTruth.flatMap(({ q }) => q.traps));
+const missingTraps = G.TRAPS.filter(t => !trapsSeen.has(t));
+ok('every trap is carried by some question at seed 1', missingTraps.length === 0, missingTraps.join(','));
+
+/* What the pages print, as one stream per document: running lines dropped,
+   wrapped lines joined back the way a typesetter broke them. If the truth
+   says a stem, option or explanation paragraph exists, it must be in here;
+   if the truth says a key, the page must state that key in its layout's way. */
+const RUNNING = l => l.size === 9 && l.font === 'Helvetica';
+function stream(doc) {
+  const out = [];
+  for (const pg of doc.pages) for (const l of (pg.lines || [])) if (!RUNNING(l)) out.push(l);
+  return out;
+}
+function joined(lines) {
+  let s = '';
+  for (const l of lines) {
+    if (!s) { s = l.text; continue; }
+    s = /[a-z]-$/.test(s) && /^[a-z]/.test(l.text) ? s.slice(0, -1) + l.text : s + ' ' + l.text;
+  }
+  return s;
+}
+head('what the truth says is what the pages print');
+let textMissing = 0, keyMissing = 0, keyExtra = 0;
+const PREFIX = { spaced: n => `${n} . `, default: n => `${n}. ` };
+for (const d of corpus.docs) {
+  if (d.layout === 'scanned') continue;
+  const lines = stream(d);
+  const all = joined(lines);
+  for (const q of d.truth) {
+    const pre = (PREFIX[d.layout] || PREFIX.default)(q.n);
+    if (!all.includes(pre + q.stem)) textMissing++;
+    for (const o of q.options) if (!all.includes(o)) textMissing++;
+    for (const p of q.ex.split('\n')) if (!all.includes(p)) textMissing++;
+  }
+  /* The key, per layout. Questions in order, each owning the lines from its
+     stem to the next stem; the answer-key layout's keys sit in its ANSWERS
+     sections. */
+  const L = 'ABCDEFGH';
+  const stemAt = d.truth.map(q => lines.findIndex(l => l.text.startsWith((PREFIX[d.layout] || PREFIX.default)(q.n) + q.stem.slice(0, 12))));
+  d.truth.forEach((q, i) => {
+    const own = lines.slice(stemAt[i], i + 1 < stemAt.length ? stemAt[i + 1] : lines.length);
+    const optLines = own.filter(l => /^\(?[A-Ha-h]\s?\.\s/.test(l.text) && q.options.some(o => l.text.endsWith(o.slice(0, 1)) || l.text.includes(o.slice(0, 10))));
+    const has = t => own.some(l => l.text === t);
+    switch (d.layout) {
+      case 'heading': case 'inline': if (!has(`Answer: ${L[q.ci]}`)) keyMissing++; break;
+      case 'large': if (!has(`Answer: ${L[q.ci].toLowerCase()}`)) keyMissing++; break;
+      case 'spaced': if (!has(`(${L[q.ci].toLowerCase()})`)) keyMissing++; break;
+      case 'ink': {
+        const blue = optLines.filter(l => l.ink !== 'rgb~0,0,0');
+        if (blue.length !== 1 || !blue[0].text.startsWith(`${L[q.ci]}. `)) keyMissing++;
+        break;
+      }
+      case 'bold': {
+        const bold = optLines.filter(l => l.bf >= 0.6);
+        if (bold.length !== 1 || !bold[0].text.startsWith(`${L[q.ci]}. `)) keyMissing++;
+        break;
+      }
+      case 'answer-key': break;
+      case 'unanswered':
+        if (own.some(l => /^Answer\b/.test(l.text) || /^\(?[a-h]\)?$/i.test(l.text) || l.ink !== 'rgb~0,0,0' || l.bf >= 0.6)) keyExtra++;
+        break;
+    }
+  });
+  if (d.layout === 'answer-key') {
+    /* Each chapter's ANSWERS section lists its questions in order. */
+    let k = 0;
+    for (let i = 0; i < lines.length && k < d.truth.length; i++) {
+      const q = d.truth[k];
+      if (lines[i].text.startsWith(`${q.n}. ${L[q.ci].toLowerCase()}. `)) k++;
+    }
+    if (k !== d.truth.length) keyMissing += d.truth.length - k;
+  }
+}
+ok('every stem, option and explanation paragraph is printed', textMissing === 0, `${textMissing} missing`);
+ok('every key is printed in its layout\'s way', keyMissing === 0, `${keyMissing} missing`);
+ok('an unanswered question prints no key of any kind', keyExtra === 0, `${keyExtra} do`);
+
+head('the corpus can be written and read back');
+ok('JSON round trip keeps every record', JSON.stringify(JSON.parse(JSON.stringify(corpus))) === JSON.stringify(corpus));
+
+/* ── 2. the scorer ─────────────────────────────────────────────────────── */
+/* The truth handed back as an engine's answer: the perfect extraction. */
+const perfect = doc => doc.truth.map(q => ({ n: q.n, stem: q.stem, options: q.options.slice(), ci: q.ci, ex: q.ex, figures: q.figures.slice() }));
+const base = S.scoreCorpus(corpus, perfect);
+const T = base.total;
+head('the truth, handed back, scores perfectly');
+ok('no wrong keys', T.wrongKeys === 0);
+ok('every answerable question correct', T.correct === T.answerable && T.answerCoverage === 1);
+ok('every unanswered question abstained', T.abstained === T.unanswerable && T.unanswerable > 0);
+ok('stems, options, numbers, explanations and figures all exact',
+  T.stemExact === T.truth && T.optionsExact === T.truth && T.numberExact === T.truth && T.exOk === T.truth && T.figureAccuracy === 1);
+ok('no error recorded', base.errors.length === 0, `${base.errors.length}`);
+
+/* One defect in one question of one document: `mutate(got, doc)` changes the
+   perfect extraction of the document `docId`. */
+function withDefect(docId, mutate) {
+  return S.scoreCorpus(corpus, doc => { const got = perfect(doc); return doc.id === docId ? (mutate(got, doc) || got) : got; }).total;
+}
+const delta = (t, k) => t[k] - T[k];
+head('each defect moves its own count');
+let t;
+t = withDefect('heading-1', g => { g[3].ci = (g[3].ci + 1) % g[3].options.length; });
+ok('a key moved to another option is wrong, and a wrong key', delta(t, 'wrong') === 1 && t.wrongKeys === 1 && delta(t, 'correct') === -1);
+t = withDefect('heading-1', g => { g[3].ci = -1; });
+ok('a key dropped is ungraded, not a wrong key', delta(t, 'ungraded') === 1 && t.wrongKeys === 0 && delta(t, 'correct') === -1);
+t = withDefect('unanswered-1', g => { g[0].ci = 0; });
+ok('a key given to an unanswered question is invented, and a wrong key', delta(t, 'invented') === 1 && t.wrongKeys === 1 && delta(t, 'abstained') === -1);
+t = withDefect('inline-1', g => { g.splice(5, 1); });
+ok('a question dropped is missed', delta(t, 'missed') === 1 && delta(t, 'found') === -1 && t.wrongKeys === 0);
+t = withDefect('inline-1', g => { g.push({ n: 99, stem: 'Zzqx qqzv vzzq something no truth has at all', options: ['Aa', 'Bb'], ci: 1, ex: '', figures: [] }); });
+ok('a question invented and keyed is spurious, and a wrong key', delta(t, 'spurious') === 1 && delta(t, 'spuriousGraded') === 1 && t.wrongKeys === 1);
+t = withDefect('inline-1', g => { g.push({ n: 99, stem: 'Zzqx qqzv vzzq something no truth has at all', options: ['Aa', 'Bb'], ci: -1, ex: '', figures: [] }); });
+ok('a spurious question left ungraded costs precision, not a wrong key', delta(t, 'spurious') === 1 && t.wrongKeys === 0);
+t = withDefect('bold-1', g => { g[2].options[1] += ' extra'; });
+ok('an option changed loses that question\'s options', delta(t, 'optionsExact') === -1);
+t = withDefect('bold-1', g => { g[2].options.pop(); });
+ok('an option dropped loses that question\'s options', delta(t, 'optionsExact') === -1);
+t = withDefect('bold-1', g => { g[2].stem = '  ' + g[2].stem.replace(/ /g, '   ') + '\n'; });
+ok('whitespace alone does not change a stem', delta(t, 'stemExact') === 0);
+t = withDefect('bold-1', g => { g[2].stem = g[2].stem.replace(/\?$/, '.'); });
+ok('one character changes a stem', delta(t, 'stemExact') === -1 && delta(t, 'found') === 0);
+t = withDefect('inline-2', (g, d) => { g[4].ex += '\n' + d.truth[5].stem; });
+ok('another question\'s stem inside an explanation is contamination', delta(t, 'exContaminated') === 1 && delta(t, 'exOk') === -1);
+t = withDefect('inline-2', (g, d) => { const o = d.truth[4].options.find(x => x.length >= 12); g[4].ex += '\n' + (o || 'x'); });
+ok('an option of its own inside an explanation is contamination', delta(t, 'exContaminated') === 1);
+t = withDefect('inline-2', g => { g[4].ex = g[4].ex.slice(0, Math.floor(g[4].ex.length / 2)); });
+ok('an explanation cut in half is short', delta(t, 'exOk') === -1 && delta(t, 'exContaminated') === 0);
+/* A question with figures followed by one without, so only one question
+   loses its exact set. */
+const hasNext = (d, q, i) => q.figures.length && d.truth[i + 1] && !d.truth[i + 1].figures.length;
+const figDoc = corpus.docs.find(d => d.layout !== 'scanned' && d.truth.some((q, i) => hasNext(d, q, i)));
+const fi = figDoc.truth.findIndex((q, i) => hasNext(figDoc, q, i));
+t = withDefect(figDoc.id, g => { g[fi + 1].figures.push(...g[fi].figures); g[fi].figures = []; });
+ok('a figure given to the next question is misplaced and stray', delta(t, 'figureQuestionsExact') === -1 && delta(t, 'figuresStray') === figDoc.truth[fi].figures.length);
+t = withDefect('heading-2', g => { g[7].n = 700; });
+ok('a wrong number still matches by stem, and costs the number', delta(t, 'numberExact') === -1 && delta(t, 'found') === 0);
+t = withDefect('answer-key-1', g => g.slice().reverse());
+ok('order does not matter, even where numbers repeat', t.found === T.found && t.correct === T.correct);
+const crash = S.scoreCorpus(corpus, doc => { if (doc.id === 'ink-1') throw new Error('boom'); return perfect(doc); });
+ok('an engine that throws is recorded, and that document\'s questions are missed', crash.crashed.length === 1 && crash.total.missed - T.missed === corpus.questions);
+const none = S.scoreCorpus(corpus, ENGINES.none).total;
+ok('the empty engine finds nothing, keys nothing, and its precision is no number', none.found === 0 && none.wrongKeys === 0 && none.questionPrecision === null && none.answerCoverage === 0);
+
+head('the report');
+const txt = S.formatScore(base);
+ok('the table has a row per layout and a total', G.LAYOUTS.every(l => txt.includes('\n' + l.padEnd(12))) && /\nALL /.test(txt));
+ok('the wrong-key line leads with the count', /wrong keys handed out: 0 /.test(txt));
+const bad = S.formatScore(S.scoreCorpus(corpus, doc => {
+  const got = perfect(doc); if (doc.id === 'heading-1') got[3].ci = (got[3].ci + 1) % got[3].options.length; return got;
+}));
+ok('a wrong key shows in the table', /wrong keys handed out: 1 \(wrong 1,/.test(bad));
+
+/* ── 3. the engine on master ───────────────────────────────────────────── */
+head('the engine runs over the corpus');
+const eng = S.scoreCorpus(corpus, ENGINES['older-acc']);
+ok('older-acc throws on no document', eng.crashed.length === 0, eng.crashed.map(c => c.doc).join(','));
+ok('loadEngine finds an engine by name', typeof loadEngine('older-acc') === 'function');
+ok('loadEngine refuses a module that exports no extract(), naming why', (() => {
+  try { loadEngine(path.join(__dirname, '..', 'tools', 'corpus', 'engines.js')); return false; } catch (e) { return /exports no extract/.test(e.message); }
+})());
+const run = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', 'corpus', 'run.js'), '--engine', 'none'], { encoding: 'utf8' });
+ok('run.js scores an engine by name and exits 0', run.status === 0 && /\nALL /.test(run.stdout), `status ${run.status}`);
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

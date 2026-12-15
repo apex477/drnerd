@@ -1,0 +1,386 @@
+'use strict';
+/*
+ * A synthetic question-bank corpus with known answers, for measuring an
+ * extraction engine without a word of anyone's licensed text.
+ *
+ *   const { generateCorpus } = require('./tools/corpus/generate.js');
+ *   const corpus = generateCorpus({ seed: 1 });
+ *
+ * WHY. tools/older-acc.js was designed from tools/pdf-shape.js reports on the
+ * owner's laptop and proved on hand-built lines in tests/verify-olderacc-pure.js.
+ * Neither says how often an engine gets an answer WRONG over hundreds of
+ * questions in many layouts, which is the number that matters before a public
+ * importer exists: a question left ungraded costs the reader a minute, a
+ * question graded with the wrong key teaches them the wrong thing. This builds
+ * documents whose every question, option, answer, explanation and figure is
+ * known, so tools/corpus/score.js can count each kind of error exactly.
+ *
+ * WHAT A DOCUMENT IS. The input an engine already takes: pages of LINE RECORDS
+ * as tools/older-acc.js describes them — { p, w, h, y0, lines: [{ y, x0, x1,
+ * size, font, bold, bf, ink, text }] }, y the baseline in PDF user space,
+ * larger higher — plus image records { id, page, top, bottom, x0, x1 }. A
+ * scanned page is { p, noText: true } with no lines: the truth still holds its
+ * questions, so an engine that cannot read it is charged with missing them.
+ * Alongside the pages, `truth` lists every question as it should come out:
+ * { n, stem, options: [text], ci, ex, figures: [image id], page, layout }.
+ * ci is -1 for a question whose document states no answer — the right
+ * extraction of one of those is "ungraded", never a guess.
+ *
+ * THE LAYOUTS, generic shapes of printed question banks, named for their
+ * shape and never for a publisher:
+ *   heading     "Question 12" alone, "12. stem", "A. …", "Answer: C", then the
+ *               explanation and a "Key point:" paragraph
+ *   inline      "12. stem", options, the explanation, then "Answer: C" last
+ *   answer-key  chapters of bare questions, each followed by an "ANSWERS"
+ *               section of "12. c. rationale" entries; chapters restart
+ *               their numbering at 1, so a key maps back only within its own
+ *               chapter
+ *   spaced      OCR-like: "12 . stem", "a . option", then a short line "(c)"
+ *   large       the stem set in 16 pt Calibri, "a.  option", "Answer: c"
+ *   ink         no answer line: the correct option inked in colour
+ *   bold        no answer line: the correct option set in bold
+ *   unanswered  the document gives no answer anywhere (truth ci = -1)
+ *   scanned     image-only pages: no text layer at all
+ *
+ * THE TRAPS each layout carries, at rates seeded per document, because these
+ * are the ways a parse silently goes wrong:
+ *   wrap        an option long enough to wrap onto an indented second line
+ *   hyphen      a stem or explanation word broken with a hyphen at a line end
+ *   pagebreak   an explanation that runs onto the next page
+ *   reflist     a numbered reference list inside an explanation ("1. Author…")
+ *   dose        an explanation paragraph opening with a number ("2.5 mg …")
+ *   decoy       "Option B is incorrect …" and "the correct answer is a <word>"
+ *               sentences that name a letter that is NOT the answer
+ *   figure      one or two figures between the stem and the options
+ *   running     a running header and a page number on every page
+ *   stem-split, option-split
+ *               not placed on purpose: recorded when the typesetter happened
+ *               to break a stem or an option across pages, as a long one does
+ * Every question records which traps it carries (truth[i].traps), so the
+ * scorer can say which trap an error came from.
+ *
+ * THE WORDS are invented: syllables strung into pseudo-words, so nothing here
+ * is, or could be mistaken for, real question text. Same seed, same corpus,
+ * byte for byte (mulberry32; no Math.random, no clock).
+ */
+
+const LAYOUTS = ['heading', 'inline', 'answer-key', 'spaced', 'large', 'ink', 'bold', 'unanswered', 'scanned'];
+const TRAPS = ['wrap', 'hyphen', 'pagebreak', 'reflist', 'dose', 'decoy', 'figure', 'running', 'stem-split', 'option-split', 'no-text-layer'];
+
+const PAGE = { w: 612, h: 792, y0: 0, top: 700, bottom: 90, left: 72, right: 540 };
+const HEADER_Y = 760, FOOTER_Y = 40;
+const BODY = { size: 11, font: 'Times-Roman' };
+const BOLD = { size: 11, font: 'Times-Bold', bold: true, bf: 1 };
+const LARGE = { size: 16, font: 'Calibri' };
+const BLACK = 'rgb~0,0,0', BLUE = 'rgb~0,112,192';
+const LETTERS = 'ABCDEFGH';
+
+/* ── seeded randomness ─────────────────────────────────────────────────── */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function rng(seed) {
+  const r = mulberry32(seed);
+  const api = {
+    next: r,
+    int: (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)),
+    pick: arr => arr[Math.floor(r() * arr.length)],
+    chance: p => r() < p,
+  };
+  return api;
+}
+
+/* ── invented words ────────────────────────────────────────────────────── */
+const SYL = ['car', 'dio', 'ven', 'tri', 'cul', 'mi', 'ro', 'pa', 'thy', 'sys', 'to', 'lan', 'val', 'vu', 'zel',
+  'an', 'gi', 'nor', 'sten', 'bra', 'qui', 'tor', 'mex', 'fal', 'den', 'lo', 'sa', 'rin', 'kor', 'tel', 'ny', 'ped'];
+const SMALL = ['the', 'with', 'of', 'and', 'in', 'after', 'is', 'most', 'for', 'to', 'by', 'was', 'on', 'over'];
+const word = R => { let w = ''; const n = R.int(2, 4); for (let i = 0; i < n; i++) w += R.pick(SYL); return w; };
+function phrase(R, lo, hi) {
+  const n = R.int(lo, hi), out = [];
+  for (let i = 0; i < n; i++) out.push(i > 0 && R.chance(0.3) ? R.pick(SMALL) : word(R));
+  return out;
+}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function sentence(R, lo = 8, hi = 18, end = '.') { return cap(phrase(R, lo, hi).join(' ')) + end; }
+function paragraph(R, nS = [2, 4]) {
+  const out = [];
+  for (let i = 0, n = R.int(nS[0], nS[1]); i < n; i++) out.push(sentence(R));
+  return out.join(' ');
+}
+
+/* ── laying text into lines ────────────────────────────────────────────── */
+/* Characters per line at a size: Times averages about half an em. */
+const perLine = (size, indent = 0) => Math.floor((PAGE.right - PAGE.left - indent) / (size * 0.5));
+
+/* Wrap `text` into lines no longer than `width` characters. With `hyphenate`,
+   the first wrap that falls inside a long word breaks it with a hyphen, as a
+   typesetter does — joinWrapped() must undo exactly that. Returns the pieces
+   and whether a hyphen was used. */
+function wrap(text, width, hyphenate = false) {
+  const words = text.split(' ');
+  const out = [];
+  let cur = '', hyph = false;
+  for (const w of words) {
+    if (!cur) { cur = w; continue; }
+    if (cur.length + 1 + w.length <= width) { cur += ' ' + w; continue; }
+    const room = width - cur.length - 2;   // a space and the hyphen
+    if (hyphenate && !hyph && w.length >= 8 && room >= 4 && /^[a-z]+$/.test(w)) {
+      const cut = Math.min(room, w.length - 4);
+      out.push(cur + ' ' + w.slice(0, cut) + '-');
+      cur = w.slice(cut);
+      hyph = true;
+      continue;
+    }
+    out.push(cur);
+    cur = w;
+  }
+  if (cur) out.push(cur);
+  return { pieces: out, hyph };
+}
+
+/* A typesetter: pages, a cursor, and the records it lays. */
+function Typesetter(docId, R, { running = true } = {}) {
+  const pages = [], images = [];
+  let pg = null, y = 0;
+  const newPage = () => {
+    pg = { p: pages.length + 1, w: PAGE.w, h: PAGE.h, y0: PAGE.y0, lines: [] };
+    pages.push(pg);
+    y = PAGE.top;
+    if (running) {
+      pg.lines.push(rec(HEADER_Y, 'Synthetic Review Series', { size: 9, font: 'Helvetica' }));
+      pg.lines.push(rec(FOOTER_Y, String(pg.p), { size: 9, font: 'Helvetica' }));
+    }
+  };
+  const rec = (yy, text, style = {}, x0 = PAGE.left) => ({
+    y: +yy.toFixed(1), x0, x1: +(x0 + text.length * (style.size || 11) * 0.5).toFixed(1),
+    size: style.size || 11, font: style.font || 'Times-Roman', bold: !!style.bold,
+    bf: typeof style.bf === 'number' ? style.bf : 0, ink: style.ink || BLACK, text,
+  });
+  const ensure = need => { if (!pg || y - need < PAGE.bottom) newPage(); };
+  const t = {
+    pages, images,
+    get page() { if (!pg) newPage(); return pg.p; },
+    get y() { return y; },
+    newPage,
+    /* One line; returns the page it landed on. */
+    line(text, style = BODY, x0 = PAGE.left) {
+      const size = style.size || 11;
+      ensure(size * 1.3);
+      pg.lines.push(rec(y, text, style, x0));
+      y -= size * 1.3;
+      return pg.p;
+    },
+    gap(k = 0.8) { if (pg) y -= (BODY.size) * k; },
+    /* A paragraph, wrapped; the first line may carry a prefix ("12. ") and
+       continuation lines an indent. Returns { pages: Set, hyph }. */
+    para(text, style = BODY, { prefix = '', indent = 0, hyphenate = false } = {}) {
+      const size = style.size || 11;
+      const { pieces, hyph } = wrap(prefix + text, perLine(size, indent), hyphenate);
+      const seen = new Set();
+      pieces.forEach((s, i) => seen.add(t.line(s, style, PAGE.left + (i ? indent : 0))));
+      return { pages: seen, hyph };
+    },
+    figure(id) {
+      const hgt = 150;
+      ensure(hgt + 20);
+      const im = { id, page: pg.p, top: +y.toFixed(1), bottom: +(y - hgt).toFixed(1), x0: PAGE.left, x1: PAGE.left + 300 };
+      images.push(im);
+      y -= hgt + 12;
+      return im;
+    },
+    /* Fill the rest of the page with nothing, so the next line starts a new one. */
+    breakPage() { y = PAGE.bottom - 1; },
+    keepTogether(lines) { ensure(lines * 11 * 1.3); },
+  };
+  return t;
+}
+
+/* ── one question's content ────────────────────────────────────────────── */
+function makeQuestion(R, n, layout, rates) {
+  const nOpts = R.pick([4, 5, 5, 5]);
+  const stem = [sentence(R, 10, 22), sentence(R, 6, 14), cap(phrase(R, 6, 12).join(' ')) + '?'].join(' ');
+  const options = [];
+  const traps = new Set();
+  const wrapAt = R.chance(rates.wrap) ? R.int(0, nOpts - 1) : -1;
+  while (options.length < nOpts) {
+    const i = options.length;
+    const o = i === wrapAt ? cap(phrase(R, 22, 30).join(' ')) : cap(phrase(R, 1, 6).join(' '));
+    if (!options.includes(o)) options.push(o);
+  }
+  if (wrapAt >= 0) traps.add('wrap');
+  const ci = layout === 'unanswered' ? -1 : R.int(0, nOpts - 1);
+  const paras = [paragraph(R), paragraph(R)];
+  if (R.chance(rates.dose)) { paras.push(`${R.int(1, 9)}.${R.int(1, 9)} mg ${phrase(R, 6, 12).join(' ')}.`); traps.add('dose'); }
+  if (R.chance(rates.decoy)) {
+    /* A letter that is not the answer, named the way an answer is named, but
+       saying it is wrong; and "the correct answer is a <word>", the article. */
+    const wrong = ci === -1 ? R.int(0, nOpts - 1) : (ci + 1 + R.int(0, nOpts - 2)) % nOpts;
+    paras.push(`Option ${LETTERS[wrong]} is incorrect because ${phrase(R, 6, 12).join(' ')}. The correct answer is a ${word(R)} ${phrase(R, 3, 6).join(' ')}.`);
+    traps.add('decoy');
+  }
+  const refs = [];
+  if (R.chance(rates.reflist)) {
+    for (let k = 1, m = R.int(2, 4); k <= m; k++) {
+      refs.push(`${k}. ${cap(word(R))} ${LETTERS[R.int(0, 7)]}${LETTERS[R.int(0, 7)]}, ${cap(word(R))} ${LETTERS[R.int(0, 7)]}. ${sentence(R, 4, 8)} ${cap(word(R))} ${R.int(1990, 2025)};${R.int(1, 99)}:${R.int(100, 999)}-${R.int(10, 99)}.`);
+    }
+    traps.add('reflist');
+  }
+  const keyPoint = layout === 'heading' ? sentence(R, 8, 16) : '';
+  const nFig = R.chance(rates.figure) ? R.int(1, 2) : 0;
+  if (nFig) traps.add('figure');
+  return { n, stem, options, ci, paras, refs, keyPoint, nFig, traps, layout };
+}
+
+/* The explanation as the truth states it: every paragraph the document prints
+   under the question, in order, joined by newlines. An answer line, a "Key
+   point:" heading word and the bare answer letter are not explanation; the
+   key point's text and a key entry's rationale are. */
+function truthEx(q, extra = []) {
+  return [...q.paras, ...q.refs, ...(q.keyPoint ? [q.keyPoint] : []), ...extra].join('\n');
+}
+
+/* ── laying out one question in a layout ───────────────────────────────── */
+function setQuestion(T, q, docId, rates, R, figSeq) {
+  const L = q.layout;
+  const lower = L === 'spaced' || L === 'large' || L === 'answer-key';
+  const letter = i => lower ? LETTERS[i].toLowerCase() : LETTERS[i];
+  const optPrefix = i => L === 'spaced' ? `${letter(i)} . ` : L === 'large' ? `${letter(i)}.  ` : `${letter(i)}. `;
+  const stemStyle = L === 'large' ? LARGE : BODY;
+  const hyph = R.chance(rates.hyphen);
+
+  T.gap(1.2);
+  T.keepTogether(6);
+  if (L === 'heading') T.line(`Question ${q.n}`, BOLD);
+  const stemPrefix = L === 'spaced' ? `${q.n} . ` : `${q.n}. `;
+  const startPage = T.page;
+  const s = T.para(q.stem, stemStyle, { prefix: stemPrefix, hyphenate: hyph });
+  if (s.hyph) q.traps.add('hyphen');
+  if (s.pages.size > 1) q.traps.add('stem-split');
+  const figures = [];
+  for (let f = 0; f < q.nFig; f++) figures.push(T.figure(`${docId}-fig${figSeq.n++}`).id);
+  q.options.forEach((o, i) => {
+    let style = BODY;
+    if (L === 'ink') style = { ...BODY, ink: i === q.ci ? BLUE : BLACK };
+    if (L === 'bold') style = i === q.ci ? { ...BOLD } : BODY;
+    if (T.para(o, style, { prefix: optPrefix(i), indent: 18 }).pages.size > 1) q.traps.add('option-split');
+  });
+  if (L === 'answer-key') return { startPage, figures };
+
+  T.gap();
+  if (L === 'heading') { T.line(`Answer: ${LETTERS[q.ci]}`, BOLD); T.gap(); }
+  if (L === 'spaced') { T.line(`(${letter(q.ci)})`, BODY); T.gap(); }
+  if (L === 'large') { T.line(`Answer: ${letter(q.ci)}`, BODY); T.gap(); }
+
+  const exPages = new Set();
+  q.paras.forEach((p, k) => {
+    /* The page-break trap: the last explanation paragraph starts on a fresh
+       page, as a long explanation does when it outruns the page. */
+    if (k === q.paras.length - 1 && k > 0 && R.chance(rates.pagebreak)) { T.breakPage(); q.traps.add('pagebreak'); }
+    const r = T.para(p, BODY, { hyphenate: hyph && k === 0 });
+    if (r.hyph) q.traps.add('hyphen');
+    r.pages.forEach(x => exPages.add(x));
+    T.gap();
+  });
+  for (const ref of q.refs) T.para(ref, { ...BODY, size: 9 }, { indent: 14 });
+  if (q.refs.length) T.gap();
+  if (q.keyPoint) { T.para(q.keyPoint, BODY, { prefix: 'Key point: ' }); T.gap(); }
+  if (L === 'inline') { T.line(`Answer: ${LETTERS[q.ci]}`, BODY); T.gap(); }
+  return { startPage, figures };
+}
+
+/* ── one document ──────────────────────────────────────────────────────── */
+const DEFAULT_RATES = { wrap: 0.25, hyphen: 0.3, pagebreak: 0.15, reflist: 0.2, dose: 0.15, decoy: 0.25, figure: 0.3 };
+
+function generateDocument({ seed, layout, id, questions = 24, rates = DEFAULT_RATES, running = true }) {
+  if (!LAYOUTS.includes(layout)) throw new Error(`unknown layout ${layout}`);
+  const R = rng(seed);
+  const T = Typesetter(id, R, { running });
+  const truth = [];
+  const figSeq = { n: 1 };
+  T.newPage();
+  T.line(`Synthetic practice set ${id}`, { ...BOLD, size: 14 });
+  T.line(cap(phrase(R, 4, 8).join(' ')), BODY);
+  T.breakPage();
+
+  if (layout === 'answer-key') {
+    /* Chapters restart at 1; each ends with its key. */
+    let left = questions;
+    for (let ch = 1; left > 0; ch++) {
+      const size = Math.min(left, R.int(6, 10));
+      left -= size;
+      T.line(`Chapter ${ch}`, { ...BOLD, size: 14 });
+      const qs = [];
+      for (let n = 1; n <= size; n++) {
+        const q = makeQuestion(R, n, layout, { ...rates, reflist: 0, pagebreak: 0 });
+        const at = setQuestion(T, q, id, rates, R, figSeq);
+        qs.push({ q, at });
+      }
+      T.breakPage();
+      T.line('ANSWERS', BOLD);
+      T.gap();
+      for (const { q, at } of qs) {
+        const rationale = q.paras.join(' ');
+        T.para(rationale, BODY, { prefix: `${q.n}. ${LETTERS[q.ci].toLowerCase()}. ` });
+        T.gap(0.5);
+        truth.push(toTruth(q, at, [rationale], true));
+      }
+      T.breakPage();
+    }
+  } else {
+    for (let n = 1; n <= questions; n++) {
+      const q = makeQuestion(R, n, layout === 'scanned' ? 'inline' : layout, rates);
+      const at = setQuestion(T, q, id, rates, R, figSeq);
+      truth.push(toTruth(q, at));
+    }
+  }
+  if (running) truth.forEach(t => t.traps.push('running'));
+  let pages = T.pages;
+  if (layout === 'scanned') {
+    /* The same pages with the text layer gone: what an image-only PDF gives. */
+    pages = pages.map(pg => ({ p: pg.p, w: pg.w, h: pg.h, y0: pg.y0, noText: true }));
+    /* Its questions carry one trap, the missing text layer: charging the
+       layout's other traps with misses no text engine could avoid would bury
+       what those traps measure. */
+    truth.forEach(t => { t.layout = 'scanned'; t.traps = ['no-text-layer']; });
+  }
+  return { id, layout, seed, pages, images: T.images, truth };
+}
+
+function toTruth(q, at, keyRationale = null, keyOnly = false) {
+  return {
+    n: q.n,
+    stem: q.stem,
+    options: q.options.slice(),
+    ci: q.ci,
+    /* In the answer-key layout the only explanation is the key's rationale. */
+    ex: keyOnly ? keyRationale.join('\n') : truthEx(q),
+    figures: at.figures,
+    page: at.startPage,
+    layout: q.layout,
+    traps: [...q.traps].sort(),
+  };
+}
+
+/* ── the corpus ────────────────────────────────────────────────────────── */
+/* Every layout, `perLayout` documents each, seeds derived from `seed`. One
+   extra document mixes nothing: a layout per document keeps the per-layout
+   report honest, and a mixed document would only blur which layout failed. */
+function generateCorpus({ seed = 1, perLayout = 2, questions = 24, layouts = LAYOUTS, rates = DEFAULT_RATES } = {}) {
+  const docs = [];
+  layouts.forEach((layout, li) => {
+    for (let k = 0; k < perLayout; k++) {
+      const s = (Math.imul(seed, 1000003) + li * 7919 + k * 104729) >>> 0;
+      docs.push(generateDocument({ seed: s, layout, id: `${layout}-${k + 1}`, questions, rates }));
+    }
+  });
+  return { version: 1, seed, perLayout, questions, docs };
+}
+
+module.exports = { LAYOUTS, TRAPS, DEFAULT_RATES, PAGE, generateCorpus, generateDocument, wrap, rng, perLine };
