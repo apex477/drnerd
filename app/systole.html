@@ -1448,7 +1448,7 @@ function glassSync(){ Page.glassSync(GLASS_ENV); }
 const AI_CFG='accsap12.ai', AI_CHAT='accsap12.chat';
 /* Gemini is the default: hosted, so a fresh install needs nothing typed. */
 const AI_DEFAULT={provider:'gemini',
-  gemini:{key:'',model:'gemini-2.5-flash'},
+  gemini:{key:'',model:'gemini-3.8-flash'},
   claude:{models:{}},
 };
 let AI = loadJSON(AI_CFG, AI_DEFAULT);
@@ -1494,7 +1494,7 @@ const MODELS={
   /* A placeholder only — Connect replaces it with the live list, because
      shipping a guessed id is the "stale model" bug Gemini's discovery was
      built to stop happening. */
-  gemini:[['gemini-2.5-flash','Gemini 2.5 Flash']],
+  gemini:[['gemini-3.8-flash','Gemini 3.8 Flash']],
 
 };
 /* The live list, once discovered, outlives the tab: a fellow who has already
@@ -1528,6 +1528,16 @@ function apexHosted(){ return ApexWire.hosted(AI,location); }
    headers are built by src/core/apexwire.js; the two addresses are the page's. */
 function gemUrl(op,model,key,page){ return ApexWire.gemini.url(ENDPOINT.gemini,APEX_API,op,model,key,page); }
 function gemHeaders(key,post){ return ApexWire.gemini.headers(key,post); }
+/* A connection saved, or a menu cached, before Google retired a model (Gemini 2.5 Flash and Pro, 1 December 2026), or
+   naming one a free key has no allowance for, is repaired once, here, as Connect would have chosen today. */
+{
+  const fixed=ApexWire.gemini.repair(AI.gemini,MODELS.gemini,[['gemini-3.8-flash','Gemini 3.8 Flash']]);
+  if(fixed.changed){
+    AI.gemini=fixed.connection; saveJSON(AI_CFG,AI);
+    if(fixed.models.length){ MODELS.gemini=fixed.models; saveJSON(GEM_MODELS_KEY,fixed.models); }
+    else{ MODELS.gemini=[['gemini-3.8-flash','Gemini 3.8 Flash']]; try{ localStorage.removeItem(GEM_MODELS_KEY); }catch(_){} }
+  }
+}
 /* Whether a reply is Access's sign-in page rather than what was asked for is src/core/accessgate.js. */
 @@SLOT[src:src/core/accessgate.js]@@
 function apexSessionLapsed(r){ return AccessGate.lapsed(r); }
@@ -1714,7 +1724,7 @@ function cleanKey(v){ return ApexWire.key(v); }
 const DISCOVER={
   gemini:{fn:(k)=>geminiModels(k), cacheKey:GEM_MODELS_KEY, pickDefault:geminiDefaultModel,
     askMsg:'Asking Google which models this key can use…', vendor:'Google',
-    hint:'A key made with <b>Get API key</b> in Google AI Studio gets the free tier without any billing account — try creating a fresh one there.'},
+    hint:'Apex offers only Gemini 3 and later, and on your own key only the models the free tier allows. A key made with <b>Get API key</b> in Google AI Studio gets the free tier without any billing account — try creating a fresh one there.'},
 };
 /* The setup panel's controls are src/app/apexsetup.js; the page keeps the settings, the providers and their calls. */
 @@SLOT[src:src/app/apexsetup.js]@@

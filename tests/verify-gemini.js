@@ -164,6 +164,24 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
   ok('and the healed provider is a real one', repaired.known);
   ok('opening the panel on it does not throw', !repaired.threw);
 
+  head('a key saved on a model Google has retired is moved to one that works');
+  /* Gemini 2.5 Flash shut down on 1 December 2026: a key saved with it kept
+     failing, which read as a broken key. The repair runs at load, so the stale
+     shape is saved and the page reloaded, as above. */
+  await page.evaluate(() => {
+    saveJSON(AI_CFG, { provider: 'gemini', gemini: { key: 'AQ.Ab8-FAKE-TEST-KEY', model: 'gemini-2.5-flash' }, claude: { models: {} } });
+    saveJSON(GEM_MODELS_KEY, [['gemini-2.5-flash', 'Gemini 2.5 Flash'], ['gemini-8.8-flash', 'Gemini 8.8 Flash'], ['gemini-8.8-pro', 'Gemini 8.8 Pro']]);
+  });
+  await page.reload({ waitUntil: 'load', timeout: 200000 });
+  await booted(page);
+  await page.waitForTimeout(800);
+  const moved = await page.evaluate(() => ({ model: AI.gemini.model, key: AI.gemini.key, menu: MODELS.gemini.map(m => m[0]),
+    saved: JSON.parse(localStorage.getItem(AI_CFG)).gemini.model, cached: JSON.parse(localStorage.getItem(GEM_MODELS_KEY)).map(m => m[0]) }));
+  ok('the saved model is replaced by a working one, and the key is kept',
+     moved.model === 'gemini-8.8-flash' && moved.saved === 'gemini-8.8-flash' && moved.key === 'AQ.Ab8-FAKE-TEST-KEY', JSON.stringify(moved));
+  ok('the menu, and its cache, no longer offer the retired model or a Pro the free tier refuses',
+     moved.menu.join() === 'gemini-8.8-flash' && moved.cached.join() === 'gemini-8.8-flash', JSON.stringify(moved));
+
   head('key validation — the throwaway call is shaped right');
   await page.evaluate(async () => {
     AI.gemini = { key: 'AIzaFAKE-TEST-KEY', model: 'gemini-2.5-flash' };
@@ -256,7 +274,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
   };
 
   head('setup accepts the new AQ. key shape, not just the old AIza one');
-  const aq = await connect('AQ.Ab8-FAKE-TEST-KEY-NOT-REAL-0000000000000000000000', 'gemini-2.5-flash');
+  const aq = await connect('AQ.Ab8-FAKE-TEST-KEY-NOT-REAL-0000000000000000000000', 'gemini-8.8-flash');
   ok('a real AQ. key is not rejected as "a different kind of key"', !/different kind of key/i.test(aq.msg), aq.msg);
 
   head('Connect asks Google which models the key can reach');
@@ -272,14 +290,16 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
   /* The regression this suite exists for: a model that reports generateContent
      and countTokens — which is all Google ever reports — must be KEPT. */
   ok('a model that advertises generateContent alone is kept, because that is all Google advertises',
-     aq.models.includes('gemini-9.9-flash') && aq.models.includes('gemini-9.9-pro'), aq.models.join(', '));
+     aq.models.includes('gemini-9.9-flash'), aq.models.join(', '));
+  ok('a Pro, which the free tier gives no allowance, is not offered on a personal key',
+     !aq.models.includes('gemini-9.9-pro'), aq.models.join(', '));
   ok('the embedding model was dropped', !aq.models.includes('text-embedding-9'));
   ok('the image model was dropped', !aq.models.includes('imagen-9'));
   ok('a TTS variant is dropped even though it reports generateContent',
      !aq.models.includes('gemini-9.9-flash-tts'));
-  ok('the stale placeholder id is gone', !aq.models.includes('gemini-2.5-flash'), aq.models.join(', '));
+  ok('the stale menu id is gone', !aq.models.includes('gemini-8.8-flash'), aq.models.join(', '));
   ok('a model the key does not have is not silently kept as the choice',
-     aq.chosen !== 'gemini-2.5-flash', aq.chosen);
+     aq.chosen !== 'gemini-8.8-flash', aq.chosen);
   ok('it fell back to a plain Flash rather than the first thing in the list',
      aq.chosen === 'gemini-9.9-flash', aq.chosen);
   ok('the fellow is told their pick was not available',

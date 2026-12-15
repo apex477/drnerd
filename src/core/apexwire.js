@@ -17,8 +17,12 @@
    Gemini's shapes, as ApexWire.gemini:
      url(base, relay, op, model, key, page)   where a request goes: Google's, with a key; this site's relay, without
      headers(key, post)                       and what it carries: the key only when there is one
-     models(j)                                one page of ListModels: { raw: every id named, models: [id, name]
-                                              of those that can chat }
+     models(j, personal)                      one page of ListModels: { raw: every id named, models: [id, name]
+                                              of those that can chat, Google still serves and, on a personal
+                                              key, the free tier allows }
+     usable(id, personal)                     that rule for one id
+     repair(connection, models, placeholder)  a saved connection and cached menu, with what usable() refuses
+                                              taken out or replaced: { connection, models, changed }
      pick(models)                             the model to choose when the one asked for is not on the key
      tools(tools)                             the tool list (Anthropic's input_schema shape) as functionDeclarations
      parts(content), contents(wire)           a thread's messages as Gemini's contents; images as inlineData
@@ -307,9 +311,28 @@ function cleanKey(v){
 }
 /* What ListModels lists that cannot hold a conversation, by name. */
 const GEM_NOT_CHAT=/embedding|embed-|aqa|imagen|veo|image-generation|-image|-tts|tts-|audio-native|native-audio|robotics|learnlm-.*-audio|^gemma|deep-research|computer-use|-live|lyria|chirp/i;
+/* What Google no longer serves, by name, as its deprecations page stood in
+   December 2026: Gemini 2.5 Flash and Pro shut down on 1 December 2026, and
+   every generation below 3 is retired or going, so an id below gemini-3 is not
+   offered. Dated previews (-preview-05-20) and experiments are withdrawn
+   within months. An alias with no number (gemini-flash-latest) is kept. */
+const GEM_RETIRED=/^gemini-[0-2](?:[.-]|$)|-exp(?:-|$)|experimental|-preview-\d/i;
+/* What a free-tier key has no allowance for at all (Google's pricing page,
+   December 2026: "Not available" on the free tier): every Pro, and Gemini 4
+   Carbon, Neon and Argon. A key typed on this device is the fellow's own, and
+   on the free tier each request to these is a 429 with a limit of 0, so they
+   are not offered on one. This site's own key may be billed, and keeps them. */
+const GEM_PAID_ONLY=/-pro(?:-|$)|^gemini-4-(?:carbon|neon|argon)(?:-|$)/i;
+/* Whether a model id can be offered: it can chat, Google still serves it, and
+   (on a personal key) the free tier allows it. */
+function geminiUsable(id,personal){
+  id=String(id||'');
+  return !!id&&!GEM_NOT_CHAT.test(id)&&!GEM_RETIRED.test(id)&&!(personal&&GEM_PAID_ONLY.test(id));
+}
 /* One page of ListModels: every id it named (raw, the evidence shown when none
-   is usable) and the ones that can chat, as [id, displayName]. */
-function geminiModels(j){
+   is usable) and the ones that can chat, as [id, displayName]. personal is
+   whether the key is one typed on this device, which drops the paid-only. */
+function geminiModels(j,personal){
   const models=[], raw=[];
   for(const m of (j&&j.models||[])){
     const id=String(m.name||'').replace(/^models\//,'');
@@ -319,7 +342,7 @@ function geminiModels(j){
     /* A model that does not report its methods is not therefore useless —
        judge it by name rather than dropping it silently. */
     if(Array.isArray(methods)&&methods.length&&!methods.includes('generateContent')) continue;
-    if(GEM_NOT_CHAT.test(id)) continue;
+    if(!geminiUsable(id,personal)) continue;
     models.push([id, m.displayName||id]);
   }
   models.sort((a,b)=>{
@@ -352,6 +375,30 @@ function geminiTiers(models,tutor){
   const ids=models.map(m=>m[0]);
   const prefer=re=>ids.find(id=>re.test(id)&&!/(preview|experimental)/i.test(id))||ids.find(id=>re.test(id));
   return {small:prefer(/flash-lite/i)||prefer(/flash/i)||tutor,tutor,deep:prefer(/-pro(?:-|$)/i)||tutor};
+}
+
+/* A connection saved, and a menu cached, before Google retired a model or
+   before this build knew which models a free key cannot use: Connect would
+   not keep them today, so neither does a reload. The menu keeps what is still
+   usable; a saved model that is not is replaced by the pick of what is left
+   (or of placeholder, the build's own menu, when nothing is), and so is a
+   hosted connection's tier. Pure: what changed is returned, and the page
+   saves it.
+     repair(connection, models, placeholder) → { connection, models, changed } */
+function geminiRepair(conn,models,placeholder){
+  conn=conn&&typeof conn==='object'?conn:{};
+  const personal=!!conn.key, list=Array.isArray(models)?models:[];
+  const kept=list.filter(m=>Array.isArray(m)&&geminiUsable(m[0],personal));
+  const menu=kept.length?kept:placeholder;
+  let changed=kept.length!==list.length, next=conn;
+  if(!geminiUsable(conn.model,personal)){
+    next=Object.assign({},next,{model:geminiPick(menu)}); changed=true;
+  }
+  const tiers=conn.tiers;
+  if(tiers&&typeof tiers==='object'&&Object.keys(tiers).some(k=>!geminiUsable(tiers[k],personal))){
+    next=Object.assign({},next,{tiers:geminiTiers(menu,next.model)}); changed=true;
+  }
+  return {connection:next, models:kept, changed};
 }
 
 /* The connection in use: the settings kept for the provider chosen (AI[AI.provider]), the very object, so a write to its key
@@ -467,7 +514,7 @@ function ready(env){ return !!(env.cur().key||env.apexHosted()); }
 
 root.ApexWire = { tier, SEND: APEX_SEND, KEEP: APEX_KEEP, wire: apexWire, trim: apexTrim, key: cleanKey, connection, hosted, noRelay,
   turn, read, painter, viaRelay, relayAnswered, relayKnown, error, switchProvider, ready,
-  gemini: { url: gemUrl, headers: gemHeaders, models: geminiModels, tiers: geminiTiers, pick: geminiPick, tools: toGeminiTools, parts: geminiParts, contents: toGeminiContents,
+  gemini: { url: gemUrl, headers: gemHeaders, models: geminiModels, usable: geminiUsable, repair: geminiRepair, tiers: geminiTiers, pick: geminiPick, tools: toGeminiTools, parts: geminiParts, contents: toGeminiContents,
             request: geminiRequest, thinking: geminiThinking, plain: geminiPlain, text: geminiText, reader: geminiReader, finish: geminiFinish, calls: geminiCalls,
             exchange: pushToolExchange } };
 
