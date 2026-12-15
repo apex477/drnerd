@@ -19,7 +19,7 @@
 'use strict';
 const path = require('path');
 const { launch, isEngineNoise, routablePage, engineName } = require('./_engine');
-const { booted, settled, watchTransitions, transitionDone } = require('./_render.js');
+const { booted, settled, watchTransitions, transitionDone, atRest, quiet } = require('./_render.js');
 const { onDeath } = require('./_deathnote.js');
 
 const target = process.argv[2];
@@ -82,7 +82,8 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
   await watchTransitions(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
-  await page.waitForTimeout(800);
+  /* Was a fixed 800 ms: the first render's entrances over, whatever they take on this machine (REVIEW-2026-12-14, 17). */
+  await atRest(page, { label: 'the first render to come to rest' });
 
   const openPanel = () => page.evaluate(() => {
     AI.provider = 'gemini';
@@ -144,7 +145,8 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
       }
       buildAI();
     }, qid);
-    await page.waitForTimeout(300);
+    /* Was a fixed 300 ms: the rebuilt panel unchanged for some frames and its transitions over. */
+    await quiet(page, { selector: '#ai' }); await atRest(page, { label: 'the long thread to come to rest' });
     const moved = await page.evaluate(() => {
       const b = document.getElementById('aiBody');
       b.scrollTop = 200;
@@ -300,7 +302,8 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
       }
       buildAI();
     }, qid);
-    await page.waitForTimeout(900);
+    /* Was a fixed 900 ms: the panel unchanged for some frames and its transitions over, so its parts are measured at rest. */
+    await quiet(page, { selector: '#ai' }); await atRest(page, { label: 'the panel to come to rest' });
     const room = await page.evaluate(() => {
       const bd = document.getElementById('aiBody'), ai = document.getElementById('ai');
       return { share: bd.clientHeight / ai.getBoundingClientRect().height,
@@ -371,7 +374,8 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
     page.on('pageerror', onErr);
     await page.reload({ waitUntil: 'load', timeout: 200000 });
     await page.waitForFunction(() => typeof S !== 'undefined', null, { timeout: 120000 });
-    await page.waitForTimeout(600);
+    /* Was a fixed 600 ms: the boot's render at rest. Not booted(): a build this section catches may never draw Home. */
+    await atRest(page, { label: 'the reload to come to rest' });
     /* Caught rather than allowed to propagate: on a build without the fix this
        throws inside buildAI, and an uncaught rejection would end the run
        instead of reporting the failure it is here to report. */
