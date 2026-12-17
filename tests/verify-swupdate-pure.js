@@ -222,6 +222,8 @@ head('(e) the first install is not an update');
      && /sessionStorage\.setItem\('accsap12\.swreloaded','1'\);/.test(LOADER));
   ok('and no sessionStorage means no reload, rather than an unguarded one',
      /\}catch\(_\)\{ return; \}/.test(LOADER));
+  ok('the reload guard clears after the updated app starts',
+     /sessionStorage\.removeItem\('accsap12\.swreloaded'\)/.test(LOADER));
 }
 
 head('the build cannot ship a pair this would reject');

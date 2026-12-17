@@ -137,7 +137,7 @@ function noteBrowserRequest(url) {
    to a record, and holds every function node exposes on fs to either a name in
    it or a reason it is not an input. */
 const WATCH = {
-  read: { fs: ['readFileSync', 'readFile', 'createReadStream', 'copyFileSync', 'copyFile', 'openAsBlob'], promises: ['readFile', 'copyFile'] },
+  read: { fs: ['readFileSync', 'readFile', 'createReadStream', 'copyFileSync', 'copyFile', 'openAsBlob', ...(typeof fs.openAsBlobSync === 'function' ? ['openAsBlobSync'] : [])], promises: ['readFile', 'copyFile'] },
   tree: { fs: ['cpSync', 'cp'], promises: ['cp'] },
   list: { fs: ['readdirSync', 'readdir', 'opendirSync', 'opendir'], promises: ['readdir', 'opendir'] },
   stat: { fs: ['statSync', 'lstatSync', 'stat', 'lstat', 'existsSync', 'exists', 'accessSync', 'access', 'realpathSync', 'realpath', 'readlinkSync', 'readlink'],
