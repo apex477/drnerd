@@ -1,4 +1,4 @@
-/* ═══════════ the iPad pass: reading size, touch targets, the pencil's rail ═══════════
+/* ═══════════ the iPad pass: reading size, touch targets ═══════════
    Last in the shell's list, so these win over the rules they scale. */
 
 /* Reading size (Text size, in the theme menu; readSize() in the shell). Only the reading: the stem, the options, the
@@ -38,49 +38,14 @@ html[data-read] .opt .opt-text{min-width:0}   /* a flex item will not shrink bel
 .ai-more::after{top:-3.5px;right:-3.5px;bottom:-3.5px;left:-3.5px}
 .ai-send::after{top:-2px;right:-2px;bottom:-2px;left:-2px}
 
-/* The pencil's rail. Open, it is a row of about 650 px below 1024 px and a column of about 680 px above: on a phone the
-   row ran off the left of the screen, and on an iPad on its side (768 or 820 high) the column ran off the bottom. The row
-   now wraps inside the screen; the column, which its entrance animation leaves at top:50% without the centring
-   transform, starts under the top bar and scrolls inside the screen. */
-@media (max-width:1023px){
-  .tool-rail{right:max(10px,var(--sar));bottom:calc(max(14px,var(--sab)) + 62px);flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 20px - var(--sal) - var(--sar))}
-}
-@media (min-width:1024px){
-  .tool-rail{left:max(10px,var(--sal));max-height:calc(100vh - var(--navh) - var(--sat) - var(--sab) - 24px);max-height:calc(100dvh - var(--navh) - var(--sat) - var(--sab) - 24px);overflow-y:auto}
-  .tool-rail:not(.mini){top:calc(var(--navh) + var(--sat) + 12px);transform:none}
-}
-
-/* The rail and Apex. Below 1024 px the rail is fixed at the bottom right, 62 px up, and Apex opens over the same corner:
-   as a sheet over the lower three quarters below 700 px, as the lower 48% of a split in portrait, and as the right-hand
-   column in landscape. On an iPad in portrait the rail lay over the top half of Send, so a tap there opened the pen
-   tools. With Apex open the rail now stands over the question: just above the sheet or the split, or on the left in
-   landscape. A screen too short to show the question above the sheet (under 520 px, a phone on its side) keeps the rail
-   where it was, under the sheet, rather than under the top bar. An iPad Pro in portrait has the split too, with the rail
-   as a column on the left over Apex's corner, so it takes the row above the split as the smaller iPads do. With Apex full
-   screen there is no question to mark, and the rail is put away. */
-@media (max-width:1023px) and (min-height:520px){
-  #shell.ai-open ~ .tool-rail{bottom:calc(74vh + 10px);bottom:calc(74dvh + 10px)}
-}
-@media (min-width:700px) and (orientation:portrait){
-  #shell.ai-open ~ .tool-rail{left:auto;right:max(10px,var(--sar));top:auto;transform:none;
-    flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 20px - var(--sal) - var(--sar));max-height:none;padding:6px 8px;
-    bottom:calc((100vh - var(--navh) - var(--sat)) * 0.48 + 10px);bottom:calc((100dvh - var(--navh) - var(--sat)) * 0.48 + 10px)}
-  #shell.ai-open ~ .tool-rail .tool-sep{width:1px;height:auto;margin:4px 3px}
-  #shell.ai-open ~ .tool-rail .swatches{flex-direction:row}
-}
-@media (min-width:768px) and (max-width:1023px) and (orientation:landscape){
-  #shell.ai-open ~ .tool-rail{bottom:max(14px,var(--sab));right:auto;left:max(10px,var(--sal))}
-}
-#shell.ai-full ~ .tool-rail{display:none}
-
 /* ── reading width (readWidthHtml) ──
    --measure is the column the navbar and every reading screen are drawn to. On a tablet the four steps set it: Narrow keeps
    a book's line, Medium is the width this app always had, Wide (the default) uses a landscape iPad, Full runs edge to edge
-   with room left for the pencil rail (the four values are in tokens.css). Home is a full-width layout of its own and keeps it. */
+   with safe reading margins (the four values are in tokens.css). Home is a full-width layout of its own and keeps it. */
 @media(min-width:768px){
   html[data-width] #app:not([data-screen="home"]){max-width:var(--measure)}
 }
-/* From 1024px the pencil rail floats at the left edge and Apex at the right (below it the rail wraps to the top). Where the
+/* From 1024px the reading layout keeps matching margins on both sides. Where the
    column reaches the edge of the screen its padding grows until the text clears them by 92px; where the screen leaves
    margins of its own, 24px is enough. */
 @media(min-width:1024px){

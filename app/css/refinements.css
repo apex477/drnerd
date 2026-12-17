@@ -9,9 +9,7 @@ html[data-theme="dark"] .q-card::before{opacity:.22}
 /* A card with sticky notes lets them stand in the margin beside it (src/ui/rail.js, noteSpan); the wash keeps to the
    card's corners by its own radius rather than the card's clipping. */
 .q-card::before{border-radius:inherit}
-.q-card.has-notes{overflow:visible}
 .q-card>*{position:relative;z-index:1}
-.q-card>.ink-canvas,.q-card>.ink-live,.q-card>.note-layer{position:absolute;z-index:6}
 .q-tag{padding:3px 0}
 .q-tag-dot{width:7px;height:7px;box-shadow:0 0 0 3px currentColor;opacity:.9}
 
@@ -77,8 +75,6 @@ html[data-theme="dark"] .reveal-icon{background:rgba(255,255,255,.08)}
 .chp-icon .icon{width:19px;height:19px}
 .mast-ico .icon{width:19px;height:19px}
 .fc-badge .icon,.hit-fig .icon{width:12px;height:12px;stroke-width:2.2}
-.tool .icon{width:19px;height:19px}
-.rail-open .icon{width:20px;height:20px}
 .reveal-icon .icon{width:22px;height:22px}
 .ai-fab .icon{width:16px;height:16px;margin-right:2px}
 .opt-letter-x .icon{width:14px;height:14px}
@@ -106,7 +102,6 @@ html[data-theme="dark"] .reveal-icon{background:rgba(255,255,255,.08)}
 @media(hover:hover){.ch-tile:hover{box-shadow:var(--e2)}}
 .q-card,.reveal-card{box-shadow:var(--e2)}
 .panel,.stat-tile{box-shadow:var(--e1)}
-.tool-rail{box-shadow:var(--e3)}
 .ai-fab{box-shadow:var(--e3)}
 @media(hover:hover){.ai-fab:hover{box-shadow:var(--e4)}}
 .peek-card{box-shadow:var(--e4)}

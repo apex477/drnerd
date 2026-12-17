@@ -32,7 +32,7 @@ const fs = require('fs');
 const path = require('path');
 const { launch } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
-const { booted, onScreen, quiet, resized } = require('./_render.js');
+const { booted, onScreen, quiet, resized, settled } = require('./_render.js');
 const { blankComments } = require('./_source.js');
 
 const target = process.argv[2];
@@ -971,6 +971,162 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     const mid = rows.find(r => r.w === 360);
     ok('at 360 px the four fit one row', new Set(mid.btns.map(b => b.t)).size <= 2 && Math.abs(mid.btns.find(b => /btn-next/.test(b.cls)).t - mid.flag.t) <= 3, JSON.stringify(mid.btns.map(b => [b.cls.split(' ')[1], b.t])));
     await resized(page, 834, 1194);
+  }
+
+  head('annotation tray and folding');
+  {
+    await resized(page, 1366, 1024);
+    await fresh();
+    await page.evaluate(() => updateDisplaySetting('pencil', 'on'));
+    await deal([A]);
+    await page.evaluate(() => { railMin(false); selectTool('pen'); buildRail(); syncInkMode(); });
+    await stilled();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await settle();
+    const tray = await page.evaluate(() => {
+      const nav = document.querySelector('nav[aria-label="Annotation tools"]');
+      if (!nav) return {};
+      const r = nav.getBoundingClientRect(), tools = [...nav.querySelectorAll('.tool')], sw = [...nav.querySelectorAll('button.sw')];
+      const last = document.querySelector('.opts .opt:last-child').getBoundingClientRect();
+      return {
+        box: tools.length === 6 && tools.every(b => b.offsetWidth === 52 && b.offsetHeight === 52 && b.offsetTop === tools[0].offsetTop) &&
+          Math.abs(r.left + r.right - innerWidth) < 1 && Math.round(innerHeight - r.bottom) === 16 && r.width > r.height,
+        state: tools.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.a).join() === 'pen' &&
+          tools[4].getAttribute('aria-disabled') === 'true' && sw.length === 5 && sw.every(b => b.offsetWidth === 30 && b.offsetHeight === 30 &&
+          b.getAttribute('aria-label') && b.getAttribute('aria-pressed') === String(b.dataset.c === T.color)),
+        clear: last.bottom < r.top && last.top >= 0 && getComputedStyle(document.documentElement).getPropertyValue('--rail-clear') === (nav.offsetHeight + 16) + 'px',
+      };
+    });
+    ok('the horizontal tray centres six 52px tools at the bottom', tray.box);
+    ok('the active pen and named swatches expose their state and an empty undo is disabled', tray.state);
+    ok('the last option scrolls above the measured tray', tray.clear);
+
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      railAction('pen');
+      const q = currentQ();
+      NOTES[q.id] = [{ id: 'first', text: 'First line\nSecond', ink: [[20, 50, 60, 50]], x: .05, y: .05, color: 'blue' },
+        { id: 'next', text: 'Second note', x: 1.017, y: .01, color: '' }];
+      saveJSON(NOTE_KEY, NOTES);
+      drawNotes(document.querySelector('.q-card'), q.id);
+      refreshRail();
+    });
+    await settle();
+    const first = page.locator('.note-layer .sticky').first();
+    const state = () => first.evaluate(el => ({
+      tab: el.querySelector('.sticky-tab').offsetHeight, label: el.querySelector('.sticky-tab').textContent,
+      active: document.activeElement.className, focus: document.activeElement === el.querySelector('textarea'),
+      open: el.querySelector('textarea').offsetHeight > 0, saved: NOTES[currentQ().id][0].folded,
+    }));
+    const old = await state();
+    ok('a legacy note opens as paper with four 40px header buttons when inked', old.open && !old.saved && await first.evaluate(el => {
+      const buttons = [...el.querySelectorAll('.sticky-head button')];
+      const fits = buttons.length === 4 && buttons.every(b => b.offsetWidth === 40 && b.offsetHeight === 40 && b.getAttribute('aria-label'));
+      return fits && el.querySelector('.sticky-head').offsetHeight === 40 && getComputedStyle(el.querySelector('textarea')).lineHeight === '28px';
+    }));
+    await first.locator('.sticky-fold').click();
+    const folded = await state();
+    await first.locator('.sticky-tab').click();
+    const opened = await state();
+    ok('a tap folds to the first line and another tap opens the textarea', folded.tab === 44 && folded.label === 'First line' &&
+       folded.saved === true && opened.open && opened.focus && opened.saved === undefined);
+    const keys = [];
+    for (const key of ['Enter', 'Space']) {
+      await page.keyboard.press('Escape');
+      const tab = await state();
+      await page.keyboard.press(key);
+      const paper = await state();
+      keys.push(tab.tab === 44 && tab.active === 'sticky-tab' && paper.open && paper.focus);
+    }
+    ok('Escape moves focus to the tab and Enter or Space returns it to the textarea', keys.every(Boolean));
+    await first.locator('.sticky-fold').click();
+    await page.evaluate(() => Store.flush());
+    await page.reload({ waitUntil: 'load' });
+    await booted(page);
+    await page.evaluate(() => Store.ready());
+    await deal([A]);
+    const restored = await state();
+    ok('the saved fold survives a reload while the neighbouring legacy note stays open',
+       restored.tab === 44 && restored.saved === true && await page.locator('.sticky').nth(1).locator('textarea').isVisible());
+    await resized(page, 834, 1194);
+    await stilled();
+    ok('the clamped margin note leaves the folded tab reachable', await page.evaluate(() => {
+      const tab = document.querySelector('.sticky-tab').getBoundingClientRect();
+      const note = document.querySelector('.sticky:last-child').getBoundingClientRect();
+      return tab.right <= note.left || tab.bottom <= note.top;
+    }));
+    await first.locator('.sticky-tab').click();
+    await first.locator('.sticky-x').click();
+    const beforeUndo = await page.evaluate(() => NOTES[currentQ().id].map(n => n.id));
+    await page.locator('.note-deleted button').click();
+    const afterUndo = await page.evaluate(() => NOTES[currentQ().id].map(n => n.id));
+    ok('the deletion toast restores a nonempty note at its original index', same(beforeUndo, ['next']) && same(afterUndo, ['first', 'next']));
+    await page.evaluate(() => { railMin(false); buildRail(); });
+    const badge = await page.evaluate(() => {
+      const title = document.querySelector('#rail [data-a="note"]').getAttribute('aria-label');
+      railMin(true);
+      const count = document.querySelector('#rail .note-count');
+      return title === 'Sticky note, 2 on this question' && count && count.textContent === '2';
+    });
+    ok('the note count follows the question in both tray states', badge);
+
+    const penStart = await page.evaluate(() => {
+      railMin(false);
+      const button = document.querySelector('#rail [data-a="note"]');
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'pen', pointerId: 9 }));
+      button.click();
+      const note = document.querySelector('.sticky:last-child');
+      const started = note.querySelector('.sticky-write').getAttribute('aria-pressed') === 'true' &&
+        document.activeElement !== note.querySelector('textarea');
+      note.querySelector('.sticky-x').click();
+      return started && !document.querySelector('.note-deleted');
+    });
+    ok('the Pencil starts a writing note without the keyboard and an empty deletion needs no toast', penStart);
+    await resized(page, 1366, 1024);
+    await page.evaluate(() => { updateDisplaySetting('layout', 'split'); selectOpt(currentQ().ci); });
+    await settled(page, () => !!document.querySelector('.reading-split .reveal-card'), { label: 'split explanation' });
+    await settle(); await stilled();
+    const split = await page.evaluate(() => {
+      const card = document.querySelector('.q-card').getBoundingClientRect();
+      const exp = document.querySelector('.reading-explanation').getBoundingClientRect();
+      const tabs = [...document.querySelectorAll('.sticky-tab')].map(t => t.getBoundingClientRect());
+      return tabs.length === 2 && tabs.every(t => t.height === 44 && t.left >= card.left && t.right <= card.right &&
+        t.top >= card.top && t.bottom <= card.bottom && t.right <= exp.left) &&
+        Math.round(tabs[1].top - tabs[0].bottom) === 8 && NOTES[currentQ().id].every(n => !('folded' in n));
+    });
+    ok('split reading stacks tabs inside the card without changing stored folds', split);
+    await page.evaluate(() => updateDisplaySetting('layout', 'focused'));
+    await settle();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await settle(); await stilled();
+    const contrasts = await page.evaluate(async () => {
+      const lum = values => values.slice(0, 3).map(v => +v / 255).map(v => v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4))
+        .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      const host = document.createElement('div'), id = currentQ().id, html = document.documentElement;
+      document.body.appendChild(host);
+      const results = [];
+      for (const mode of ['light', 'dark', 'auto']) {
+        if (mode === 'auto') html.removeAttribute('data-theme'); else html.dataset.theme = mode;
+        const notes = NOTE_COLORS.map(color => {
+          const el = buildSticky(host, id, { id: 'sample', color, x: 0, y: 0, ink: [[5, 5, 25, 5]] });
+          host.appendChild(el);
+          return el;
+        });
+        // buildSticky queues its initial canvas paint after insertion.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        for (const el of notes) {
+          const bg = lum(getComputedStyle(el).backgroundColor.match(/\d+/g));
+          const fg = lum(getComputedStyle(el.querySelector('textarea')).color.match(/\d+/g));
+          const rgba = Array.from(el.querySelector('canvas').getContext('2d').getImageData(10, 5, 1, 1).data);
+          results.push(rgba[3] === 255 && (mode === 'light' ? bg > fg : bg < fg) &&
+            [fg, lum(rgba)].every(l => (Math.max(l, bg) + .05) / (Math.min(l, bg) + .05) >= 4.5));
+          el.remove();
+        }
+      }
+      host.remove();
+      return results;
+    });
+    ok('text and pen colour contrast with all four papers in light, dark and Auto-dark', contrasts.length === 12 && contrasts.every(Boolean));
   }
 
   head('nothing threw, and no dialog opened');

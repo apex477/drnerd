@@ -184,8 +184,8 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     railMin(false);
     return { acts: [...document.querySelectorAll('#rail [data-a]')].map(b => b.dataset.a), sizes: document.querySelectorAll('#rail .size-dot').length };
   });
-  ok('the rail offers put away, pen, highlighter, eraser, a sticky note and undo, and no sizes',
-     simple.acts.join(',') === 'min,pen,hl,erase,note,undo' && simple.sizes === 0, JSON.stringify(simple));
+  ok('the tray puts undo and minimise after the four tools and offers no sizes',
+     simple.acts.join(',') === 'pen,hl,erase,note,undo,min' && simple.sizes === 0, JSON.stringify(simple));
 
   head('pencil: a stroke drawn right now actually carries the current size');
   /* Real input, not a hand-dispatched PointerEvent: page.mouse goes through

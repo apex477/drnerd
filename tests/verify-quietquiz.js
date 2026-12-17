@@ -82,7 +82,7 @@ const COUNT = `(name, sel) => document.getAnimations().filter(a => a.animationNa
     return { redrawn: document.querySelector('.q-card') !== first, again: document.getElementById('app').classList.contains('again'),
       question: COUNT('riseIn', '.q-card'), halo: COUNT('sbPulse', '.sb-halo'), slid: COUNT('slideL', '.opts>.opt'),
       verdict: COUNT('riseIn', '.reveal-card'), right: COUNT('popIn', '.opt.correct'), wrong: COUNT('nudge', '.opt.wrong'),
-      pencil: COUNT('popIn', '.rail-open'), pencils: document.querySelectorAll('.rail-open').length,
+      pencil: COUNT('pencilRise', '#rail'), pencils: document.querySelectorAll('.rail-open').length,
       options: document.querySelectorAll('.opts>.opt').length };
   })(${wrongIdx})`);
   ok('the screen was redrawn and was one the quiz started with, so these readings are of a redraw', before.sees && before.opts >= 4 && r.redrawn, JSON.stringify([before, r.redrawn]));
@@ -104,7 +104,7 @@ const COUNT = `(name, sel) => document.getAnimations().filter(a => a.animationNa
       const COUNT = ${COUNT};
       nextQ();
       return { again: document.getElementById('app').classList.contains('again'), question: COUNT('riseIn', '.q-card'), slid: COUNT('slideL', '.opts>.opt'), halo: COUNT('sbPulse', '.sb-halo'),
-        pencil: COUNT('popIn', '.rail-open'), pencils: document.querySelectorAll('.rail-open').length };
+        pencil: COUNT('pencilRise', '#rail'), pencils: document.querySelectorAll('.rail-open').length };
     })()`);
     ok('the next question is not the same view: it does not wear it', n.again === false, String(n.again));
     ok('and it arrives as a question does: the card rises in, the options slide in, and the Apex button\'s brain brightens its halo', n.question === 1 && n.slid >= 4 && n.halo === 1, JSON.stringify([n.question, n.slid, n.halo]));
@@ -145,9 +145,9 @@ const COUNT = `(name, sel) => document.getAnimations().filter(a => a.animationNa
       railMin(false);
       const full = !!document.querySelector('#rail .rail-min') && !document.querySelector('.rail-open');
       railMin(true);
-      return { full, pencils: document.querySelectorAll('.rail-open').length, pop: COUNT('popIn', '.rail-open') };
+      return { full, pencils: document.querySelectorAll('.rail-open').length, pop: COUNT('pencilRise', '#rail') };
     })()`);
-    ok('the full set of tools replaces the pencil, and the pencil comes back, and pops in', back.full && back.pencils === 1 && back.pop === 1, JSON.stringify(back));
+    ok('the full set of tools replaces the pencil, and the pencil comes back, and slides in', back.full && back.pencils === 1 && back.pop === 1, JSON.stringify(back));
   }
 
   head('a screen redrawn in place');

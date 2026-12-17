@@ -531,12 +531,13 @@ head('iPadOS standalone safe areas, fast sequential taps, cold-start chrome and 
      /#generalSettings\{[^}]*top:calc\(12px \+ var\(--sat\)\)[^}]*right:calc\(12px \+ var\(--sar\)\)[^}]*bottom:calc\(12px \+ var\(--sab\)\)/.test(ipadCss) &&
      /@media\s*\(max-width:600px\)\s*\{[\s\S]*?#generalSettings\{[^}]*padding:calc\(24px \+ var\(--sat\)\)/.test(ipadCss),
      'ipad.css #generalSettings');
+  const trayCss = blankComments(fs.readFileSync(path.join(ROOT, 'app', 'css', 'apex.css'), 'utf8'));
   ok('.tool-rail includes --sat/--sab/--sal/--sar, pairs 100vh with 100dvh, and aligns portrait split with #ai\'s 48% of (100dvh - --navh - --sat)',
-     /\.tool-rail\{[^}]*max-width:calc\(100vw - 20px - var\(--sal\) - var\(--sar\)\)/.test(ipadCss) &&
-     /\.tool-rail\{[^}]*max-height:calc\(100vh - var\(--navh\) - var\(--sat\) - var\(--sab\) - 24px\);max-height:calc\(100dvh - var\(--navh\) - var\(--sat\) - var\(--sab\) - 24px\)/.test(ipadCss) &&
-     /\.tool-rail:not\(\.mini\)\{top:calc\(var\(--navh\) \+ var\(--sat\) \+ 12px\)/.test(ipadCss) &&
-     /bottom:calc\(\(100vh - var\(--navh\) - var\(--sat\)\) \* 0\.48 \+ 10px\);bottom:calc\(\(100dvh - var\(--navh\) - var\(--sat\)\) \* 0\.48 \+ 10px\)/.test(ipadCss),
-     'ipad.css .tool-rail');
+     /\.tool-rail\{[^}]*max-width:calc\(100vw - 20px - var\(--sal\) - var\(--sar\)\)/.test(trayCss) &&
+     /\.tool-rail\{[^}]*max-height:calc\(100vh - var\(--navh\) - var\(--sat\) - var\(--sab\) - 24px\);max-height:calc\(100dvh - var\(--navh\) - var\(--sat\) - var\(--sab\) - 24px\)/.test(trayCss) &&
+     /^\.tool-rail\{[^}]*bottom:max\(16px,var\(--sab\)\)/m.test(trayCss) &&
+     /bottom:calc\(\(100vh - var\(--navh\) - var\(--sat\)\) \* 0\.48 \+ 10px\);bottom:calc\(\(100dvh - var\(--navh\) - var\(--sat\)\) \* 0\.48 \+ 10px\)/.test(trayCss),
+     'apex.css .tool-rail');
   ok('reading padding includes --sal/--sar, .fig-img pairs min(60dvh,640px), compact Stage Manager windows keep --sat, and .nav subtracts both --sal and --sar',
      /padding-left:max\(calc\(24px \+ var\(--sal\)\)/.test(ipadCss) &&
      /padding-right:max\(calc\(24px \+ var\(--sar\)\)/.test(ipadCss) &&
