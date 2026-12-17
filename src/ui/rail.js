@@ -21,7 +21,7 @@
                                   beside it (noteSpan), and kept where it is dropped.
      addSticky(env)               a new note beside the current question's card when the margin has room, else on its top
                                   right corner (notePlace), in the next colour, and focused.
-     noteSpan(r, viewW, noteW), notePlace(r, viewW, count), strokesNear(ink, x, y, rad)
+     noteSpan(r, right, noteW, left), notePlace(r, right, count), strokesNear(ink, x, y, rad)
                                   the arithmetic of those, over plain numbers.
      palette(tool, hl, ink)       the colours a tool offers: the highlighter's (hl) for 'hl', the pen's (ink) for any
                                   other tool. It was the page's paletteFor(), which keeps its name and hands in
@@ -40,29 +40,59 @@
 (function (root) {
 'use strict';
 
-/* A note is NOTE_W wide (app/css/apex.css, .sticky), and may stand in the margin beside its card as well as on it: a note
-   is put beside the question, where it covers nothing, whenever the margin has room for it (the owner's ask, December 2026). */
-const NOTE_W=184, NOTE_GAP=12, EDGE=8;
-/* Where a note's left edge may go, as a share of the card's width: from the left of the screen to the right of it, less the
-   note's own width. A screen with no width known (no layout yet) keeps the note on its card, as it always was. */
-function noteSpan(r,viewW,noteW){
+/* A note can stand in a free margin, but never in a neighbouring grid column. A scrolling
+   pane can end before the viewport does. Measure its inside edges in viewport pixels. */
+const NOTE_W=184, NOTE_GAP=12, EDGE=8, NOTE_HEAD=36, NOTE_STEP=140;
+function noteBounds(host,r){
+  const width=document.documentElement.clientWidth||root.innerWidth||0;
+  let left=EDGE, right=width-EDGE;
+  if(host.closest&&host.closest('.reading-split .reading-columns')) return {left:r.left,right:r.right};
+  for(let p=host.parentElement;p&&p!==document.body;p=p.parentElement){
+    const style=getComputedStyle(p);
+    if(style.display.endsWith('grid')&&style.gridTemplateColumns.trim().split(/\s+/).length>1)
+      return {left:r.left,right:r.right};
+    if(style.overflowX!=='visible'){
+      const x=p.getBoundingClientRect().left+p.clientLeft;
+      left=Math.max(left,x); right=Math.min(right,x+p.clientWidth);
+    }
+  }
+  return {left,right};
+}
+/* Allowed left edges as shares of the card width. Without layout, stay on the card. */
+function noteSpan(r,right,noteW,left=EDGE){
   const w=r.width||1, nw=noteW||NOTE_W;
-  if(!(viewW>0)) return {lo:0, hi:Math.max(0,(w-nw)/w)};
-  return {lo:Math.min(0,(EDGE-r.left)/w), hi:Math.max(0,(viewW-EDGE-nw-r.left)/w)};
+  if(!(right>0)) return {lo:0, hi:Math.max(0,(w-nw)/w)};
+  const lo=(left-r.left)/w;
+  return {lo,hi:Math.max(lo,(right-nw-r.left)/w)};
 }
-/* Where a new note goes: in the margin to the right of the card when a whole note fits there, else in the card's top right
-   corner; each further note a note's height lower (NOTE_STEP pixels, five deep, then round again), so a new one does not
-   cover the last. */
-const NOTE_STEP=140;
-function notePlace(r,viewW,count){
-  const w=r.width||1, h=r.height||1, step=Math.min(.9,(8+NOTE_STEP*(count%5))/h);
-  if(viewW>0&&viewW-r.right>=NOTE_W+NOTE_GAP+EDGE) return {x:(w+NOTE_GAP)/w, y:step};
-  return {x:Math.max(0,(w-NOTE_W-14)/w), y:step};
+function clampX(x,span){ return Math.min(span.hi,Math.max(span.lo,x)); }
+
+/* Start beside the card if a whole note fits. Stack five deep and repeat, wrapping
+   left when the next head would fall off a short card. Tight columns share the space. */
+function notePlace(r,right,count){
+  const w=r.width||1, h=r.height||1, i=count%5;
+  const rows=Math.max(1,1+Math.floor((h-NOTE_HEAD-EDGE)/NOTE_STEP));
+  const start=right-r.right>=NOTE_W+NOTE_GAP?w+NOTE_GAP:Math.max(0,w-NOTE_W-14);
+  const col=Math.floor(i/rows), step=Math.min(NOTE_W+NOTE_GAP,start/Math.max(1,Math.floor(4/rows)));
+  return {x:(start-col*step)/w, y:(EDGE+NOTE_STEP*(i%rows)+(step?0:col*NOTE_HEAD))/h};
 }
-function viewWidth(){
-  const d=typeof document!=='undefined'&&document.documentElement;
-  return (d&&d.clientWidth)||(typeof window!=='undefined'&&window.innerWidth)||0;
+
+/* Reading width can change independently of the screen. Reposition existing notes
+   together so a resize neither rebuilds a focused textarea nor saves a temporary clamp. */
+let pending=false;
+function reflowNotes(){
+  if(pending) return;
+  pending=true;
+  root.requestAnimationFrame(()=>{
+    pending=false;
+    document.querySelectorAll('.note-layer .sticky').forEach(el=>el.__placeNote());
+  });
 }
+if(root.addEventListener){
+  root.addEventListener('resize',reflowNotes);
+  root.addEventListener('orientationchange',reflowNotes);
+}
+const noteObserver=root.ResizeObserver&&new root.ResizeObserver(reflowNotes);
 
 /* Handwriting on a note. A stroke is a flat list of points [x0,y0,x1,y1,…] in CSS pixels from the note's body's top left,
    to a tenth of a pixel, kept in the note's own ink and saved with it. A Pencil that touches the note writes; a finger
@@ -139,7 +169,17 @@ function buildSticky(host,qid,n,env){
   const icon=env.icon;
   const el=document.createElement('div');
   el.className='sticky'+(n.color?' '+n.color:'');
-  el.style.left=(n.x*100)+'%'; el.style.top=(n.y*100)+'%';
+  const spanFor=r=>{
+    const bounds=noteBounds(host,r);
+    return noteSpan(r,bounds.right,el.offsetWidth||NOTE_W,bounds.left);
+  };
+  let drawnX;
+  el.__placeNote=()=>{
+    drawnX=clampX(n.x,spanFor(host.getBoundingClientRect()));
+    el.style.left=(drawnX*100)+'%';
+  };
+  el.__placeNote();
+  el.style.top=(n.y*100)+'%';
   el.innerHTML=`<div class="sticky-head"><span class="sticky-grip"></span>
     <button class="sticky-tool sticky-write" aria-label="Write on this note with the pen" aria-pressed="false">${icon('pencil','icon-sm')}</button>
     <button class="sticky-tool sticky-undo" aria-label="Undo the last handwriting">${icon('rotate-ccw','icon-sm')}</button>
@@ -165,12 +205,12 @@ function buildSticky(host,qid,n,env){
     if(e.target.closest&&e.target.closest('button')) return;
     head.setPointerCapture(e.pointerId);
     const r=host.getBoundingClientRect();
-    drag={dx:e.clientX-(n.x*r.width)-r.left, dy:e.clientY-(n.y*r.height)-r.top, r, span:noteSpan(r,viewWidth(),el.offsetWidth)};
+    drag={dx:e.clientX-(drawnX*r.width)-r.left, dy:e.clientY-(n.y*r.height)-r.top, r, span:spanFor(r)};
     e.preventDefault();
   });
   head.addEventListener('pointermove',e=>{
     if(!drag)return;
-    n.x=Math.min(drag.span.hi,Math.max(drag.span.lo,(e.clientX-drag.r.left-drag.dx)/drag.r.width));
+    n.x=drawnX=clampX((e.clientX-drag.r.left-drag.dx)/drag.r.width,drag.span);
     n.y=Math.min(.94,Math.max(0,(e.clientY-drag.r.top-drag.dy)/drag.r.height));
     el.style.left=(n.x*100)+'%'; el.style.top=(n.y*100)+'%';
   });
@@ -183,7 +223,8 @@ function addSticky(env){
   const host=document.querySelector('.q-card.ink-host')||document.querySelector('.q-card');
   if(!host)return;
   const list=(env.NOTES()[q.id]=env.NOTES()[q.id]||[]);
-  const at=notePlace(host.getBoundingClientRect(),viewWidth(),list.length);
+  const r=host.getBoundingClientRect();
+  const at=notePlace(r,noteBounds(host,r).right,list.length);
   list.push({
     id:'n'+Date.now().toString(36), x:at.x, y:at.y,
     text:'', color:env.NOTE_COLORS()[list.length%env.NOTE_COLORS().length]});
@@ -301,6 +342,7 @@ function drawNotes(host,qid,env){
   const list=env.NOTES()[qid]||[];
   /* A card with notes lets them stand in the margin beside it (app/css/refinements.css, .q-card.has-notes). */
   if(host.classList) host.classList.toggle('has-notes',list.length>0);
+  if(noteObserver){ if(list.length) noteObserver.observe(host); else noteObserver.unobserve(host); }
   list.forEach(n=>layer.appendChild(env.buildSticky(host,qid,n)));
 }
 

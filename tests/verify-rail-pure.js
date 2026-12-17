@@ -78,6 +78,7 @@ function world(over = {}) {
     confirm: m => { calls.push('confirm ' + m); return over.confirm !== false; },
     setTimeout: f => f(), Date: { now: () => 1700000000000 }, Math,
   };
+  Object.assign(ctx, { addEventListener: body.addEventListener, fire: body.fire, requestAnimationFrame: f => f() });
   vm.createContext(ctx);
   vm.runInContext(MOD, ctx);
   const T = Object.assign({ tool: 'pen', color: '#000', active: false, erase: false, sizeKey: 'M', min: false, autoMin: false }, over.T || {});
@@ -263,6 +264,42 @@ head('a note\'s arithmetic');
   const R = world().R, r = { left: 100, right: 500, width: 400, height: 200 };
   ok('with no screen width known, a note keeps to its card', J(R.noteSpan(r, 0, 184)) === J({ lo: 0, hi: (400 - 184) / 400 }));
   ok('strokesNear finds a stroke by any of its points, within the radius and no further', J(R.strokesNear([[0, 0, 50, 50], [100, 100]], 52, 52, 3)) === '[0]' && J(R.strokesNear([[0, 0]], 10, 0, 9)) === '[]');
+}
+
+head('room for a note');
+{
+  const w = world(), R = w.R, r = w.card.getBoundingClientRect();
+  w.card.closest = s => s === '.reading-split .reading-columns' ? {} : null;
+  R.addSticky(w.env);
+  const n = w.NOTES.q1[0], last = (r.width - 184) / r.width;
+  const hd = R.buildSticky(w.card, 'q1', n, w.env).querySelector('.sticky-head');
+  const start = n.x;
+  hd.fire('pointerdown', { target: {}, pointerId: 1, clientX: 320, clientY: 60, preventDefault() {} });
+  hd.fire('pointermove', { clientX: 1500, clientY: 60 });
+  ok('the explanation column is off limits to both new and dragged notes',
+     R.notePlace(r, r.right, 0).x <= last && start <= last && n.x === last);
+  ok('a whole note plus the gap fits exactly in a free margin',
+     R.notePlace(r, r.right + 184 + 12, 0).x === (r.width + 12) / r.width);
+  const five = width => Array.from({ length: 5 }, (_, i) => R.notePlace(r, width, i));
+  ok('the first five notes on a short card wrap into distinct positions',
+     [r.right, 992].every(right => {
+       const a = five(right);
+       return new Set(a.map(J)).size === 5 && a[2].y === a[0].y && a[2].x < a[0].x && a.every(p => p.x >= 0 && p.x * r.width + r.left + 184 <= right);
+     }));
+  const p = world({ viewW: 820 }), stored = { x: 1.017, y: 0 };
+  p.card.getBoundingClientRect = () => ({ left: 20, right: 800, width: 780, height: 900 });
+  const el = p.R.buildSticky(p.card, 'q1', stored, p.env);
+  const left = () => 20 + Math.round(parseFloat(el.style.left) * 780 / 100);
+  const portrait = left();
+  p.ctx.document.documentElement.clientWidth = 1200;
+  p.ctx.document.querySelectorAll = () => [el];
+  p.ctx.fire('resize');
+  const wide = left();
+  p.ctx.document.documentElement.clientWidth = 820;
+  p.ctx.fire('orientationchange');
+  ok('a margin note stays reachable in portrait and returns to its stored position when widened',
+     portrait >= 8 && portrait + 184 <= 812 && wide === 20 + Math.round(1.017 * 780) &&
+     left() === portrait && stored.x === 1.017 && !p.saved.length);
 }
 
 head('a new note');
