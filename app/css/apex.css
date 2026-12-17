@@ -20,7 +20,7 @@ body.voice-on .tool-rail{visibility:hidden}
   flex:none;width:52px;height:52px;padding:0;background:transparent;border:none;border-radius:18px;
   color:var(--text);cursor:pointer;touch-action:manipulation}
 .tool-rail .icon{width:23px;height:23px}
-.tool-rail .tool.on,.tool-rail.mini .rail-open{background:var(--teal);color:var(--ink-on-dark)}
+.tool-rail .tool.on,.tool-rail.mini .rail-open{background:var(--teal);color:var(--on-accent)}
 .tool-rail .danger.on{background:var(--danger)}
 .tool-rail .tool[aria-disabled="true"]{opacity:.35;cursor:default}
 .tool-rail .tool:active{transform:scale(.96)}
@@ -35,7 +35,7 @@ body.voice-on .tool-rail{visibility:hidden}
 .rail-open.has-ink::after{content:'';position:absolute;bottom:5px;right:6px;width:8px;height:8px;
   border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px var(--card)}
 .note-count{position:absolute;top:2px;right:1px;min-width:18px;height:18px;padding:0 4px;
-  border-radius:12px;background:var(--teal-ink);color:var(--ink-on-dark);font:700 11px/18px system-ui}
+  border-radius:12px;background:var(--text);color:var(--card);font:700 11px/18px system-ui}
 .mini .note-count{top:-4px;right:-4px;background:var(--card);color:var(--text);box-shadow:var(--e3)}
 @media(max-width:570px){
   .tool-rail{flex-wrap:wrap;justify-content:center}
@@ -108,7 +108,7 @@ html[data-theme="dark"] .sticky{background:var(--letter);color:var(--paper)}
 .sticky button{border:0;background:transparent;padding:0;color:inherit;cursor:pointer;border-radius:10px}
 .sticky-head button{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center}
 .sticky-head .icon{width:17px;height:17px}
-.sticky.writing .sticky-write{background:var(--teal);color:var(--ink-on-dark)}
+.sticky.writing .sticky-write{background:var(--teal);color:var(--on-accent)}
 .sticky-body{margin:0 8px 0 14px;position:relative;min-height:84px;
   background:repeating-linear-gradient(transparent 0 27px,rgba(100,116,139,.28) 27px 28px)}
 .sticky textarea{display:block;width:100%;min-height:84px;border:none;background:transparent;resize:none;outline:none;
