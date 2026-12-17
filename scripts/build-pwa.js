@@ -576,22 +576,30 @@ const LOADER = `<script>
        at all — so this was unreachable. Fixing the versioning is what made it
        reachable, which is the honest reason it is being fixed now.
 
-       One reload, guarded by a flag that lives for this tab only: if the new
-       code somehow triggers another controllerchange, the flag is already set
-       and the page will not loop. sessionStorage rather than a variable
-       because the reload itself discards variables. */
+       One reload, guarded by the time of the last one, kept for this tab only:
+       if the new code triggers another controllerchange within RELOAD_GAP_MS
+       (a worker that differs on every fetch, or edges that still serve the old
+       and new deploys in turn), the page does not reload again, so it cannot
+       loop. A later update, after the gap, reloads as the first one did, so a
+       home-screen app left open across two deploys still gets the second.
+       sessionStorage rather than a variable because the reload itself
+       discards variables; a time rather than a flag cleared at start-up,
+       because clearing at start-up is what would let the loop through. */
     var hadController = !!navigator.serviceWorker.controller;
-    try{ sessionStorage.removeItem('accsap12.swreloaded'); }catch(_){}
+    var RELOAD_GAP_MS = 30000;
+    function reloadedLately(){
+      var last = +sessionStorage.getItem('accsap12.swreloaded') || 0;
+      if(last && Math.abs(Date.now() - last) < RELOAD_GAP_MS) return true;
+      sessionStorage.setItem('accsap12.swreloaded', String(Date.now()));
+      return false;
+    }
     navigator.serviceWorker.addEventListener('controllerchange', function(){
       /* controllerchange ALSO fires on the very first install, when there was
          no controller to be stale — reloading there would be a pointless
          flash on first launch, and worse, it would spend the one-shot guard
          below so a genuine update later in the same tab would be ignored. */
       if(!hadController) { hadController = true; return; }
-      try{
-        if(sessionStorage.getItem('accsap12.swreloaded')) return;
-        sessionStorage.setItem('accsap12.swreloaded','1');
-      }catch(_){ return; }   // no sessionStorage means no loop guard, so do not reload
+      try{ if(reloadedLately()) return; }catch(_){ return; }   // no sessionStorage means no loop guard, so do not reload
       location.reload();
     });
     try{ await navigator.serviceWorker.register('sw.js'); }catch(_){}

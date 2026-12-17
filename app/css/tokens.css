@@ -78,6 +78,8 @@ html[data-focus="1"]{--navh:0px}
      theme until a theme sets its own. */
   --rate-again:#EF4444;--rate-hard:#F59E0B;--rate-good:#10B981;--rate-easy:#0891B2;
   --ink-on-dark:#fff;--rating-neutral:#888;
+  /* The icon or figure drawn on a filled accent control. Palettes whose accent is too pale for white set it dark. */
+  --on-accent:#fff;
   /* The primary action's fill, the same in every theme but Contrast (the owner's review of November 2026): it was navy, which
      in the dark themes is the page's own colour. White on it reads about 5.9:1. */
   --primary:#0369A1;--primary-2:#075985;--on-primary:#fff;
@@ -248,6 +250,8 @@ html[data-theme="dark"][data-palette="contrast"]{
   --border:#666666;--border2:#4A4A4A;--border3:#7A7A7A;
   --text:#FAFAFA;--muted:#D6D6D6;--dim:#9E9E9E;
   --accent:#38BDF8;--accent-2:#7DD3FC;--teal:var(--accent);--teal2:var(--accent-2);--teal-ink:var(--accent);
+  /* White on this pale accent reads under 3:1; a filled control draws its icon in dark ink. */
+  --on-accent:#0B1622;
   --teal3:#0C4A6E;--teal4:#082F49;
   --navy:#141414;--navy2:#1E1E1E;--navy3:#282828;
   --primary:#38BDF8;--primary-2:#7DD3FC;--on-primary:#060606;
@@ -290,6 +294,8 @@ html[data-theme="dark"][data-palette="nocturne"]{
   --border:#3A3163;--border2:#2A2348;--border3:#4A3F7A;
   --text:#EDE9F7;--muted:#B3ABD1;--dim:#9A90C2;
   --accent:#A78BFA;--accent-2:#C4B5FD;--teal:var(--accent);--teal2:var(--accent-2);--teal-ink:#B9A3FC;
+  /* White on this pale accent reads under 3:1; a filled control draws its icon in dark ink. */
+  --on-accent:#0B1622;
   --teal3:#4A3D7C;--teal4:#221B40;
   --navy:#1E1B4B;--navy2:#2E2760;--navy3:#3A2F7A;
   --primary:#A78BFA;--primary-2:#C4B5FD;--on-primary:#120D24;
@@ -454,6 +460,8 @@ html[data-theme="dark"][data-palette="softdark"]{
   --border:#3A3A3A;--border2:#2A2A2A;--border3:#4A4A4A;
   --text:#E1E1E1;--muted:#B0B0B0;--dim:#A0A0A0;
   --accent:#4DB6AC;--accent-2:#80CBC4;--teal:var(--accent);--teal2:var(--accent-2);--teal-ink:#80CBC4;
+  /* White on this pale accent reads under 3:1; a filled control draws its icon in dark ink. */
+  --on-accent:#0B1622;
   --teal3:#1F4744;--teal4:#16302E;
   --navy:#1E1E1E;--navy2:#262626;--navy3:#333333;
   --primary:#80CBC4;--primary-2:#A7DCD6;--on-primary:#0E1A19;

@@ -533,8 +533,8 @@ async function heapAfterBoot(page, url) {
        /sessionStorage[\s\S]{0,200}swreloaded/.test(shell), 'one-shot guard');
     ok('the guard is per-tab storage, since a reload discards variables',
        /sessionStorage\.setItem\(\s*['"]accsap12\.swreloaded['"]/.test(shell));
-    ok('the guard clears after reload so a later update can reload again',
-       /sessionStorage\.removeItem\(\s*['"]accsap12\.swreloaded['"]/.test(shell));
+    ok('the guard is the time of the last reload, so a later update can reload again',
+       /Date\.now\(\)\s*-\s*last\)\s*<\s*RELOAD_GAP_MS/.test(shell) && !/sessionStorage\.removeItem\(\s*['"]accsap12\.swreloaded['"]/.test(shell));
   }
 
   head('an update reaches an installed app, without costing the figures');

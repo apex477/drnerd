@@ -1127,6 +1127,49 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
       return results;
     });
     ok('text and pen colour contrast with all four papers in light, dark and Auto-dark', contrasts.length === 12 && contrasts.every(Boolean));
+    /* A filled tool shows its icon in the colour drawn on the accent. White on a pale accent (the Contrast, Nocturne and
+       Soft dark palettes) fell under the 3:1 a control's icon needs, and the note count's 11px figure under 4.5:1.
+       Every theme, under a light and a dark system setting, so Auto is measured both ways. */
+    const failures = [];
+    let measured = 0;
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const got = await page.evaluate(async () => {
+        const rgb = el => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number);
+        const lum = v => v.slice(0, 3).map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4))
+          .reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i], 0);
+        const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+        const pair = (el, need, what) => {
+          const bg = rgb(el), fg = getComputedStyle(el).color.match(/[\d.]+/g).map(Number);
+          return { what, ok: bg.length === 3 || bg[3] === 1 ? ratio(fg, bg) >= need : false, r: +ratio(fg, bg).toFixed(2) };
+        };
+        const id = currentQ().id, kept = NOTES[id], saved = Object.assign({}, T), out = [];
+        NOTES[id] = [{ id: 'count', x: 0, y: 0, text: '' }];
+        const host = document.createElement('div'); document.body.appendChild(host);
+        for (const theme of THEMES.map(t => t.id)) {
+          setTheme(theme);
+          const at = theme + (document.documentElement.dataset.theme ? '' : ' (system)');
+          Object.assign(T, { min: false, active: true, erase: false, tool: 'pen' }); buildRail();
+          out.push(Object.assign(pair(document.querySelector('#rail .tool.on'), 3, 'the pen in hand'), { at }));
+          out.push(Object.assign(pair(document.querySelector('#rail .note-count'), 4.5, 'the note count'), { at }));
+          Object.assign(T, { erase: true }); buildRail();
+          out.push(Object.assign(pair(document.querySelector('#rail .danger.on'), 3, 'the eraser in hand'), { at }));
+          Object.assign(T, { min: true, active: false, erase: false }); buildRail();
+          out.push(Object.assign(pair(document.querySelector('#rail .rail-open'), 3, 'the put-away pencil'), { at }));
+          const note = buildSticky(host, id, { id: 'pen', x: 0, y: 0, text: '' }); host.appendChild(note); note.classList.add('writing');
+          out.push(Object.assign(pair(note.querySelector('.sticky-write'), 3, 'a note\'s pen, writing'), { at }));
+          note.remove();
+        }
+        host.remove();
+        if (kept) NOTES[id] = kept; else delete NOTES[id];
+        Object.assign(T, saved); setTheme('auto'); buildRail();
+        return out;
+      });
+      measured += got.length;
+      got.filter(g => !g.ok).forEach(g => failures.push(scheme + ': ' + g.at + ', ' + g.what + ' ' + g.r));
+    }
+    ok('every filled tool, the note count and a writing note\'s pen read on the accent in every theme', measured === 2 * 17 * 5 && failures.length === 0,
+      measured + ' measured; ' + failures.join(' | '));
   }
 
   head('nothing threw, and no dialog opened');
