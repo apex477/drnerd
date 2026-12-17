@@ -64,27 +64,6 @@
 .fig-card{transition:transform .3s var(--glide),box-shadow .3s var(--glide)}
 @media (hover:hover){.fig-card:hover{box-shadow:0 10px 30px rgba(15,30,61,.16)}}
 
-/* tool rail — glass + minimise */
-.tool-rail{background:var(--glass);backdrop-filter:blur(16px) saturate(1.5);
-  -webkit-backdrop-filter:blur(16px) saturate(1.5);
-  animation:popIn .34s var(--spring) both;
-  transition:padding .26s var(--glide),border-radius .26s var(--glide)}
-.tool-rail.mini{padding:5px;border-radius:50%}
-.tool-rail.mini .rail-open{width:48px;height:48px;font-size:19px;border-radius:50%;
-  animation:popIn .3s var(--spring) both}
-.rail-open.has-ink::after{content:'';position:absolute;top:6px;right:6px;width:8px;height:8px;
-  border-radius:50%;background:var(--amber);box-shadow:0 0 0 2px var(--white)}
-.rail-open{position:relative}
-.rail-min{color:var(--muted);font-size:16px}
-.tool{transition:transform .18s var(--spring),background .18s,color .18s,border-color .18s}
-.sw{transition:transform .2s var(--spring),border-color .18s}
-.pen-badge{animation:popIn .3s var(--spring) both}
-
-/* sticky notes */
-.sticky{animation:popIn .34s var(--spring) both;
-  transition:box-shadow .22s var(--glide),transform .22s var(--glide)}
-.sticky:focus-within{outline:2.5px solid var(--teal);outline-offset:2px;box-shadow:0 8px 26px rgba(15,30,61,.22);transform:translateY(-2px)}
-
 /* AI panel */
 #ai{box-shadow:-12px 0 40px rgba(15,30,61,.06)}
 .ai-head{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
@@ -288,11 +267,6 @@ html[data-theme="dark"] mark{background:rgba(94,234,212,.24)}
 .app-disclaim{font-size:var(--t-tiny);line-height:1.5;color:var(--muted);
   margin:10px 0 0;max-width:60ch}
 .ai-powered b{color:var(--teal-ink);font-weight:700}
-
-/* clearance so the last interactive control in a quiz is never trapped under
-   the fixed annotation rail / AI launch button while scrolling */
-.quiz-wrap{padding-bottom:96px}
-@media(max-width:1023px){.quiz-wrap{padding-bottom:118px}}
 
 /* keep the AI launcher out of the way of the rating row's right edge */
 body.rating-active .ai-fab{animation:none;opacity:0;pointer-events:none;transform:translateY(10px) scale(.9)}

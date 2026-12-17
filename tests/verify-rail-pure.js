@@ -6,14 +6,14 @@
  *
  * The rail put away is one pencil button, marked when the question has ink, and is not redrawn while it would draw the same
  * (a new button runs its entrance, and the pencil popped on every answer). Out, it is the simpler rail the owner asked for
- * (December 2026): put away, pen, highlighter, eraser, sticky note and undo, the tool in hand marked, and the tool's colours
- * only while the pen or highlighter is in hand; no Auto, sizes, clear or badge. A colour takes the pen up in that colour.
+ * (December 2026): pen, highlighter, eraser, sticky note, undo and put away, the tool in hand marked, and the tool's colours
+ * only while the pen or highlighter is in hand; no Auto, sizes, clear or Pencil badge. A colour takes the pen up in that colour.
  * Each button does what it says: put away and back, a second tap on the pen in hand puts it down, the eraser, a note, and
- * undo takes the last stroke from the question's most-marked host and nothing of another question's; Settings turns
+ * undo takes the last stroke from the last layer used on this question; Settings turns
  * auto-minimise on and off. A tool keeps the colour it last had. A note sits where it was put, keeps what is typed, is
  * deleted with its x, and is dragged by its head onto its card or into the margin beside it, within the screen, and kept
  * where it is dropped, but a press on one of its buttons is not a drag. A Pencil on a note writes on it at once; a finger
- * types once a Pencil has been seen, and the note's pen button lets a finger or a mouse write without one; undo and the
+ * types after the palm window, and the note's pen button lets a finger or a mouse write without one; undo and the
  * rail's eraser take strokes off it. A new note goes beside the current question's card when the margin has room, else on
  * the card's top right corner, in the next colour, focused. A tool's palette is the highlighter's for the highlighter and
  * the pen's for every other tool. And the page keeps all six names as one line each, beside an env with every part the
@@ -40,6 +40,7 @@ const MOD = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'rail.js'), 'utf8');
 /* An element whose children are found by reading the markup written into it. */
 function node(o = {}) {
   const x = Object.assign({ cls: new Set(), style: {}, listeners: {}, kids: [], writes: 0, attrs: {} }, o);
+  x.remove = () => { x.removed = true; };
   x.focus = () => { x.focused = true; };
   x.setAttribute = (k, v) => { x.attrs[k] = String(v); };
   let html = '';
@@ -78,7 +79,9 @@ function world(over = {}) {
     confirm: m => { calls.push('confirm ' + m); return over.confirm !== false; },
     setTimeout: f => f(), Date: { now: () => 1700000000000 }, Math,
   };
+  Object.assign(ctx, { addEventListener: body.addEventListener, fire: body.fire, requestAnimationFrame: f => f() });
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'src', 'ui', 'ink.js'), 'utf8'), ctx);
   vm.runInContext(MOD, ctx);
   const T = Object.assign({ tool: 'pen', color: '#000', active: false, erase: false, sizeKey: 'M', min: false, autoMin: false }, over.T || {});
   const toolColor = { pen: '#000', hl: '#ff0' };
@@ -117,19 +120,19 @@ head('the rail out');
 {
   const w = world({ T: { tool: 'hl', color: '#0f0', active: true, autoMin: true }, penSeen: 1 }); w.build();
   const r = w.rail(), html = r.innerHTML;
-  ok('its buttons, in order: put away, the four tools, undo', J(w.btns().map(b => b.dataset.a)) === J(['min', 'pen', 'hl', 'erase', 'note', 'undo']), J(w.btns().map(b => b.dataset.a)));
+  ok('the four tools come before undo and put away', J(w.btns().map(b => b.dataset.a)) === J(['pen', 'hl', 'erase', 'note', 'undo', 'min']), J(w.btns().map(b => b.dataset.a)));
   ok('the tool in hand is marked, and nothing else is', /class="tool on" data-a="hl"/.test(html) && !/class="tool on" data-a="pen"/.test(html) && (html.match(/ on"/g) || []).length === 2);
   const sw = r.querySelectorAll('[data-c]').map(s => s.dataset.c);
   ok('the colours are the tool\'s, the one in use marked', J(sw) === J(['#ff0', '#0f0']) && /class="sw on" data-c="#0f0"/.test(html));
   ok('no Auto, no sizes, no clear and no badge: the simpler rail', !/automin|data-sz|data-a="clear"|pen-badge/.test(html));
   const bare = world(); bare.build(); const er = world({ T: { tool: 'pen', active: true, erase: true } }); er.build();
   ok('with no pen or highlighter in hand, or the eraser on, no colours are offered', bare.rail().querySelectorAll('[data-c]').length === 0 && er.rail().querySelectorAll('[data-c]').length === 0);
-  ok('out, it is not marked put away, and a second draw writes it again', !r.cls.has('mini') && (() => { const n = r.writes; w.build(); return r.writes === n + 1; })());
+  ok('the expanded tray keeps its buttons across an identical redraw', !r.cls.has('mini') && (() => { const n = r.writes; w.build(); return r.writes === n; })());
   const back = world({ T: { min: true } }); back.build(); back.T.min = false; back.build(); back.T.min = true; back.build();
   ok('put away again after being out, the pencil is drawn again', back.btns().length === 1 && back.btns()[0].dataset.a === 'expand', J(back.btns().map(b => b.dataset.a)));
   const c = world({ T: { tool: 'pen', active: true } }); c.build(); c.rail().querySelectorAll('[data-c]')[1].onclick();
   ok('a colour takes the pen up in that colour, and is the tool\'s now', c.T.color === '#c00' && c.toolColor.pen === '#c00' && c.T.erase === false && c.T.active === true && c.calls.includes('sync'));
-  w.btns()[2].onclick();
+  w.btns().find(b => b.dataset.a === 'hl').onclick();
   ok('each button does its action', w.T.active === false);
 }
 
@@ -155,8 +158,17 @@ head('what each button does');
   ok('the eraser on, the tools active with it, and off again', erasing && er.T.erase === false);
   const note = world(); note.act('note');
   ok('a note is added', note.NOTES.q1 && note.NOTES.q1.length === 1);
-  const ink = world({ INK: { 'q1:x': [1, 2, 3], 'q1:q': [1, 2], 'q2:q': [1, 2, 3, 4] } }); ink.act('undo');
-  ok('undo takes the last stroke from the question\'s most-marked host, nothing of another question\'s', J(ink.INK['q1:x']) === '[1,2]' && J(ink.INK['q1:q']) === '[1,2]' && ink.INK['q2:q'].length === 4 && ink.calls.includes('saveSoon') && ink.calls.includes('repaint'));
+  const ink = world({ INK: { 'q1:x': [1, 2, 3], 'q1:q': [1, 2, 3, 4], 'q2:q': [1, 2, 3, 4] } }); ink.R.recordStroke('q1', { kind: 'card', key: 'q1:x', stroke: 3 }); ink.act('undo');
+  ok('undo takes the last stroke from the question\'s last used host, nothing of another question\'s', J(ink.INK['q1:x']) === '[1,2]' && J(ink.INK['q1:q']) === '[1,2,3,4]' && ink.INK['q2:q'].length === 4 && ink.calls.includes('saveSoon') && ink.calls.includes('repaint'));
+  const first = { p: [1] }, second = [1, 2], sticky = { id: 's', ink: [second] };
+  const mixed = world({ INK: { 'q1:q': [first], 'q2:q': [first] }, NOTES: { q1: [sticky] } });
+  mixed.R.recordStroke('q1', { kind: 'card', key: 'q1:q', stroke: first });
+  mixed.R.recordStroke('q1', { kind: 'note', note: sticky, stroke: second });
+  mixed.act('undo');
+  const removedNote = !sticky.ink && mixed.INK['q1:q'] && mixed.INK['q1:q'][0] === first && mixed.saved.length === 1;
+  mixed.act('undo');
+  ok('undo removes the newer note stroke before the card stroke on this question',
+     removedNote && !mixed.INK['q1:q'] && mixed.INK['q2:q'].length === 1 && mixed.calls.includes('saveSoon'));
   const last = world({ INK: { 'q1:q': [1] } }); last.act('undo');
   ok('and a host left with nothing is forgotten', !('q1:q' in last.INK));
   const noq = world({ noQ: true, INK: { 'q1:q': [1] } }); noq.act('undo');
@@ -230,18 +242,18 @@ head('handwriting on a note');
   body.fire('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 15, clientY: 25, preventDefault: () => prevented++ });
   ok('a finger on a note not writing is left to the text', !el.cls.has('writing') && prevented === 0 && !n.ink);
   body.fire('pointerdown', { pointerType: 'pen', pointerId: 2, clientX: 15.04, clientY: 25, preventDefault: () => prevented++ });
-  pad.fire('pointermove', { clientX: 30, clientY: 40 }); pad.fire('pointerup', {});
+  pad.fire('pointermove', { pointerId: 2, clientX: 30, clientY: 40 }); pad.fire('pointerup', { pointerId: 2 });
   ok('a Pencil on the note writes at once: the note is writing, its text read-only, the stroke kept to a tenth of a pixel and saved',
     el.cls.has('writing') && ta.readOnly === true && wb.attrs['aria-pressed'] === 'true' && prevented === 1 && pad.captured === 2 &&
     J(n.ink) === J([[5, 5, 20, 20]]) && w.saved.length === 1 && w.saved[0][0] === 'nk' && w.calls.includes('setPenSeen') && ub.hidden === false, J(n.ink));
-  body.fire('pointerdown', { pointerType: 'pen', pointerId: 3, clientX: 110, clientY: 120, preventDefault() {} }); pad.fire('pointerup', {});
+  body.fire('pointerdown', { pointerType: 'pen', pointerId: 3, clientX: 110, clientY: 120, preventDefault() {} }); pad.fire('pointerup', { pointerId: 3 });
   ok('written on, the note hides its placeholder', el.cls.has('inked'));
   ok('a dot is a stroke too', n.ink.length === 2 && J(n.ink[1]) === J([100, 100]));
   ub.fire('click');
   ok('undo takes the last stroke, and saves', n.ink.length === 1 && w.saved.length === 3);
   w.T.erase = true; body.fire('pointerdown', { pointerType: 'pen', pointerId: 4, clientX: 200, clientY: 200, preventDefault() {} });
   ok('the eraser away from a stroke rubs out nothing', n.ink.length === 1);
-  pad.fire('pointermove', { clientX: 17, clientY: 27 }); pad.fire('pointerup', {});
+  pad.fire('pointermove', { pointerId: 4, clientX: 17, clientY: 27 }); pad.fire('pointerup', { pointerId: 4 });
   ok('and across one rubs it out, and the note forgets it had any, saved', !('ink' in n) && ub.hidden === true && w.saved.length === 4);
   w.T.erase = false;
   const p = world({ penSeen: 1 }), m = { id: 'p' }; p.NOTES.q1 = [m];
@@ -253,7 +265,7 @@ head('handwriting on a note');
   const f = world(), k = { id: 'f' }; f.NOTES.q1 = [k];
   const e3 = f.R.buildSticky(f.card, 'q1', k, f.env), b3 = e3.querySelector('.sticky-body'); b3.getBoundingClientRect = () => ({ left: 0, top: 0 });
   e3.querySelector('.sticky-write').fire('click');
-  b3.fire('pointerdown', { pointerType: 'touch', pointerId: 6, clientX: 3, clientY: 4, preventDefault() {} }); e3.querySelector('.sticky-pad').fire('pointerup', {});
+  b3.fire('pointerdown', { pointerType: 'touch', pointerId: 6, clientX: 3, clientY: 4, preventDefault() {} }); e3.querySelector('.sticky-pad').fire('pointerup', { pointerId: 6 });
   e3.querySelector('.sticky-write').fire('click');
   ok('with no Pencil, the pen button lets a finger write, and a second tap goes back to typing', J(k.ink) === J([[3, 4]]) && !e3.cls.has('writing'));
 }
@@ -261,8 +273,49 @@ head('handwriting on a note');
 head('a note\'s arithmetic');
 {
   const R = world().R, r = { left: 100, right: 500, width: 400, height: 200 };
+  ok('a folded tab names the first text line, handwriting or an empty note',
+     R.tabLabel({ text: 'First\nSecond', ink: [[1, 2]] }) === 'First' &&
+     R.tabLabel({ ink: [[1, 2]] }) === 'Handwritten note' && R.tabLabel({ text: '', ink: [] }) === 'Empty note');
   ok('with no screen width known, a note keeps to its card', J(R.noteSpan(r, 0, 184)) === J({ lo: 0, hi: (400 - 184) / 400 }));
   ok('strokesNear finds a stroke by any of its points, within the radius and no further', J(R.strokesNear([[0, 0, 50, 50], [100, 100]], 52, 52, 3)) === '[0]' && J(R.strokesNear([[0, 0]], 10, 0, 9)) === '[]');
+}
+
+head('room for a note');
+{
+  const w = world(), R = w.R, r = w.card.getBoundingClientRect();
+  w.card.closest = s => s === '.reading-split .reading-columns' ? {} : null;
+  R.addSticky(w.env);
+  const n = w.NOTES.q1[0], last = (r.width - 184) / r.width;
+  const hd = R.buildSticky(w.card, 'q1', n, w.env).querySelector('.sticky-head');
+  const start = n.x;
+  hd.fire('pointerdown', { target: {}, pointerId: 1, clientX: 320, clientY: 60, preventDefault() {} });
+  hd.fire('pointermove', { clientX: 1500, clientY: 60 });
+  ok('the explanation column is off limits to both new and dragged notes',
+     R.notePlace(r, r.right, 0).x <= last && start <= last && n.x === last);
+  ok('a whole note plus the gap fits exactly in a free margin',
+     R.notePlace(r, r.right + 184 + 12, 0).x === (r.width + 12) / r.width);
+  const five = width => Array.from({ length: 5 }, (_, i) => R.notePlace(r, width, i));
+  ok('short cards wrap five notes without overlapping their paper',
+     [r.right, 992].every(right => {
+       const a = five(right);
+       return new Set(a.map(J)).size === 5 && a[2].y === a[0].y && Math.round((a[0].x - a[2].x) * r.width) === 196 &&
+         a.every((p, i) => a.slice(i + 1).every(q => Math.abs(p.x - q.x) * r.width >= 184 || Math.abs(p.y - q.y) * r.height >= 124)) &&
+         a.every(p => p.x >= 0 && p.x * r.width + r.left + 184 <= right);
+     }));
+  const p = world({ viewW: 820 }), stored = { x: 1.017, y: 0 };
+  p.card.getBoundingClientRect = () => ({ left: 20, right: 800, width: 780, height: 900 });
+  const el = p.R.buildSticky(p.card, 'q1', stored, p.env);
+  const left = () => 20 + Math.round(parseFloat(el.style.left) * 780 / 100);
+  const portrait = left();
+  p.ctx.document.documentElement.clientWidth = 1200;
+  p.ctx.document.querySelectorAll = () => [el];
+  p.ctx.fire('resize');
+  const wide = left();
+  p.ctx.document.documentElement.clientWidth = 820;
+  p.ctx.fire('orientationchange');
+  ok('a margin note stays reachable in portrait and returns to its stored position when widened',
+     portrait >= 8 && portrait + 184 <= 812 && wide === 20 + Math.round(1.017 * 780) &&
+     left() === portrait && stored.x === 1.017 && !p.saved.length);
 }
 
 head('a new note');
@@ -273,7 +326,7 @@ head('a new note');
   const narrow = world({ viewW: 600 }); narrow.R.addSticky(narrow.env); const nn = narrow.NOTES.q1[0];
   ok('and on the card\'s top right corner when it has none', nn && nn.x === (400 - 184 - 14) / 400 && Math.abs(nn.y - 8 / 200) < 1e-9, J(nn));
   ok('is saved, drawn onto a card with no notes yet, the rail told', w.saved[0][0] === 'nk' && w.calls.some(c => c.startsWith('attachNotes')) && w.calls.includes('refreshRail'));
-  ok('and focused', w.card.querySelector('.note-layer .sticky:last-child textarea').focused === true);
+  ok('and focused', w.card.querySelector('.note-layer .sticky:last-child').querySelector('textarea').focused === true);
   const l = world({ layer: true }); l.R.addSticky(l.env);
   ok('onto a card that has notes, drawn again', l.calls.some(c => c.startsWith('drawNotes')) && !l.calls.some(c => c.startsWith('attachNotes')));
   const none = world({ noQ: true }); none.R.addSticky(none.env);

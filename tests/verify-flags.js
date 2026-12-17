@@ -32,7 +32,7 @@ const fs = require('fs');
 const path = require('path');
 const { launch } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
-const { booted, onScreen, quiet, resized } = require('./_render.js');
+const { booted, onScreen, quiet, resized, settled } = require('./_render.js');
 const { blankComments } = require('./_source.js');
 
 const target = process.argv[2];
@@ -237,6 +237,98 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     ok('a sticky note was open with the keyboard in it', sticky && typed.focus === 'TEXTAREA', typed.focus);
     ok('an F typed into a sticky note is a letter in the note and is not the flag', typed.text === 'fish' && typed.flagged === 0, JSON.stringify(typed));
     await page.evaluate(() => document.activeElement.blur());
+  }
+  {
+    await settle();
+    const result = await page.evaluate(() => {
+      const note = document.querySelector('.note-layer .sticky'), pad = note.querySelector('.sticky-pad');
+      const ta = note.querySelector('textarea'), r = pad.getBoundingClientRect(), id = currentQ().id;
+      const writing = () => note.classList.contains('writing');
+      const send = (type, pointerType, pointerId, x) => pad.dispatchEvent(new PointerEvent('pointer' + type, {
+        bubbles: true, cancelable: true, pointerType, pointerId, clientX: r.left + x, clientY: r.top + 20,
+      }));
+      /* Synthetic pointers have no native capture. Send their events directly to the pad.
+         Snapshot each save because the store's memory copy shares the live note object. */
+      const clock = Date.now, save = RAIL_ENV.saveJSON;
+      let now = clock(), saved = [];
+      RAIL_ENV.saveJSON = (key, value) => {
+        if (key === NOTE_KEY) saved.push(JSON.stringify(value[id][0].ink || []));
+        return save(key, value);
+      };
+      pad.setPointerCapture = () => {};
+      Date.now = () => now;
+      try {
+        send('down', 'pen', 1, 10);
+        now += 5000;
+        send('move', 'pen', 1, 20);
+        const moved = penSeen === now;
+        send('down', 'mouse', 2, 90);
+        send('move', 'mouse', 2, 100);
+        send('up', 'mouse', 2, 100);
+        send('cancel', 'mouse', 2, 100);
+        send('move', 'pen', 1, 30);
+        now += 5000;
+        send('up', 'pen', 1, 30);
+        const stroke = JSON.parse(saved[0] || '[]');
+        const full = saved.length === 1 && stroke.length === 1 && stroke[0].length === 6 &&
+          stroke[0].every((v, i) => Math.abs(v - [10, 20, 20, 20, 30, 20][i]) < 1);
+        now += 4000;
+        send('down', 'touch', 3, 10);
+        const palm = moved && writing() && document.activeElement !== ta && saved.length === 1;
+        now++;
+        send('down', 'touch', 4, 10);
+        const typing = !writing() && document.activeElement === ta && !ta.readOnly;
+        send('down', 'pen', 5, 80);
+        send('cancel', 'pen', 5, 80);
+        const cancelled = saved.length === 1 && NOTES[id][0].ink.length === 1;
+        return { full, palm, typing, cancelled };
+      } finally {
+        delete pad.setPointerCapture;
+        Date.now = clock;
+        penSeen = 0;
+        RAIL_ENV.saveJSON = save;
+      }
+    });
+    ok('a second pointer cannot replace, extend or finish the first note stroke', result.full);
+    ok('a palm through four seconds after pen activity leaves the note writing without focus', result.palm);
+    ok('a finger after the palm window focuses the note for typing', result.typing);
+    ok('cancelling a note stroke discards it without saving', result.cancelled);
+
+    /* This drag goes through the browser's hit test with the writing button off. */
+    await page.evaluate(() => {
+      const note = document.querySelector('.note-layer .sticky');
+      if (note.classList.contains('writing')) note.querySelector('.sticky-write').click();
+      railMin(false);
+      document.querySelector('#rail [data-a="erase"]').click();
+      note.scrollIntoView({ block: 'center' });
+    });
+    await settle();
+    const pad = page.locator('.note-layer .sticky-pad');
+    const box = await pad.boundingBox();
+    const ready = await pad.evaluate(c => !c.closest('.sticky').classList.contains('writing') &&
+      getComputedStyle(c).pointerEvents === 'auto' && !!NOTES[currentQ().id][0].ink);
+    await page.mouse.move(box.x + 60, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 10, box.y + 20, { steps: 10 });
+    await page.mouse.up();
+    const erased = await page.evaluate(async () => {
+      const id = currentQ().id;
+      const flushed = await Store.flush();
+      const stored = await new Promise((resolve, reject) => {
+        const open = indexedDB.open('accsap12.store');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result, read = db.transaction('kv').objectStore('kv').get(NOTE_KEY);
+          read.onerror = () => reject(read.error);
+          read.onsuccess = () => resolve(read.result && read.result[id] && read.result[id][0]);
+          db.close();
+        };
+      });
+      railAction('erase');
+      railMin(true);
+      return flushed && !NOTES[id][0].ink && stored && !stored.ink;
+    });
+    ok('the rail eraser removes note ink with a mouse in typing mode', ready && erased);
   }
   {
     /* The x on a sticky note takes a press. The note's header captures the pointer so the note can be dragged, and a
@@ -879,6 +971,162 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     const mid = rows.find(r => r.w === 360);
     ok('at 360 px the four fit one row', new Set(mid.btns.map(b => b.t)).size <= 2 && Math.abs(mid.btns.find(b => /btn-next/.test(b.cls)).t - mid.flag.t) <= 3, JSON.stringify(mid.btns.map(b => [b.cls.split(' ')[1], b.t])));
     await resized(page, 834, 1194);
+  }
+
+  head('annotation tray and folding');
+  {
+    await resized(page, 1366, 1024);
+    await fresh();
+    await page.evaluate(() => updateDisplaySetting('pencil', 'on'));
+    await deal([A]);
+    await page.evaluate(() => { railMin(false); selectTool('pen'); buildRail(); syncInkMode(); });
+    await stilled();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await settle();
+    const tray = await page.evaluate(() => {
+      const nav = document.querySelector('nav[aria-label="Annotation tools"]');
+      if (!nav) return {};
+      const r = nav.getBoundingClientRect(), tools = [...nav.querySelectorAll('.tool')], sw = [...nav.querySelectorAll('button.sw')];
+      const last = document.querySelector('.opts .opt:last-child').getBoundingClientRect();
+      return {
+        box: tools.length === 6 && tools.every(b => b.offsetWidth === 52 && b.offsetHeight === 52 && b.offsetTop === tools[0].offsetTop) &&
+          Math.abs(r.left + r.right - innerWidth) < 1 && Math.round(innerHeight - r.bottom) === 16 && r.width > r.height,
+        state: tools.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.a).join() === 'pen' &&
+          tools[4].getAttribute('aria-disabled') === 'true' && sw.length === 5 && sw.every(b => b.offsetWidth === 30 && b.offsetHeight === 30 &&
+          b.getAttribute('aria-label') && b.getAttribute('aria-pressed') === String(b.dataset.c === T.color)),
+        clear: last.bottom < r.top && last.top >= 0 && getComputedStyle(document.documentElement).getPropertyValue('--rail-clear') === (nav.offsetHeight + 16) + 'px',
+      };
+    });
+    ok('the horizontal tray centres six 52px tools at the bottom', tray.box);
+    ok('the active pen and named swatches expose their state and an empty undo is disabled', tray.state);
+    ok('the last option scrolls above the measured tray', tray.clear);
+
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      railAction('pen');
+      const q = currentQ();
+      NOTES[q.id] = [{ id: 'first', text: 'First line\nSecond', ink: [[20, 50, 60, 50]], x: .05, y: .05, color: 'blue' },
+        { id: 'next', text: 'Second note', x: 1.017, y: .01, color: '' }];
+      saveJSON(NOTE_KEY, NOTES);
+      drawNotes(document.querySelector('.q-card'), q.id);
+      refreshRail();
+    });
+    await settle();
+    const first = page.locator('.note-layer .sticky').first();
+    const state = () => first.evaluate(el => ({
+      tab: el.querySelector('.sticky-tab').offsetHeight, label: el.querySelector('.sticky-tab').textContent,
+      active: document.activeElement.className, focus: document.activeElement === el.querySelector('textarea'),
+      open: el.querySelector('textarea').offsetHeight > 0, saved: NOTES[currentQ().id][0].folded,
+    }));
+    const old = await state();
+    ok('a legacy note opens as paper with four 40px header buttons when inked', old.open && !old.saved && await first.evaluate(el => {
+      const buttons = [...el.querySelectorAll('.sticky-head button')];
+      const fits = buttons.length === 4 && buttons.every(b => b.offsetWidth === 40 && b.offsetHeight === 40 && b.getAttribute('aria-label'));
+      return fits && el.querySelector('.sticky-head').offsetHeight === 40 && getComputedStyle(el.querySelector('textarea')).lineHeight === '28px';
+    }));
+    await first.locator('.sticky-fold').click();
+    const folded = await state();
+    await first.locator('.sticky-tab').click();
+    const opened = await state();
+    ok('a tap folds to the first line and another tap opens the textarea', folded.tab === 44 && folded.label === 'First line' &&
+       folded.saved === true && opened.open && opened.focus && opened.saved === undefined);
+    const keys = [];
+    for (const key of ['Enter', 'Space']) {
+      await page.keyboard.press('Escape');
+      const tab = await state();
+      await page.keyboard.press(key);
+      const paper = await state();
+      keys.push(tab.tab === 44 && tab.active === 'sticky-tab' && paper.open && paper.focus);
+    }
+    ok('Escape moves focus to the tab and Enter or Space returns it to the textarea', keys.every(Boolean));
+    await first.locator('.sticky-fold').click();
+    await page.evaluate(() => Store.flush());
+    await page.reload({ waitUntil: 'load' });
+    await booted(page);
+    await page.evaluate(() => Store.ready());
+    await deal([A]);
+    const restored = await state();
+    ok('the saved fold survives a reload while the neighbouring legacy note stays open',
+       restored.tab === 44 && restored.saved === true && await page.locator('.sticky').nth(1).locator('textarea').isVisible());
+    await resized(page, 834, 1194);
+    await stilled();
+    ok('the clamped margin note leaves the folded tab reachable', await page.evaluate(() => {
+      const tab = document.querySelector('.sticky-tab').getBoundingClientRect();
+      const note = document.querySelector('.sticky:last-child').getBoundingClientRect();
+      return tab.right <= note.left || tab.bottom <= note.top;
+    }));
+    await first.locator('.sticky-tab').click();
+    await first.locator('.sticky-x').click();
+    const beforeUndo = await page.evaluate(() => NOTES[currentQ().id].map(n => n.id));
+    await page.locator('.note-deleted button').click();
+    const afterUndo = await page.evaluate(() => NOTES[currentQ().id].map(n => n.id));
+    ok('the deletion toast restores a nonempty note at its original index', same(beforeUndo, ['next']) && same(afterUndo, ['first', 'next']));
+    await page.evaluate(() => { railMin(false); buildRail(); });
+    const badge = await page.evaluate(() => {
+      const title = document.querySelector('#rail [data-a="note"]').getAttribute('aria-label');
+      railMin(true);
+      const count = document.querySelector('#rail .note-count');
+      return title === 'Sticky note, 2 on this question' && count && count.textContent === '2';
+    });
+    ok('the note count follows the question in both tray states', badge);
+
+    const penStart = await page.evaluate(() => {
+      railMin(false);
+      const button = document.querySelector('#rail [data-a="note"]');
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'pen', pointerId: 9 }));
+      button.click();
+      const note = document.querySelector('.sticky:last-child');
+      const started = note.querySelector('.sticky-write').getAttribute('aria-pressed') === 'true' &&
+        document.activeElement !== note.querySelector('textarea');
+      note.querySelector('.sticky-x').click();
+      return started && !document.querySelector('.note-deleted');
+    });
+    ok('the Pencil starts a writing note without the keyboard and an empty deletion needs no toast', penStart);
+    await resized(page, 1366, 1024);
+    await page.evaluate(() => { updateDisplaySetting('layout', 'split'); selectOpt(currentQ().ci); });
+    await settled(page, () => !!document.querySelector('.reading-split .reveal-card'), { label: 'split explanation' });
+    await settle(); await stilled();
+    const split = await page.evaluate(() => {
+      const card = document.querySelector('.q-card').getBoundingClientRect();
+      const exp = document.querySelector('.reading-explanation').getBoundingClientRect();
+      const tabs = [...document.querySelectorAll('.sticky-tab')].map(t => t.getBoundingClientRect());
+      return tabs.length === 2 && tabs.every(t => t.height === 44 && t.left >= card.left && t.right <= card.right &&
+        t.top >= card.top && t.bottom <= card.bottom && t.right <= exp.left) &&
+        Math.round(tabs[1].top - tabs[0].bottom) === 8 && NOTES[currentQ().id].every(n => !('folded' in n));
+    });
+    ok('split reading stacks tabs inside the card without changing stored folds', split);
+    await page.evaluate(() => updateDisplaySetting('layout', 'focused'));
+    await settle();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await settle(); await stilled();
+    const contrasts = await page.evaluate(async () => {
+      const lum = values => values.slice(0, 3).map(v => +v / 255).map(v => v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4))
+        .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      const host = document.createElement('div'), id = currentQ().id, html = document.documentElement;
+      document.body.appendChild(host);
+      const results = [];
+      for (const mode of ['light', 'dark', 'auto']) {
+        if (mode === 'auto') html.removeAttribute('data-theme'); else html.dataset.theme = mode;
+        const notes = NOTE_COLORS.map(color => {
+          const el = buildSticky(host, id, { id: 'sample', color, x: 0, y: 0, ink: [[5, 5, 25, 5]] });
+          host.appendChild(el);
+          return el;
+        });
+        // buildSticky queues its initial canvas paint after insertion.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        for (const el of notes) {
+          const bg = lum(getComputedStyle(el).backgroundColor.match(/\d+/g));
+          const fg = lum(getComputedStyle(el.querySelector('textarea')).color.match(/\d+/g));
+          const rgba = Array.from(el.querySelector('canvas').getContext('2d').getImageData(10, 5, 1, 1).data);
+          results.push(rgba[3] === 255 && (mode === 'light' ? bg > fg : bg < fg) &&
+            [fg, lum(rgba)].every(l => (Math.max(l, bg) + .05) / (Math.min(l, bg) + .05) >= 4.5));
+          el.remove();
+        }
+      }
+      host.remove();
+      return results;
+    });
+    ok('text and pen colour contrast with all four papers in light, dark and Auto-dark', contrasts.length === 12 && contrasts.every(Boolean));
   }
 
   head('nothing threw, and no dialog opened');

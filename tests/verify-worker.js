@@ -1130,6 +1130,25 @@ head('role-aware AI quotas and authenticated session identity');
   ok('private study attribution receives the verified role and label without caching',
     profile.role === 'guest' && profile.owner === env.APEX_OWNER_LABEL && profile.email === 'fellow@example.org' &&
     attribution.headers.get('Cache-Control') === 'private, no-store');
+  /* Exercise the footer shipped by the private build against a real identity response.
+     Await the online refresh so the initial asynchronous lookup cannot win the race. */
+  const noQuotas = await worker.fetch(req('/api/apex/identity'), { ...env, APEX_OWNER_EMAIL: '' });
+  const user = await noQuotas.json();
+  const source = require('./_source.js').blankComments(require('fs').readFileSync(
+    require('path').resolve(__dirname, '../scripts/build-pwa.js'), 'utf8'));
+  const footer = source.match(/function showStudyAttribution\(\) \{[\s\S]*?\n\}\n/)[0];
+  const events = {}, label = {};
+  require('vm').runInNewContext(footer + '\nshowStudyAttribution();', {
+    document: {
+      body: { appendChild() {} }, addEventListener() {},
+      createElement: tag => tag === 'span' ? label : { style: {}, setAttribute() {}, appendChild() {} },
+    },
+    window: { addEventListener: (type, fn) => { events[type] = fn; } },
+    fetch: async url => url === '/api/apex/identity' && { ok: noQuotas.ok, json: async () => user },
+  });
+  await events.online();
+  ok('with role quotas off the verified identity has no role and still shows the study label',
+    user.role === undefined && label.textContent === env.APEX_OWNER_LABEL + ' · Authorized user: fellow@example.org · Private educational use');
   /* The identity endpoint is the one place a caller's role is read (the unused /api/apex/session, which answered the same
      question in a drifted shape, is gone: REVIEW-2026-12-14, Low). */
   const spoofed = await worker.fetch(req('/api/apex/identity', { headers: { 'cf-access-authenticated-user-email': 'owner@example.org' } }), env);

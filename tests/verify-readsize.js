@@ -18,7 +18,7 @@
  *     at 40, take a tap across 44 with nothing over them;
  *   · the pencil's rail, folded and open, keeps off Apex and its Send button in each of the ways Apex opens (a sheet, a
  *     split in portrait, a column in landscape), standing just above a sheet or a split and never under the top bar; on
- *     a phone on its side it waits under the sheet as it did; with Apex full screen it is put away; and open, with Apex
+ *     a phone on its side the sheet leaves room for it; with Apex full screen it is put away; and open, with Apex
  *     shut, it fits the screen on a phone, on an iPad on its side and in a short window, every tool reachable;
  *   · at Largest a word longer than its line breaks inside the stem, an option and the explanation;
  *   · a figure question on an iPad on its side, in a quiz or a mock block, draws the figure beside the stem, the first
@@ -315,7 +315,7 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
   }
 
   head('the pencil\'s rail and Apex, in each way Apex opens');
-  const LAYOUTS = [[390, 844, 'a sheet on a phone', 'above'], [667, 375, 'a sheet on a phone on its side', 'under'], [834, 1194, 'the lower half of an iPad in portrait', 'above'],
+  const LAYOUTS = [[390, 844, 'a sheet on a phone', 'above'], [667, 375, 'a sheet on a phone on its side', 'above'], [834, 1194, 'the lower half of an iPad in portrait', 'above'],
     [1024, 1366, 'the lower half of an iPad Pro in portrait', 'above'], [900, 700, 'a column beside the question in landscape', 'beside'], [1180, 820, 'a column on a wide iPad', 'beside']];
   for (const [w, h, how, where] of LAYOUTS) {
     const page = await open({ width: w, height: h }, { hasTouch: true, isMobile: true });
@@ -342,12 +342,8 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
           reachable: !!c && r.contains(c), gap: Math.round(ar.top - rr.bottom) };
       });
       const tag = w + 'x' + h + ', Apex as ' + how + ', the rail ' + (mini ? 'folded' : 'open') + ': ';
-      if (where === 'under') {
-        ok(tag + 'Send takes a tap anywhere on it, and the rail is not pushed under the top bar (it waits under the sheet)', settledAi && m.send && !m.overNav, JSON.stringify(m));
-      } else {
-        ok(tag + 'Send takes a tap anywhere on it, and the rail is on the screen, off Apex and off the top bar, where a tap reaches it', settledAi && m.send && m.inView && !m.overAi && !m.overNav && m.reachable, JSON.stringify(m));
-        if (where === 'above') ok(tag + 'it stands just above Apex, not far up the question', m.gap >= 0 && m.gap <= 80, String(m.gap));
-      }
+      ok(tag + 'Send takes a tap anywhere on it, and the rail is on the screen, off Apex and off the top bar, where a tap reaches it', settledAi && m.send && m.inView && !m.overAi && !m.overNav && m.reachable, JSON.stringify(m));
+      if (where === 'above') ok(tag + 'it stands just above Apex, not far up the question', m.gap >= 0 && m.gap <= 80, String(m.gap));
     }
     await page.context().close();
   }
@@ -370,7 +366,7 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
       const tools = [...r.querySelectorAll('button')].filter(b => b.offsetWidth);
       const reach = tools.map(b => { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const q = b.getBoundingClientRect(); const el = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!el && b.contains(el); });
       return { box: [rr.left, rr.top, rr.right, rr.bottom].map(Math.round), inView: rr.left >= 0 && rr.right <= innerWidth && rr.top >= 0 && rr.bottom <= innerHeight, tools: tools.length, reach: reach.filter(Boolean).length }; });
-    /* Six buttons since the simpler rail of December 2026 (put away, pen, highlighter, eraser, note, undo; src/ui/rail.js):
+    /* Six buttons since the simpler rail of December 2026 (pen, highlighter, eraser, note, undo, put away; src/ui/rail.js):
        fewer would mean the rail measured is not the one drawn. */
     ok(w + 'x' + h + ': the open rail is inside the screen, and every one of its tools can be reached and tapped', m.inView && m.tools >= 6 && m.reach === m.tools, JSON.stringify(m));
     await page.context().close();
@@ -385,7 +381,7 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
     const box = () => page.evaluate(() => { const a = document.getElementById('app').getBoundingClientRect(), n = document.querySelector('#navbar .nav').getBoundingClientRect();
       const c = document.querySelector('.q-card').getBoundingClientRect(), r = document.getElementById('rail');
       return { attr: document.documentElement.getAttribute('data-width'), app: Math.round(a.width), nav: Math.round(n.width), cardLeft: Math.round(c.left),
-        rail: r && r.offsetWidth ? Math.round(r.getBoundingClientRect().right) : null, vw: innerWidth }; });
+        rail: r && r.offsetWidth ? r.getBoundingClientRect().top : null, vw: innerWidth, last: document.querySelector('.opts .opt:last-child').getBoundingClientRect().toJSON() }; });
     const wide = await box();
     ok('by default the column is Wide: 1200px on a landscape iPad, the navbar with it', wide.attr === '2' && wide.app === 1200 && wide.nav === 1200, JSON.stringify(wide));
     await page.evaluate(() => openSettings());
@@ -405,8 +401,10 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
     await quiz(page);
     ok('after a reload it is still Narrow', (await box()).app === 720);
     await page.evaluate(() => setReadWidth(3));
+    await page.evaluate(() => document.querySelector('.opts .opt:last-child').scrollIntoView({ block: 'center' }));
+    await quiet(page);
     const full = await box();
-    ok('Full runs the column edge to edge, and the question still clears the pencil rail', full.attr === '3' && full.app >= full.vw - 2 && full.cardLeft >= 92 && (full.rail === null || full.rail < full.cardLeft), JSON.stringify(full));
+    ok('Full runs the column edge to edge, and the question still clears the pencil rail', full.attr === '3' && full.app >= full.vw - 2 && full.cardLeft >= 92 && full.rail !== null && full.last.top >= 0 && full.last.bottom < full.rail, JSON.stringify(full));
     await page.evaluate(() => setReadWidth(0));
     await page.evaluate(() => { goHome(); render(); });
     await onScreen(page, 'home', { marker: '.hero-h1' });

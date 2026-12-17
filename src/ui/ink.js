@@ -18,6 +18,8 @@
 (function (root) {
 'use strict';
 
+const PALM_MS=4000;
+
 function attach(host,key,env){
   if(!host||host.__ink)return;
   host.__ink=key; host.classList.add('ink-host');
@@ -51,7 +53,7 @@ function attach(host,key,env){
     cv.addEventListener('pointermove',move);
     cv.addEventListener('pointerup',end);
     cv.addEventListener('pointercancel',end);
-    cv.addEventListener('pointerleave',()=>{ if(cur)end(); });
+    cv.addEventListener('pointerleave',e=>{ if(cur)end(e); });
     if(typeof ResizeObserver!=='undefined'){
       host.__ro=new ResizeObserver(fit); host.__ro.observe(host);
     } else {
@@ -139,7 +141,7 @@ function attach(host,key,env){
       return true;
     }
     if(e.pointerType==='mouse') return true;
-    return Date.now()-env.penSeen()>4000;      // palm rejection while the Pencil is in use
+    return Date.now()-env.penSeen()>PALM_MS;      // palm rejection while the Pencil is in use
   }
   function down(e){
     env.disarmAutoMinimize();
@@ -168,8 +170,14 @@ function attach(host,key,env){
     if(onLive(cur)) drawCur(box());
     else if(had<2) redraw(); else paint(cur,box(),had);
   }
-  function end(){
-    if(cur&&cur.p.length){ strokes().push(env.simplifyStroke(cur)); env.saveInkSoon(); }
+  function end(e){
+    if(e.pointerType==='pen') env.setPenSeen(Date.now());
+    if(cur&&cur.p.length){
+      const stroke=env.simplifyStroke(cur);
+      strokes().push(stroke);
+      if(env.recordStroke) env.recordStroke(key,stroke);
+      env.saveInkSoon();
+    }
     cur=null; clearLive(); redraw(); env.refreshRail(); env.armAutoMinimize();
   }
 
@@ -257,6 +265,6 @@ function mount(env){
   env.syncInkMode();
 }
 
-root.Ink = { attach, hasMarkup, saveNow, saveSoon, flush, sweep, comp, repaintAll, mount };
+root.Ink = { PALM_MS, attach, hasMarkup, saveNow, saveSoon, flush, sweep, comp, repaintAll, mount };
 
 })(typeof window !== 'undefined' ? window : this);

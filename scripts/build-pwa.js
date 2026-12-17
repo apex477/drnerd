@@ -1155,7 +1155,7 @@ if (medicalAsset) {
   appCode = 'window.HERO_MEDICAL_ASSET=' + JSON.stringify(medicalPaths) + ';\n' + appCode;
 }
 // Keep the identity out of the cached shell, local storage and public builds.
-/* The attribution is one small line in the bottom-left corner, shown to an authorized user (a guest) only. The large
+/* The attribution is one small line in the bottom-left corner, shown to verified users unless identified as the owner. The large
    diagonal mark across the background is gone, and the owner sees no line at all: the owner's ask of December 2026
    ("remove my watermark from background"). */
 function showStudyAttribution() {
@@ -1180,7 +1180,7 @@ function showStudyAttribution() {
       if (!res.ok) return;
       const user = await res.json();
       if (current !== sequence || !user.email || document.hidden) return;
-      if (user.role !== 'guest') return;
+      if (user.role === 'owner') return;
       label.textContent = user.owner + ' · Authorized user: ' + user.email + ' · Private educational use';
     } catch (_) { /* Offline study stays available. */ }
   }

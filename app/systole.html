@@ -431,8 +431,10 @@ let T={tool:'pen',color:INK_COLORS[0],active:false,erase:false,
        // minimised by default — an unobtrusive floating pencil until tapped or the
        // Apple Pencil actually touches the glass (see attachInk's palm-rejection path)
        min:(()=>{try{const v=localStorage.getItem('accsap12.railmin');return v===null?true:v==='1';}catch(_){return true;}})(),
-       sizeKey:(()=>{try{return localStorage.getItem('accsap12.inksize')||'M';}catch(_){return 'M';}})(),
+       sizeKey:'M',
        autoMin:(()=>{try{return localStorage.getItem('accsap12.autominimize')==='1';}catch(_){return false;}})()};
+// The rail no longer has a size picker. Saved strokes still carry their own size.
+try{localStorage.removeItem('accsap12.inksize');}catch(_){}
 let autoMinTimer=null;
 /* The pen's own functions are src/ui/ink.js's and src/ui/rail.js's (E1, part 7i), handed PEN_ENV: the page's names, each asked for
    when used, autoMinTimer by getter and setter (verify-polish reads it from inside the page), and an arrow into each page name
@@ -460,6 +462,7 @@ let penSeen=0;                                    // Apple-Pencil detection
 @@SLOT[src:src/ui/ink.js]@@
 const INK_ENV={T:()=>T,ink:()=>INK,tools:()=>INK_TOOLS,hosts:()=>INK_HOSTS,fx:()=>PencilFX,penSeen:()=>penSeen,setPenSeen:v=>{ penSeen=v; },
   inkLib:()=>inkLib(),inkComp:c=>inkComp(c),fillOutline:(c,o)=>fillOutline(c,o),penOutline:(L,s,r,last)=>penOutline(L,s,r,last),
+  recordStroke:(key,stroke)=>Rail.recordStroke(key.slice(0,key.lastIndexOf(':')),{kind:'card',key,stroke}),
   roundPt:p=>roundPt(p),simplifyStroke:s=>simplifyStroke(s),saveInkSoon:()=>saveInkSoon(),refreshRail:()=>refreshRail(),
   armAutoMinimize:()=>armAutoMinimize(),disarmAutoMinimize:()=>disarmAutoMinimize(),railMin:v=>railMin(v),pencilOn:()=>pencilOn()};
 function attachInk(host,key){ return Ink.attach(host,key,INK_ENV); }

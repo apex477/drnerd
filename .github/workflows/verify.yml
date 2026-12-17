@@ -263,7 +263,7 @@ jobs:
         run: node tests/verify-figviewer-pure.js
       - name: connecting Apex - no message carries a key, the saved connection tested, another vendor's key refused, the models asked for and kept, nothing once Settings closes, and its markup with model names escaped (54 checks)
         run: node tests/verify-apexsetup-pure.js
-      - name: the pen's tool rail and sticky notes - put away not redrawn for nothing, every tool, colour and size, undo and clear only this question's, a note kept and dragged, each tool's palette (64 checks)
+      - name: annotation rail and sticky notes - tools, colours, undo, placement, dragging, typing and handwriting (82 checks)
         run: node tests/verify-rail-pure.js
       - name: the Brain page, live - never with reduced motion, thirty draws a second at most, paused while covered, sparks and flashes drawn, still under a finger, reading the layout the Brain page keeps (31 checks)
         run: node tests/verify-brainlive-pure.js
@@ -490,6 +490,27 @@ jobs:
           path: build/synthetic/
           if-no-files-found: error
           retention-days: 1
+      # Opt in with the annotation-screenshots marker in the PR description.
+      # Keep the comparison outside the build consumed by the browser shards.
+      - name: check out the comparison revision
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- annotation-screenshots -->')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: build/annotation-base
+          persist-credentials: false
+      - name: capture the annotation tray and chart tabs on synthetic questions
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- annotation-screenshots -->')
+        run: |
+          (cd build/annotation-base && node scripts/assemble-app.js ../synthetic/export.html --refs ../synthetic/refs --ref-images ../synthetic/refs-images --out ../annotation-base.html)
+          node tools/annotation-screenshots.js
+      - name: attach the iPad comparisons to the PR run
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- annotation-screenshots -->')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: annotation-review
+          path: build/annotation-review/*.png
+          if-no-files-found: error
 
   # Suite steps and runner rationale: ../../docs/BUILD.md#browser-shards.
   synthetic-browser:

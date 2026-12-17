@@ -129,7 +129,7 @@ html:not([data-palette="contrast"]) .feed-card.voice-card::after{opacity:.18}
   box-shadow:0 18px 44px rgba(2,8,23,.38);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:dockIn .4s var(--spring) both}
 /* While it runs, the tutor button and the annotation tools would sit under the dock: they step aside, and the
    quiz gains room at the bottom so its last button is never hidden behind it. */
-body.voice-on .ai-fab,body.voice-on .tool-rail{visibility:hidden}
+body.voice-on .ai-fab{visibility:hidden}
 body.voice-on #app{padding-bottom:104px}
 @keyframes dockIn{from{opacity:0;transform:translate(-50%,20px)}}
 .vd-orb{position:relative;flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--teal)}

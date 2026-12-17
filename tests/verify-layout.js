@@ -526,6 +526,7 @@ const sse = text => [
       setReadWidth(2);
       ['--sat', '--sab', '--sal', '--sar'].forEach(p => h.style.removeProperty(p));
       return {
+        centred: Math.round(rr.left + rr.right) === innerWidth,
         railTopGap: Math.round(rr.top - nr.bottom),
         railBottomGap: Math.round(innerHeight - rr.bottom),
         cardLeft: Math.round(card.left),
@@ -565,7 +566,7 @@ const sse = text => [
       };
     });
     ok('.tool-rail, Full reading padding, and .nav honour --sat/--sab/--sal/--sar and match #ai\'s portrait-split height',
-       railWide.railTopGap >= 11 && railWide.railBottomGap >= 31 &&
+       railWide.railTopGap >= 11 && railWide.railBottomGap === 20 && railWide.centred &&
        railWide.cardLeft >= 111 && railWide.cardRightGap >= 139 &&
        railPortrait.gapAboveAi >= 9 && railPortrait.gapAboveAi <= 12 &&
        railPortrait.railRightGap >= 47 && railPortrait.navLeft >= 15 && railPortrait.navRightGap >= 47,
