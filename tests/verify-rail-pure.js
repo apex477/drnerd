@@ -9,7 +9,7 @@
  * (December 2026): put away, pen, highlighter, eraser, sticky note and undo, the tool in hand marked, and the tool's colours
  * only while the pen or highlighter is in hand; no Auto, sizes, clear or badge. A colour takes the pen up in that colour.
  * Each button does what it says: put away and back, a second tap on the pen in hand puts it down, the eraser, a note, and
- * undo takes the last stroke from the question's most-marked host and nothing of another question's; Settings turns
+ * undo takes the last stroke from the question's last used host and nothing of another question's; Settings turns
  * auto-minimise on and off. A tool keeps the colour it last had. A note sits where it was put, keeps what is typed, is
  * deleted with its x, and is dragged by its head onto its card or into the margin beside it, within the screen, and kept
  * where it is dropped, but a press on one of its buttons is not a drag. A Pencil on a note writes on it at once; a finger
@@ -157,8 +157,17 @@ head('what each button does');
   ok('the eraser on, the tools active with it, and off again', erasing && er.T.erase === false);
   const note = world(); note.act('note');
   ok('a note is added', note.NOTES.q1 && note.NOTES.q1.length === 1);
-  const ink = world({ INK: { 'q1:x': [1, 2, 3], 'q1:q': [1, 2], 'q2:q': [1, 2, 3, 4] } }); ink.act('undo');
-  ok('undo takes the last stroke from the question\'s most-marked host, nothing of another question\'s', J(ink.INK['q1:x']) === '[1,2]' && J(ink.INK['q1:q']) === '[1,2]' && ink.INK['q2:q'].length === 4 && ink.calls.includes('saveSoon') && ink.calls.includes('repaint'));
+  const ink = world({ INK: { 'q1:x': [1, 2, 3], 'q1:q': [1, 2, 3, 4], 'q2:q': [1, 2, 3, 4] } }); ink.R.recordStroke('q1', { kind: 'card', key: 'q1:x', stroke: 3 }); ink.act('undo');
+  ok('undo takes the last stroke from the question\'s last used host, nothing of another question\'s', J(ink.INK['q1:x']) === '[1,2]' && J(ink.INK['q1:q']) === '[1,2,3,4]' && ink.INK['q2:q'].length === 4 && ink.calls.includes('saveSoon') && ink.calls.includes('repaint'));
+  const first = { p: [1] }, second = [1, 2], sticky = { id: 's', ink: [second] };
+  const mixed = world({ INK: { 'q1:q': [first], 'q2:q': [first] }, NOTES: { q1: [sticky] } });
+  mixed.R.recordStroke('q1', { kind: 'card', key: 'q1:q', stroke: first });
+  mixed.R.recordStroke('q1', { kind: 'note', note: sticky, stroke: second });
+  mixed.act('undo');
+  const removedNote = !sticky.ink && mixed.INK['q1:q'] && mixed.INK['q1:q'][0] === first && mixed.saved.length === 1;
+  mixed.act('undo');
+  ok('undo removes the newer note stroke before the card stroke on this question',
+     removedNote && !mixed.INK['q1:q'] && mixed.INK['q2:q'].length === 1 && mixed.calls.includes('saveSoon'));
   const last = world({ INK: { 'q1:q': [1] } }); last.act('undo');
   ok('and a host left with nothing is forgotten', !('q1:q' in last.INK));
   const noq = world({ noQ: true, INK: { 'q1:q': [1] } }); noq.act('undo');

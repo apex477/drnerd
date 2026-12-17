@@ -172,7 +172,12 @@ function attach(host,key,env){
   }
   function end(e){
     if(e.pointerType==='pen') env.setPenSeen(Date.now());
-    if(cur&&cur.p.length){ strokes().push(env.simplifyStroke(cur)); env.saveInkSoon(); }
+    if(cur&&cur.p.length){
+      const stroke=env.simplifyStroke(cur);
+      strokes().push(stroke);
+      if(env.recordStroke) env.recordStroke(key,stroke);
+      env.saveInkSoon();
+    }
     cur=null; clearLive(); redraw(); env.refreshRail(); env.armAutoMinimize();
   }
 

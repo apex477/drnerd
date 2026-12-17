@@ -11,7 +11,7 @@
                                   December 2026 for a simpler rail: Auto moved to Settings, the sizes and clear went). A
                                   colour picks the tool's colour and takes the pen up.
      railAction(a, env)           what each button does: put away and bring back, pen and highlighter (a second tap puts it
-                                  down), the eraser, a note, and undo (the last stroke of the question's most-marked host);
+                                  down), the eraser, a note, and undo (the latest stroke on the question or a note);
                                   then the rail is drawn again.
      setAutoMin(v, env)           Settings' auto-minimise, kept, and its timer armed or stopped.
      selectTool(t, env)           a tool picked keeps the colour each tool last had.
@@ -111,7 +111,44 @@ function strokesNear(ink,x,y,rad){
   (ink||[]).forEach((s,i)=>{ for(let k=0;k<s.length;k+=2){ const dx=s[k]-x, dy=s[k+1]-y; if(dx*dx+dy*dy<=r2){ out.push(i); break; } } });
   return out;
 }
-function notePad(el,n,env){
+/* Only the current session knows the order across hosts. Keep references to strokes,
+   so local undo, erasing, deleting a note or restoring a backup cannot undo a different
+   stroke. Older data has an order within each layer only. */
+const actions=new Map();
+function recordStroke(qid,action){
+  if(!actions.has(qid)) actions.set(qid,[]);
+  actions.get(qid).push(action);
+}
+function undoTarget(qid,env){
+  const notes=env.NOTES()[qid]||[], ink=env.INK(), stack=actions.get(qid);
+  while(stack&&stack.length){
+    const a=stack[stack.length-1];
+    const strokes=a.kind==='card'?ink[a.key]:notes.includes(a.note)&&a.note.ink;
+    if(strokes&&strokes[strokes.length-1]===a.stroke) return a;
+    stack.pop();
+  }
+  const key=Object.keys(ink).reverse().find(k=>k.startsWith(qid+':')&&ink[k].length);
+  if(key) return {kind:'card',key};
+  const note=notes.slice().reverse().find(n=>n.ink&&n.ink.length);
+  return note?{kind:'note',note}:null;
+}
+function undoStroke(qid,env){
+  const a=undoTarget(qid,env);
+  if(!a) return;
+  if(a.kind==='note'){
+    a.note.ink.pop();
+    if(!a.note.ink.length) delete a.note.ink;
+    env.saveJSON(env.NOTE_KEY(),env.NOTES());
+  }else{
+    const strokes=env.INK()[a.key];
+    strokes.pop();
+    if(!strokes.length) delete env.INK()[a.key];
+    env.saveInkSoon();
+  }
+  env.repaintAll();
+}
+
+function notePad(el,qid,n,env){
   const body=el.querySelector('.sticky-body'), pad=el.querySelector('.sticky-pad'), ta=el.querySelector('textarea');
   const wbtn=el.querySelector('.sticky-write'), ubtn=el.querySelector('.sticky-undo');
   const save=()=>env.saveJSON(env.NOTE_KEY(),env.NOTES());
@@ -148,9 +185,11 @@ function notePad(el,n,env){
     if(e.pointerId!==pointer) return;
     markPen(e);
     pointer=null;
-    if(erasing){ erasing=false; save(); return; }
+    if(erasing){ erasing=false; save(); env.refreshRail(); return; }
     if(e.type==='pointercancel'){ live=null; paint(); return; }
-    (n.ink=n.ink||[]).push(live); live=null; save(); paint(); showUndo(); env.refreshRail();
+    (n.ink=n.ink||[]).push(live);
+    recordStroke(qid,{kind:'note',note:n,stroke:live});
+    live=null; save(); paint(); showUndo(); env.refreshRail();
   };
   body.addEventListener('pointerdown',e=>{
     const touch=e.pointerType==='touch';
@@ -173,7 +212,7 @@ function notePad(el,n,env){
   });
   pad.addEventListener('pointerup',end); pad.addEventListener('pointercancel',end);
   if(wbtn) wbtn.addEventListener('click',()=>{ setWriting(!writing); if(!writing&&ta.focus) ta.focus(); });
-  if(ubtn) ubtn.addEventListener('click',()=>{ if(!n.ink||!n.ink.length) return; n.ink.pop(); if(!n.ink.length) delete n.ink; save(); paint(); showUndo(); });
+  if(ubtn) ubtn.addEventListener('click',()=>{ if(!n.ink||!n.ink.length) return; n.ink.pop(); if(!n.ink.length) delete n.ink; save(); paint(); showUndo(); env.refreshRail(); });
   showUndo();
   return {paint, setWriting, writing:()=>writing};
 }
@@ -200,7 +239,7 @@ function buildSticky(host,qid,n,env){
     <div class="sticky-body"><textarea rows="3" placeholder="Type, or write with the pen…"></textarea><canvas class="sticky-pad" aria-hidden="true"></canvas></div>`;
   const ta=el.querySelector('textarea');
   ta.value=n.text||'';
-  const pad=notePad(el,n,env);
+  const pad=notePad(el,qid,n,env);
   const grow=()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'; pad.paint();};
   ta.addEventListener('input',()=>{ n.text=ta.value; grow(); env.saveJSON(env.NOTE_KEY(),env.NOTES()); });
   setTimeout(grow,0);
@@ -307,10 +346,7 @@ function railAction(a,env){
   else if(a==='note'){ addSticky(env); }
   else if(a==='undo'){
     const q=env.currentQ(); if(!q)return;
-    const keys=Object.keys(env.INK()).filter(k=>k.startsWith(q.id+':'));
-    let best=null,bt=-1;
-    keys.forEach(k=>{ const s=env.INK()[k]; if(s.length&&s.length>bt){bt=s.length;best=k;} });
-    if(best){ env.INK()[best].pop(); if(!env.INK()[best].length)delete env.INK()[best]; env.saveInkSoon(); env.repaintAll(); }
+    undoStroke(q.id,env);
   }
   buildRail(env); env.syncInkMode(); env.armAutoMinimize();
 }
@@ -377,6 +413,6 @@ function syncRailShown(env){
   if(!env.pencilOn()&&(env.T().active||env.T().erase)){ env.T().active=false; env.T().erase=false; env.syncInkMode(); env.buildRail(); }
 }
 
-root.Rail = { buildRail, railAction, selectTool, setAutoMin, buildSticky, addSticky, palette, noteSpan, notePlace, strokesNear, armAutoMinimize, disarmAutoMinimize, railMin, attachNotes, drawNotes, refreshRail, syncInkMode, pencilOn, syncRailShown };
+root.Rail = { recordStroke, buildRail, railAction, selectTool, setAutoMin, buildSticky, addSticky, palette, noteSpan, notePlace, strokesNear, armAutoMinimize, disarmAutoMinimize, railMin, attachNotes, drawNotes, refreshRail, syncInkMode, pencilOn, syncRailShown };
 
 })(typeof window !== 'undefined' ? window : this);

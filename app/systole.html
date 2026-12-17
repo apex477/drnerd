@@ -462,6 +462,7 @@ let penSeen=0;                                    // Apple-Pencil detection
 @@SLOT[src:src/ui/ink.js]@@
 const INK_ENV={T:()=>T,ink:()=>INK,tools:()=>INK_TOOLS,hosts:()=>INK_HOSTS,fx:()=>PencilFX,penSeen:()=>penSeen,setPenSeen:v=>{ penSeen=v; },
   inkLib:()=>inkLib(),inkComp:c=>inkComp(c),fillOutline:(c,o)=>fillOutline(c,o),penOutline:(L,s,r,last)=>penOutline(L,s,r,last),
+  recordStroke:(key,stroke)=>Rail.recordStroke(key.slice(0,key.lastIndexOf(':')),{kind:'card',key,stroke}),
   roundPt:p=>roundPt(p),simplifyStroke:s=>simplifyStroke(s),saveInkSoon:()=>saveInkSoon(),refreshRail:()=>refreshRail(),
   armAutoMinimize:()=>armAutoMinimize(),disarmAutoMinimize:()=>disarmAutoMinimize(),railMin:v=>railMin(v),pencilOn:()=>pencilOn()};
 function attachInk(host,key){ return Ink.attach(host,key,INK_ENV); }
