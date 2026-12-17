@@ -581,6 +581,7 @@ const LOADER = `<script>
        and the page will not loop. sessionStorage rather than a variable
        because the reload itself discards variables. */
     var hadController = !!navigator.serviceWorker.controller;
+    try{ sessionStorage.removeItem('accsap12.swreloaded'); }catch(_){}
     navigator.serviceWorker.addEventListener('controllerchange', function(){
       /* controllerchange ALSO fires on the very first install, when there was
          no controller to be stale — reloading there would be a pointless

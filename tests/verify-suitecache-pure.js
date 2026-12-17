@@ -557,7 +557,7 @@ head('the tracer changes nothing about what it watches, and watches every call t
 
   /* every watched call leaves its record */
   const EXPECT = {
-    read: { fs: ['readFileSync', 'readFile', 'createReadStream', 'copyFileSync', 'copyFile', 'openAsBlob', 'openSync', 'open'], promises: ['readFile', 'copyFile', 'open'] },
+    read: { fs: ['readFileSync', 'readFile', 'createReadStream', 'copyFileSync', 'copyFile', 'openAsBlob', ...(typeof fs.openAsBlobSync === 'function' ? ['openAsBlobSync'] : []), 'openSync', 'open'], promises: ['readFile', 'copyFile', 'open'] },
     tree: { fs: ['cpSync', 'cp'], promises: ['cp'] },
     list: { fs: ['readdirSync', 'readdir', 'opendirSync', 'opendir'], promises: ['readdir', 'opendir'] },
     stat: { fs: ['statSync', 'lstatSync', 'stat', 'lstat', 'existsSync', 'exists', 'accessSync', 'access', 'realpathSync', 'realpath', 'readlinkSync', 'readlink'], promises: ['stat', 'lstat', 'access', 'realpath', 'readlink'] },
@@ -567,7 +567,7 @@ head('the tracer changes nothing about what it watches, and watches every call t
   ok('the calls this test makes are the calls the tracer table lists', same(wanted('fs'), TR.WATCHED.fs) && same(wanted('promises'), TR.WATCHED.promises), 'test: ' + wanted('fs').length + '+' + wanted('promises').length + ', tracer: ' + TR.WATCHED.fs.length + '+' + TR.WATCHED.promises.length);
   const CALL = {
     fs: { readFileSync: 'fs.readFileSync(P)', readFile: 'fs.readFile(P, () => {})', createReadStream: "fs.createReadStream(P).on('error', () => {}).destroy()",
-      copyFileSync: 'fs.copyFileSync(P, O)', copyFile: 'fs.copyFile(P, O, () => {})', openAsBlob: 'fs.openAsBlob(P).catch(() => {})', openSync: "fs.closeSync(fs.openSync(P, 'r'))", open: "fs.open(P, 'r', (e, fd) => { if (fd) fs.close(fd, () => {}); })",
+      copyFileSync: 'fs.copyFileSync(P, O)', copyFile: 'fs.copyFile(P, O, () => {})', openAsBlob: 'fs.openAsBlob(P).catch(() => {})', openAsBlobSync: 'fs.openAsBlobSync(P)', openSync: "fs.closeSync(fs.openSync(P, 'r'))", open: "fs.open(P, 'r', (e, fd) => { if (fd) fs.close(fd, () => {}); })",
       cpSync: 'fs.cpSync(P, O, { recursive: true })', cp: 'fs.cp(P, O, { recursive: true }, () => {})',
       readdirSync: 'fs.readdirSync(P)', readdir: 'fs.readdir(P, () => {})', opendirSync: 'fs.opendirSync(P).closeSync()', opendir: 'fs.opendir(P, (e, d) => { if (d) d.close(() => {}); })',
       statSync: 'fs.statSync(P)', lstatSync: 'fs.lstatSync(P)', stat: 'fs.stat(P, () => {})', lstat: 'fs.lstat(P, () => {})', existsSync: 'fs.existsSync(P)', exists: 'fs.exists(P, () => {})',
