@@ -263,7 +263,7 @@ jobs:
         run: node tests/verify-figviewer-pure.js
       - name: connecting Apex - no message carries a key, the saved connection tested, another vendor's key refused, the models asked for and kept, nothing once Settings closes, and its markup with model names escaped (54 checks)
         run: node tests/verify-apexsetup-pure.js
-      - name: the pen's tool rail and sticky notes - put away not redrawn for nothing, every tool, colour and size, undo and clear only this question's, a note kept and dragged, each tool's palette (64 checks)
+      - name: annotation rail and sticky notes - tools, colours, undo, placement, dragging, typing and handwriting (80 checks)
         run: node tests/verify-rail-pure.js
       - name: the Brain page, live - never with reduced motion, thirty draws a second at most, paused while covered, sparks and flashes drawn, still under a finger, reading the layout the Brain page keeps (31 checks)
         run: node tests/verify-brainlive-pure.js
