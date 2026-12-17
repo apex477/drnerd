@@ -376,6 +376,17 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     await settled(p, () => { const b = document.querySelector('#aiSession .sb-brain'); return !!b && b.getBoundingClientRect().width > 0; }, { label: 'the session row to open on the brain' }).catch(() => {});
     ok('the row, tapped, opens on the brain, and says so', await p.evaluate(() => { const r = document.querySelector('#aiSession .sb-row'), b = document.querySelector('#aiSession .sb-brain');
       return !!r && r.getAttribute('aria-expanded') === 'true' && !!b && b.getBoundingClientRect().width > 0 && document.activeElement === r; }));
+    /* Apex slides open (#ai's flex-basis transition) and the brain re-centres as it widens. A point measured mid-slide is
+       clicked where another point has since moved to, so wait until no transition runs inside Apex and the first point
+       has held still for a frame. A precondition: it fails as a wait, never as the check below. */
+    await settled(p, () => {
+      const ai = document.getElementById('ai'), d = document.querySelector('#aiSession .sb-brain .sb-dot');
+      if (!ai || !d) return false;
+      if (ai.getAnimations({ subtree: true }).some(x => x.playState === 'running' && x instanceof CSSTransition)) return false;
+      const r = d.getBoundingClientRect(), at = r.left + ',' + r.top, still = window.__sbDotAt === at;
+      window.__sbDotAt = at;
+      return still;
+    }, { label: 'Apex to finish opening, so the point is clicked where it was measured' });
     const dot = await p.evaluate(() => { const c = document.querySelectorAll('#aiSession .sb-brain .sb-dot')[0].getBoundingClientRect(); return { x: c.left + c.width / 2, y: c.top + c.height / 2 }; });
     await p.mouse.click(dot.x, dot.y);
     const picked = await p.evaluate(() => (document.querySelector('#aiSession .sb-picked-t') || {}).textContent || '');
