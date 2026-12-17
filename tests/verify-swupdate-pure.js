@@ -216,14 +216,45 @@ head('(e) the first install is not an update');
      as another first install and a genuine update is never picked up. */
   ok('setting the flag on the way out, so a later update is still an update',
      /if\(!hadController\) \{ hadController = true;/.test(LOADER));
-  /* And the loop guard, which is what makes reloading safe to ship at all. */
-  ok('a genuine takeover reloads exactly once per tab',
-     /sessionStorage\.getItem\('accsap12\.swreloaded'\)\) return;/.test(LOADER)
-     && /sessionStorage\.setItem\('accsap12\.swreloaded','1'\);/.test(LOADER));
-  ok('and no sessionStorage means no reload, rather than an unguarded one',
-     /\}catch\(_\)\{ return; \}/.test(LOADER));
-  ok('the reload guard clears after the updated app starts',
-     /sessionStorage\.removeItem\('accsap12\.swreloaded'\)/.test(LOADER));
+  /* And the loop guard, which is what makes reloading safe to ship at all.
+     Driven, not read: the handler's own text runs against a stand-in worker,
+     tab storage and clock, and a reload is counted, then the page is started
+     again on the same tab storage, as location.reload() would. A guard
+     cleared at start-up passed a text check while letting the loop through. */
+  const block = (LOADER.match(/var hadController[\s\S]*?\n    \}\);\n/) || [''])[0];
+  ok('the takeover handler was found in the loader', block.length > 200, block.length + ' characters');
+  const tab = (opts = {}) => {
+    const store = {}, t = { now: 0, reloads: 0, listeners: [] };
+    const storage = opts.noStorage ? { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } }
+      : { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+    t.boot = controlled => {
+      t.listeners = [];
+      const nav = { serviceWorker: { controller: controlled ? {} : null, addEventListener: (type, fn) => { if (type === 'controllerchange') t.listeners.push(fn); } } };
+      new Function('navigator', 'sessionStorage', 'location', 'Date', block)(nav, storage, { reload: () => { t.reloads++; } }, { now: () => t.now });
+    };
+    t.takeover = () => t.listeners.forEach(fn => fn());
+    return t;
+  };
+  {
+    const t = tab(); t.now = 1e12; t.boot(true); t.takeover();
+    ok('a genuine takeover reloads once', t.reloads === 1, String(t.reloads));
+    t.now += 500; t.boot(true); t.takeover();
+    ok('and the reloaded page, taken over again at once, does not reload: no loop', t.reloads === 1, String(t.reloads));
+    t.now += 5000; t.boot(true); t.takeover(); t.now += 20000; t.takeover();
+    ok('nor while takeovers keep coming inside the gap', t.reloads === 1, String(t.reloads));
+    t.now += 31000; t.takeover();
+    ok('a later update in the same tab, after the gap, reloads again', t.reloads === 2, String(t.reloads));
+  }
+  {
+    const t = tab(); t.now = 1e12; t.boot(false); t.takeover();
+    ok('the first install does not reload', t.reloads === 0, String(t.reloads));
+    t.takeover();
+    ok('and the next takeover in that page is an update', t.reloads === 1, String(t.reloads));
+  }
+  {
+    const t = tab({ noStorage: true }); t.now = 1e12; t.boot(true); t.takeover();
+    ok('and no sessionStorage means no reload, rather than an unguarded one', t.reloads === 0, String(t.reloads));
+  }
 }
 
 head('the build cannot ship a pair this would reject');
