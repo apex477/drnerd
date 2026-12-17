@@ -239,6 +239,98 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     await page.evaluate(() => document.activeElement.blur());
   }
   {
+    await settle();
+    const result = await page.evaluate(() => {
+      const note = document.querySelector('.note-layer .sticky'), pad = note.querySelector('.sticky-pad');
+      const ta = note.querySelector('textarea'), r = pad.getBoundingClientRect(), id = currentQ().id;
+      const writing = () => note.classList.contains('writing');
+      const send = (type, pointerType, pointerId, x) => pad.dispatchEvent(new PointerEvent('pointer' + type, {
+        bubbles: true, cancelable: true, pointerType, pointerId, clientX: r.left + x, clientY: r.top + 20,
+      }));
+      /* Synthetic pointers have no native capture. Send their events directly to the pad.
+         Snapshot each save because the store's memory copy shares the live note object. */
+      const clock = Date.now, save = RAIL_ENV.saveJSON;
+      let now = clock(), saved = [];
+      RAIL_ENV.saveJSON = (key, value) => {
+        if (key === NOTE_KEY) saved.push(JSON.stringify(value[id][0].ink || []));
+        return save(key, value);
+      };
+      pad.setPointerCapture = () => {};
+      Date.now = () => now;
+      try {
+        send('down', 'pen', 1, 10);
+        now += 5000;
+        send('move', 'pen', 1, 20);
+        const moved = penSeen === now;
+        send('down', 'mouse', 2, 90);
+        send('move', 'mouse', 2, 100);
+        send('up', 'mouse', 2, 100);
+        send('cancel', 'mouse', 2, 100);
+        send('move', 'pen', 1, 30);
+        now += 5000;
+        send('up', 'pen', 1, 30);
+        const stroke = JSON.parse(saved[0] || '[]');
+        const full = saved.length === 1 && stroke.length === 1 && stroke[0].length === 6 &&
+          stroke[0].every((v, i) => Math.abs(v - [10, 20, 20, 20, 30, 20][i]) < 1);
+        now += 4000;
+        send('down', 'touch', 3, 10);
+        const palm = moved && writing() && document.activeElement !== ta && saved.length === 1;
+        now++;
+        send('down', 'touch', 4, 10);
+        const typing = !writing() && document.activeElement === ta && !ta.readOnly;
+        send('down', 'pen', 5, 80);
+        send('cancel', 'pen', 5, 80);
+        const cancelled = saved.length === 1 && NOTES[id][0].ink.length === 1;
+        return { full, palm, typing, cancelled };
+      } finally {
+        delete pad.setPointerCapture;
+        Date.now = clock;
+        penSeen = 0;
+        RAIL_ENV.saveJSON = save;
+      }
+    });
+    ok('a second pointer cannot replace, extend or finish the first note stroke', result.full);
+    ok('a palm through four seconds after pen activity leaves the note writing without focus', result.palm);
+    ok('a finger after the palm window focuses the note for typing', result.typing);
+    ok('cancelling a note stroke discards it without saving', result.cancelled);
+
+    /* This drag goes through the browser's hit test with the writing button off. */
+    await page.evaluate(() => {
+      const note = document.querySelector('.note-layer .sticky');
+      if (note.classList.contains('writing')) note.querySelector('.sticky-write').click();
+      railMin(false);
+      document.querySelector('#rail [data-a="erase"]').click();
+      note.scrollIntoView({ block: 'center' });
+    });
+    await settle();
+    const pad = page.locator('.note-layer .sticky-pad');
+    const box = await pad.boundingBox();
+    const ready = await pad.evaluate(c => !c.closest('.sticky').classList.contains('writing') &&
+      getComputedStyle(c).pointerEvents === 'auto' && !!NOTES[currentQ().id][0].ink);
+    await page.mouse.move(box.x + 60, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 10, box.y + 20, { steps: 10 });
+    await page.mouse.up();
+    const erased = await page.evaluate(async () => {
+      const id = currentQ().id;
+      const flushed = await Store.flush();
+      const stored = await new Promise((resolve, reject) => {
+        const open = indexedDB.open('accsap12.store');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result, read = db.transaction('kv').objectStore('kv').get(NOTE_KEY);
+          read.onerror = () => reject(read.error);
+          read.onsuccess = () => resolve(read.result && read.result[id] && read.result[id][0]);
+          db.close();
+        };
+      });
+      railAction('erase');
+      railMin(true);
+      return flushed && !NOTES[id][0].ink && stored && !stored.ink;
+    });
+    ok('the rail eraser removes note ink with a mouse in typing mode', ready && erased);
+  }
+  {
     /* The x on a sticky note takes a press. The note's header captures the pointer so the note can be dragged, and a
        header that captured a press that began on the x sent the release to itself: no click reached the x, which
        answered a script's b.click() and nothing a hand did. These presses go through the browser's own hit test, as a

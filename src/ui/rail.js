@@ -95,9 +95,9 @@ if(root.addEventListener){
 const noteObserver=root.ResizeObserver&&new root.ResizeObserver(reflowNotes);
 
 /* Handwriting on a note. A stroke is a flat list of points [x0,y0,x1,y1,…] in CSS pixels from the note's body's top left,
-   to a tenth of a pixel, kept in the note's own ink and saved with it. A Pencil that touches the note writes; a finger
-   types, once a Pencil has been seen (a palm is a touch too); with no Pencil, the note's pen button turns writing on and off
-   for a finger or a mouse. The eraser picked on the rail rubs out a stroke it crosses. */
+   to a tenth of a pixel, kept in the note's own ink and saved with it. One pointer owns a stroke until lifted or
+   cancelled. A Pencil writes at once. Touch waits until the Pencil has been idle for the palm window, then types.
+   Without a Pencil the pen button lets a finger or mouse write. The rail eraser works in either mode. */
 function drawNoteStroke(g,s){
   if(!s||s.length<2) return;
   g.beginPath(); g.moveTo(s[0],s[1]);
@@ -115,7 +115,7 @@ function notePad(el,n,env){
   const body=el.querySelector('.sticky-body'), pad=el.querySelector('.sticky-pad'), ta=el.querySelector('textarea');
   const wbtn=el.querySelector('.sticky-write'), ubtn=el.querySelector('.sticky-undo');
   const save=()=>env.saveJSON(env.NOTE_KEY(),env.NOTES());
-  let writing=false, live=null, erasing=false;
+  let writing=false, live=null, erasing=false, pointer=null;
   const paint=()=>{
     const w=body.clientWidth, h=body.clientHeight; if(!w||!h||!pad.getContext) return;
     const d=(typeof window!=='undefined'&&window.devicePixelRatio)||1, W=Math.round(w*d), H=Math.round(h*d);
@@ -136,27 +136,40 @@ function notePad(el,n,env){
   const at=e=>{ const r=body.getBoundingClientRect(); return [Math.round((e.clientX-r.left)*10)/10, Math.round((e.clientY-r.top)*10)/10]; };
   const rub=p=>{ const hit=strokesNear(n.ink,p[0],p[1],10); if(!hit.length) return;
     n.ink=n.ink.filter((_,i)=>hit.indexOf(i)<0); if(!n.ink.length) delete n.ink; paint(); showUndo(); };
+  const markPen=e=>{ if(e.pointerType==='pen') env.setPenSeen(); };
   const begin=e=>{
-    if(pad.setPointerCapture) pad.setPointerCapture(e.pointerId);
+    pointer=e.pointerId;
+    if(pad.setPointerCapture) pad.setPointerCapture(pointer);
     const p=at(e); erasing=!!env.T().erase;
     if(erasing){ rub(p); return; }
     live=p; paint();
   };
-  const end=()=>{
+  const end=e=>{
+    if(e.pointerId!==pointer) return;
+    markPen(e);
+    pointer=null;
     if(erasing){ erasing=false; save(); return; }
-    if(!live) return;
+    if(e.type==='pointercancel'){ live=null; paint(); return; }
     (n.ink=n.ink||[]).push(live); live=null; save(); paint(); showUndo(); env.refreshRail();
   };
   body.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='pen'){ if(typeof env.setPenSeen==='function') env.setPenSeen(); if(!writing) setWriting(true); e.preventDefault(); begin(e); return; }
-    if(!writing) return;
-    /* A finger, once a Pencil has been seen, is a hand that means to type, or a palm. */
-    if(e.pointerType==='touch'&&env.penSeen()){ setWriting(false); if(ta.focus) ta.focus(); return; }
+    const touch=e.pointerType==='touch';
+    if(pointer!==null||(touch&&env.penSeen()&&Date.now()-env.penSeen()<=root.Ink.PALM_MS)){
+      e.preventDefault(); return;
+    }
+    markPen(e);
+    if(!env.T().erase){
+      if(e.pointerType==='pen'&&!writing) setWriting(true);
+      if(!writing) return;
+      if(touch&&env.penSeen()){ setWriting(false); ta.focus(); return; }
+    }
     e.preventDefault(); begin(e);
   });
   pad.addEventListener('pointermove',e=>{
+    if(e.pointerId!==pointer) return;
+    markPen(e);
     if(erasing){ rub(at(e)); return; }
-    if(!live) return; const p=at(e); live.push(p[0],p[1]); paint();
+    const p=at(e); live.push(p[0],p[1]); paint();
   });
   pad.addEventListener('pointerup',end); pad.addEventListener('pointercancel',end);
   if(wbtn) wbtn.addEventListener('click',()=>{ setWriting(!writing); if(!writing&&ta.focus) ta.focus(); });
@@ -349,7 +362,11 @@ function drawNotes(host,qid,env){
 function refreshRail(env){ if(document.getElementById('rail')) env.buildRail(); }
 
 function syncInkMode(env){
-  document.querySelectorAll('.ink-host').forEach(h=>{ if(env.T().active&&h.__make)h.__make(); h.classList.toggle('ink-on',env.T().active); });
+  document.querySelectorAll('.ink-host').forEach(h=>{
+    if(env.T().active&&h.__make)h.__make();
+    h.classList.toggle('ink-on',env.T().active);
+    h.classList.toggle('erasing',env.T().erase);
+  });
 }
 
 function pencilOn(env){ return env.displaySettings().pencil==='on'; }

@@ -80,6 +80,7 @@ function world(over = {}) {
   };
   Object.assign(ctx, { addEventListener: body.addEventListener, fire: body.fire, requestAnimationFrame: f => f() });
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'src', 'ui', 'ink.js'), 'utf8'), ctx);
   vm.runInContext(MOD, ctx);
   const T = Object.assign({ tool: 'pen', color: '#000', active: false, erase: false, sizeKey: 'M', min: false, autoMin: false }, over.T || {});
   const toolColor = { pen: '#000', hl: '#ff0' };
@@ -231,18 +232,18 @@ head('handwriting on a note');
   body.fire('pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 15, clientY: 25, preventDefault: () => prevented++ });
   ok('a finger on a note not writing is left to the text', !el.cls.has('writing') && prevented === 0 && !n.ink);
   body.fire('pointerdown', { pointerType: 'pen', pointerId: 2, clientX: 15.04, clientY: 25, preventDefault: () => prevented++ });
-  pad.fire('pointermove', { clientX: 30, clientY: 40 }); pad.fire('pointerup', {});
+  pad.fire('pointermove', { pointerId: 2, clientX: 30, clientY: 40 }); pad.fire('pointerup', { pointerId: 2 });
   ok('a Pencil on the note writes at once: the note is writing, its text read-only, the stroke kept to a tenth of a pixel and saved',
     el.cls.has('writing') && ta.readOnly === true && wb.attrs['aria-pressed'] === 'true' && prevented === 1 && pad.captured === 2 &&
     J(n.ink) === J([[5, 5, 20, 20]]) && w.saved.length === 1 && w.saved[0][0] === 'nk' && w.calls.includes('setPenSeen') && ub.hidden === false, J(n.ink));
-  body.fire('pointerdown', { pointerType: 'pen', pointerId: 3, clientX: 110, clientY: 120, preventDefault() {} }); pad.fire('pointerup', {});
+  body.fire('pointerdown', { pointerType: 'pen', pointerId: 3, clientX: 110, clientY: 120, preventDefault() {} }); pad.fire('pointerup', { pointerId: 3 });
   ok('written on, the note hides its placeholder', el.cls.has('inked'));
   ok('a dot is a stroke too', n.ink.length === 2 && J(n.ink[1]) === J([100, 100]));
   ub.fire('click');
   ok('undo takes the last stroke, and saves', n.ink.length === 1 && w.saved.length === 3);
   w.T.erase = true; body.fire('pointerdown', { pointerType: 'pen', pointerId: 4, clientX: 200, clientY: 200, preventDefault() {} });
   ok('the eraser away from a stroke rubs out nothing', n.ink.length === 1);
-  pad.fire('pointermove', { clientX: 17, clientY: 27 }); pad.fire('pointerup', {});
+  pad.fire('pointermove', { pointerId: 4, clientX: 17, clientY: 27 }); pad.fire('pointerup', { pointerId: 4 });
   ok('and across one rubs it out, and the note forgets it had any, saved', !('ink' in n) && ub.hidden === true && w.saved.length === 4);
   w.T.erase = false;
   const p = world({ penSeen: 1 }), m = { id: 'p' }; p.NOTES.q1 = [m];
@@ -254,7 +255,7 @@ head('handwriting on a note');
   const f = world(), k = { id: 'f' }; f.NOTES.q1 = [k];
   const e3 = f.R.buildSticky(f.card, 'q1', k, f.env), b3 = e3.querySelector('.sticky-body'); b3.getBoundingClientRect = () => ({ left: 0, top: 0 });
   e3.querySelector('.sticky-write').fire('click');
-  b3.fire('pointerdown', { pointerType: 'touch', pointerId: 6, clientX: 3, clientY: 4, preventDefault() {} }); e3.querySelector('.sticky-pad').fire('pointerup', {});
+  b3.fire('pointerdown', { pointerType: 'touch', pointerId: 6, clientX: 3, clientY: 4, preventDefault() {} }); e3.querySelector('.sticky-pad').fire('pointerup', { pointerId: 6 });
   e3.querySelector('.sticky-write').fire('click');
   ok('with no Pencil, the pen button lets a finger write, and a second tap goes back to typing', J(k.ink) === J([[3, 4]]) && !e3.cls.has('writing'));
 }
