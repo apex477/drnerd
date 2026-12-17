@@ -13,9 +13,8 @@
        reads as graphite laid on its side — press harder OR lay the Pencil
        flatter and the stroke broadens. A mouse or a finger has no tilt, so
        tiltFactor is a no-op for them (see widthFor).
-     · SIZES are named presets (S/M/L), not a raw multiplier a caller has to
-       invent — small human choice, kept in one place so the rail and any
-       future settings screen agree on what "Medium" means.
+     · SIZES preserves the width of saved S/M/L strokes. New strokes
+       use Medium, as do older strokes with no recorded size.
      · Auto-minimize is a plain countdown, not app state — armAutoMinimize
        returns a timer id and takes a callback; it doesn't know about T.min,
        localStorage, or the rail. The app wires it to those; this file

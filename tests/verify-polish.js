@@ -35,7 +35,10 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   page.on('console', m => { if (m.type() === 'error' && !isEngineNoise(m.text())) errors.push(m.text()); });
   await watchTransitions(page);
 
-  await page.addInitScript(() => localStorage.setItem('systole.heartModel', 'anatomical'));
+  await page.addInitScript(() => {
+    localStorage.setItem('systole.heartModel', 'anatomical');
+    localStorage.setItem('accsap12.inksize', 'L');
+  });
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   /* The Stage 1 build injects app.js only after its content fetch resolves,
      so 'load' no longer implies the app has booted. Wait for it explicitly —
@@ -174,7 +177,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
 
   head('pencil: the simpler rail in the real UI');
   /* The owner asked for a simpler rail (December 2026): pen, highlighter, eraser and sticky note, and undo. The size
-     picker, Auto and clear went; a stroke still carries the size kept from before (below). */
+     picker, Auto and clear went. Only stored strokes retain their old sizes. */
   const simple = await page.evaluate(() => {
     S.resume = {}; startQuiz('Arrhythmias');
     render();
@@ -197,7 +200,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
      from T.active. Every real path that flips T.active (tool buttons, color
      swatches) calls syncInkMode() itself; poking T directly here has to do
      the same or the click passes straight through with no error at all. */
-  await page.evaluate(() => { T.tool = 'pen'; T.active = true; T.erase = false; T.sizeKey = 'L'; syncInkMode(); });
+  await page.evaluate(() => { T.tool = 'pen'; T.active = true; T.erase = false; syncInkMode(); });
   await page.waitForTimeout(300);
   /* PRECONDITION: no screen transition still in flight. synthetic-webkit
      once died here with "Element is not attached to the DOM": a view
@@ -218,9 +221,10 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   const strokeCarriesSize = await page.evaluate(() => {
     const q = currentQ(), key = q.id + ':q';
     const last = (INK[key] || [])[INK[key].length - 1];
-    return { sz: last && last.sz, pointCount: last && last.p.length };
+    return { sz: last && last.sz, pointCount: last && last.p.length, oldSize: localStorage.getItem('accsap12.inksize') };
   });
-  ok('the freshly drawn stroke is tagged with the active size', strokeCarriesSize.sz === 'L',
+  ok('startup retires the old size preference and a new stroke uses medium',
+     strokeCarriesSize.sz === 'M' && strokeCarriesSize.oldSize === null,
      JSON.stringify(strokeCarriesSize));
 
   head('pencil: auto-minimize from Settings and the Pencil-triggered expand+draw');
