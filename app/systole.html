@@ -316,13 +316,20 @@ function loadSeen(k,d){ return Progress.readSeen(k,d,PROGRESS_ENV); }
    into restored progress. PROGRESS_ENV's halted is both halves of that guard (#600), and save() asks it first.
    HERE, above every statement that writes a store as the script loads: the AI settings' repair calls saveJSON() long before
    the boot reads the record, and a function's text being hoisted does not make its module or this object exist yet. */
+/* Which bank the study records were made with, asked before anything reads them for a screen (roadmap T13): src/core/bankseal.js
+   says, src/app/bankhold.js acts. A bank other than the records' holds the app (boot(), below) and stops the progress record's
+   saves (PROGRESS_ENV.halted) until the fellow chooses; src/core/parkstore.js keeps what is set aside. */
+@@SLOT[src:src/core/bankseal.js]@@
+@@SLOT[src:src/core/parkstore.js]@@
+@@SLOT[src:src/app/bankhold.js]@@
+const BANK_CHECK=BankHold.check({storage:()=>localStorage,bank:()=>BANK,questions:()=>ALL_Q,now:()=>Date.now()});
 const KEY=Progress.KEY, DATA_SCHEMA_VERSION=Progress.SCHEMA_VERSION, SCHEMA_KEYS=Progress.SCHEMA_KEYS, NEWER_DATA_NOTE=Progress.NEWER_NOTE;
 let FOREIGN={}, loadedSchemaVersion=DATA_SCHEMA_VERSION, reloadingForRestore=false;
 let newerNoted=false;        // a record from a newer copy was taken and the window has said so
 const PROGRESS_ENV={storage:()=>localStorage,store:()=>Store,seen:()=>SEEN,
   get foreign(){ return FOREIGN; },set foreign(v){ FOREIGN=v; },get version(){ return loadedSchemaVersion; },set version(v){ loadedSchemaVersion=v; },
   get noted(){ return newerNoted; },set noted(v){ newerNoted=v; },
-  halted:()=>reloadingForRestore||(typeof Store!=='undefined'&&Store.isRestoring&&Store.isRestoring()),
+  halted:()=>reloadingForRestore||BankHold.held(BANK_CHECK)||(typeof Store!=='undefined'&&Store.isRestoring&&Store.isRestoring()),
   toast:m=>toast(m),warn:()=>warnStorage(),get warned(){ return storageWarned; },set warned(v){ storageWarned=v; },later:(f,ms)=>setTimeout(f,ms),applyTheme:()=>applyTheme(),themeRenderers:()=>notifyThemeRenderers()};
 function save(){ return Progress.save(S,PROGRESS_ENV); }
 function load(){ return Progress.load(PROGRESS_ENV); }
@@ -523,11 +530,23 @@ const BACKUP_ENV={progressEnv:()=>PROGRESS_ENV,backup:()=>BACKUP_STATE,state:()=
   saveJSON:(k,v)=>saveJSON(k,v),invalidate:()=>invalidateIndex(),applyTheme:()=>applyTheme(),noteKey:()=>NOTE_KEY,logKey:()=>LOG_KEY,
   schemaKeys:()=>SCHEMA_KEYS,wait:()=>STORE_WAIT_MS,now:()=>Date.now(),today:()=>todayISO(),later:(f,ms)=>setTimeout(f,ms),
   blob:(parts,o)=>new Blob(parts,o),url:()=>URL,reader:()=>new FileReader(),
-  doc:()=>document,inert:(el,on)=>setInert(el,on),noteReviews:()=>NoteReviews,fsrs:()=>FSRS,fromBackup:st=>progressFromBackup(st)};
+  doc:()=>document,inert:(el,on)=>setInert(el,on),noteReviews:()=>NoteReviews,fsrs:()=>FSRS,fromBackup:st=>progressFromBackup(st),
+  bankSeal:()=>{ const v=BankSeal.read(localStorage); return BankSeal.valid(v)?v:undefined; },
+  bankOrigin:d=>d.bank==null?{kind:'legacy'}:BankSeal.verdict(d.bank,BANK,ALL_Q),
+  markLegacy:()=>BankSeal.write(localStorage,BankSeal.of(BANK,ALL_Q,'legacy',Date.now()))};
 function exportMarkup(encrypted=false,trigger=document.activeElement){ return StatsScreen.exportBackup(encrypted,trigger,document,BACKUP_ENV); }
 function validateAnnotationBackup(d){ return StatsScreen.validate(d,BACKUP_ENV); }
 function importMarkup(trigger=document.activeElement){ StatsScreen.importBackup(trigger,document,BACKUP_ENV); }
 function toast(msg){ Page.toast(msg,document,window); }
+/* The hold over a bank the records were not made with (src/app/bankhold.js): the records as a backup holds them, replaced by the
+   Progress screen's own restore, and set aside in their own database. */
+const BANK_HOLD_ENV={storage:()=>localStorage,bank:()=>BANK,questions:()=>ALL_Q,now:()=>Date.now(),doc:()=>document,e:s=>e(s),
+  park:()=>ParkStore,storeReady:()=>storeReadyOrNull(),exportBackup:()=>exportMarkup(false),
+  snapshot:()=>{ flushInk(); flushLog(); let raw={}; try{ raw=JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(_){}
+    return {stats:usableStats(raw),ink:Store.get(INK_KEY,{}),notes:Store.get(NOTE_KEY,{}),log:Store.get(LOG_KEY,[]),chat:Store.get(AI_CHAT,{})}; },
+  restore:d=>StatsScreen.restoreRecords(d,progressFromBackup(d.stats),BACKUP_ENV),accept:d=>progressFromBackup(d.stats),
+  inert:on=>{ setInert(document.getElementById('shell'),on); const f=document.getElementById('aiFab'); if(f) setInert(f,on); },
+  reload:()=>{ reloadingForRestore=true; location.reload(); }};
 
 /* ═══════ BM25 retrieval over the bank's commentary + the fellow's own reference ═══════ */
 'use strict';
@@ -3349,6 +3368,7 @@ function framesWanted(){ return FramesPanel.wanted(); }
 
 (function boot(){
   dismissSplash();
+  if(BankHold.held(BANK_CHECK)) BankHold.show(BANK_CHECK,BANK_HOLD_ENV);
   if(framesWanted()) openFrames();
   window.addEventListener('hashchange',()=>{ if(location.hash==='#frames') openFrames(); });
   if(location.hash==='#selftest') setTimeout(openSelfTest,600);

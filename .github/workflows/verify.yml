@@ -207,7 +207,7 @@ jobs:
         run: node tests/verify-lazy-pure.js
       - name: the Settings sheet draws its rows, keeps and applies each choice in the page's order, opens and closes as it did, and the page's twenty names are one line each over its env (31 checks)
         run: node tests/verify-settings-pure.js
-      - name: the progress record is written whole, at once, with a newer copy's fields carried through and never while the page restores or waits to reload, read at launch, and taken from another window only as a restore would take it (61 checks)
+      - name: the progress record is written whole, at once, with a newer copy's fields carried through and never while the page restores, waits to reload or holds on another bank's records, read at launch, and taken from another window only as a restore would take it (64 checks)
         run: node tests/verify-progress-pure.js
       - name: a related question's card escapes every word from the bank, marks only the right option, the page keeps no markup of its own, opening it closes what was open and listens for Escape, and closing it takes an open figure down at once (29 checks)
         run: node tests/verify-peek-pure.js
@@ -283,6 +283,8 @@ jobs:
         run: node tests/verify-bankimport-pure.js
       - name: a progress record the app wrote is restored as it was, one it never wrote is refused whole before anything is taken, and an export leaves out what a restore would refuse, and the streak and the day's answers, ratings and sessions are counted as the page counted them (39 checks)
         run: node tests/verify-progressdata-pure.js
+      - name: which bank the study records were made with - a verdict of match, mismatch or unknown at its threshold, records set aside never written over, a switch of banks stopped between any two steps and finished, and a backup made with another bank refused (42 checks)
+        run: node tests/verify-bankseal-pure.js
       - name: an encrypted backup is the five fields of its envelope, opened only at its fixed cost with its format and version as additional data, refusing what is damaged, the same letters open it however they were typed, and a new one needs twelve characters (24 checks)
         run: node tests/verify-backupcrypto-pure.js
       - name: the frame meter counts a canvas's frames, not its draw calls, a canvas apart from another, and what was drawn off screen or behind a hidden page outside an animation frame (28 checks)
@@ -459,6 +461,9 @@ jobs:
       - if: ${{ !cancelled() }}
         name: the code-only deploy in a real browser — the loader shows the import screen and never asks the host for content, a refused package changes nothing, a good one launches the app on blob figures, the notes are served from the package, a replacement is whole or not at all, and a normal build is untouched (36 checks)
         run: node tests/verify-bankstore.js
+      - if: ${{ !cancelled() }}
+        name: two banks sharing ids in the public app — the second opens on a hold, set aside it starts fresh and stays so offline, the first again brings its records back once, and a corrected re-import and records from before the check are kept (17 checks)
+        run: node tests/verify-bankseal.js
       - if: ${{ !cancelled() }}
         name: the result cache's view of the browser — every file a page loads from disk is reported in the engines the cache traces, and the cache stays off for an engine that reports none (20 checks)
         run: node tests/verify-suitecache.js

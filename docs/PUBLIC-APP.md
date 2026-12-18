@@ -241,6 +241,28 @@ These are release checks. A local build cannot verify live routing.
    `node tests/verify-publicbudget-pure.js` for its current transfer size.
    This decision leaves the private split build's limit unchanged.
 
+## Records follow their bank
+
+Every study record is keyed by question id, and two banks can share ids: an
+import names a bank after its file, so two files called `questions.csv` even
+share a bank id. The records carry a seal of the bank they were made with
+(`src/core/bankseal.js`: the bank id and digests of a fixed sample of its
+questions, no text). At launch the bank open now is compared with it:
+
+- **match**: the same bank, a corrected re-import included; nothing is asked.
+- **mismatch**: the app holds before its first screen (`src/app/bankhold.js`)
+  and offers to set the records aside and start fresh, to bring back records
+  set aside for this bank earlier, to keep them (the seal then says
+  `adopted`), or to export a backup first. Set-aside records live in their own
+  database (`src/core/parkstore.js`) and are never written over.
+- **unknown**: records from before the seal are kept and sealed `legacy`,
+  never verified.
+
+A switch is journaled, so a tab closed halfway is finished at the next launch.
+A backup carries the seal, and a restore refuses a backup made with another
+bank; one with no seal is restored with a warning that its bank is unknown.
+`tests/verify-bankseal-pure.js` and `tests/verify-bankseal.js` hold this.
+
 ## Rules that stay
 
 - Nothing licensed enters the public build, its sample, its host or its

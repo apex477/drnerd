@@ -12,7 +12,9 @@
    ITS OWN DATABASE, NOT store.js's. Progress, ink, notes and chats are the
    fellow's; the bank is replaceable. Keeping them apart means a new import
    can never touch a single review or stroke — progress is keyed by question
-   id, so it carries over to a re-imported bank of the same questions.
+   id, so it carries over to a re-imported bank of the same questions. Only
+   to the same questions: src/core/bankseal.js tells a bank that merely shares
+   the ids, and src/app/bankhold.js holds the app until the fellow chooses.
 
    ONE TRANSACTION PER IMPORT. The new generation's bank and every figure are
    written, the active pointer is moved to it and the old generation deleted,

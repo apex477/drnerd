@@ -595,7 +595,9 @@ async function exportBackup(encrypted, trigger, doc, env){
       refs:B.refs,
       log:B.log,
       chat,stats,
-      mem:env.memory().all()});
+      mem:env.memory().all(),
+      /* Which bank these records were made with (src/core/bankseal.js), so a restore onto another can refuse them. */
+      bank:env.bankSeal?env.bankSeal():undefined});
     const prepared={at:env.now(),reviews:env.state().sinceBackup||0};
     const output=encrypted?JSON.stringify(await env.crypto().encrypt(text,passphrase)):text;
     const blob=env.blob([output],{type:'application/json'});
@@ -676,7 +678,7 @@ async function restoreRecords(d,progress,env){
     }
     env.toast('Restore stopped because storage did not confirm every change. '+
       (recovered?'':'Some records may have changed. ')+'Keep the original backup and retry.');
-    return;
+    return false;
   }
   if(d.ink)B.ink=d.ink;
   if(d.notes)B.notes=d.notes;
@@ -690,9 +692,10 @@ async function restoreRecords(d,progress,env){
     env.applyTheme();
   }
   env.toast(remaining.length?'Some sections still need recovery. Reimport the original backup.':'Annotations restored.');
+  return true;
 }
 // Only labels and counts reach the dialog. An empty collection still replaces local data.
-function restorePreview(d){
+function restorePreview(d,origin){
   const labels={refs:'References',stats:'Study progress',mem:'Apex memories',ink:'Ink entries',
     notes:'Note entries',log:'Review log',chat:'Chats'};
   const sections=RESTORE_SECTIONS.filter(k=>d[k]!=null).map(k=>{
@@ -701,6 +704,8 @@ function restorePreview(d){
     return labels[k]+' ('+count+unit+')';
   });
   const lines=['Restore this backup?'];
+  /* A backup made before backups said which bank they hold: its origin cannot be checked, and the dialog says so. */
+  if(origin&&origin.kind==='legacy')lines.push('', 'This backup does not say which question bank it was made with. Restore it only onto the bank it came from.');
   if(sections.length)lines.push('', 'Replace these sections on this device? Empty sections can clear existing data.', ...sections);
   if(d.assets!=null)lines.push('', 'Images ('+Object.keys(d.assets).length+') to import');
   return lines.join('\n');
@@ -729,14 +734,22 @@ function importBackup(trigger, doc, env){
           if(!Number.isInteger(d?.v))throw new Error('Invalid encrypted backup payload.');
         }
         const progress=env.validate(d);
+        /* Records made with another bank are refused whole, before anything is stored: their ids name other questions. */
+        const origin=env.bankOrigin?env.bankOrigin(d):null;
+        if(origin&&origin.kind==='mismatch'){
+          env.toast('This backup was made with '+(d.bank&&d.bank.name?d.bank.name:'another question bank')+', not the bank open now. Nothing was restored; open that bank to restore it.');
+          return;
+        }
         if(!(await env.storeReady())){ env.toast('Storage is not responding, so nothing was restored. Reload and try again.'); return; }
-        if(!doc.defaultView.confirm(restorePreview(d)))return;
+        if(!doc.defaultView.confirm(restorePreview(d,origin)))return;
         B.pending=null;
         if(d.assets!=null&&!await env.refAssets().restoreBackup(d.assets)){
           env.toast('Images could not be saved. Keep the original backup and retry. No records were replaced.');
           env.render();return;
         }
-        await restoreRecords(d,progress,env);
+        const restored=await restoreRecords(d,progress,env);
+        /* Records of unknown origin are now here: the seal stops calling them verified. */
+        if(restored&&origin&&origin.kind==='legacy'&&env.markLegacy)env.markLegacy();
         env.render();
       }catch(e){ env.toast('That file could not be read.'); }
       finally{B.busy=false;}
@@ -852,7 +865,7 @@ function validate(d,env){
     if(['__proto__','constructor','prototype'].includes(k)) throw new Error('Unsafe backup key.'); safe(v[k]);
   }};
   safe(d);
-  for(const k of ['ink','notes','chat','stats']) if(d[k]!=null&&!record(d[k])) throw new Error('Invalid '+k);
+  for(const k of ['ink','notes','chat','stats','bank']) if(d[k]!=null&&!record(d[k])) throw new Error('Invalid '+k);
   for(const k of ['refs','log','mem']) if(d[k]!=null&&!Array.isArray(d[k])) throw new Error('Invalid '+k);
   if(d.refs&&d.refs.some(r=>!record(r)||typeof r.body!=='string'||!env.noteReviews().valid(r.recallSchedule,env.fsrs()))) throw new Error('Invalid reference.');
   if(d.v===6&&!record(d.assets)) throw new Error('Missing backup images.');
@@ -873,5 +886,5 @@ async function purge(url,env){
 }
 
 root.StatsScreen = { screenHtml, calibHtml, retentionHtml, mockHtml, survey, confirmBackup, reset, go, countFigures, download, stop, storageLine, figures, paintFigures,
-  exportBackup, importBackup, build, forecast, last30, safariTab, storageOK, storageNow, persist, passphrase, validate, capable, purge };
+  exportBackup, importBackup, restoreRecords, restorePreview, build, forecast, last30, safariTab, storageOK, storageNow, persist, passphrase, validate, capable, purge };
 })(typeof window !== 'undefined' ? window : this);
