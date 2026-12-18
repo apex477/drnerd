@@ -36,7 +36,9 @@ const ok = (label, cond, detail = '') => {
 let section = '';
 const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
 
+const answerRestore = d => d.type() === 'confirm' && d.message().startsWith('Restore this backup?') ? d.accept() : d.dismiss();
 const boot = async page => {
+  page.off('dialog', answerRestore).on('dialog', answerRestore);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await page.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined' &&
     typeof importMarkup === 'function', null, { timeout: 120000 });

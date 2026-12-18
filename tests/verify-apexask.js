@@ -83,7 +83,12 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
   const page = watch(await (await browser.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: 'block' })).newPage(), events, 'main');
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !isEngineNoise(m.text())) errors.push(m.text()); });
-  page.on('dialog', d => { dialogs.push(d.message()); d.dismiss(); });
+  let restoring = false;
+  page.on('dialog', d => {
+    if (restoring && d.type() === 'confirm' && d.message().startsWith('Restore this backup?')) return d.accept();
+    dialogs.push(d.message());
+    d.dismiss();
+  });
 
   /* The model: every request is kept, and answered from `queued` (or with "Noted."). `hold` keeps answers waiting, from the request
    after the first `holdFrom` of them. */
@@ -208,7 +213,9 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     const log = exported ? (JSON.parse(exported).log || []) : [];
     ok('an export holds the log with the option chosen', log.length === 1 && log[0].pick === wrong && log[0].q === A, JSON.stringify(log[0]));
     const old = { q: B, ch: 'x', ok: 0, m: 'practice', t: Date.now() - 86400000, ms: 20000, cf: 1, why: 'gap' };
+    restoring = true;
     await page.evaluate(`(${RESTORE})(${JSON.stringify(JSON.stringify({ log: [old, log[0]] }))}).catch(() => {})`);
+    restoring = false;
     const back = await page.evaluate(() => LOG.map(r => ({ q: r.q, pick: r.pick === undefined ? 'absent' : r.pick })));
     ok('a backup of rows with and without it restores both as they were', same(back, [{ q: B, pick: 'absent' }, { q: A, pick: wrong }]), JSON.stringify(back));
     await page.evaluate(([a, b]) => { S.missed = new Set([a, b]); }, [A, B]);
@@ -522,7 +529,7 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     const src = blankComments(fs.readFileSync(path.join(__dirname, '..', 'app', 'css', 'apex.css'), 'utf8'));
     ok('the new rule keeps the Safari floor: no overflow-wrap:anywhere', !/overflow-wrap\s*:\s*anywhere/.test((src.match(/\.miss-ask\s*\{[^}]*\}/) || [''])[0]));
     ok('the module is in the page', await page.evaluate(() => typeof ApexSignals === 'object' && typeof ApexSignals.digest === 'function'));
-    ok('no dialog opened', dialogs.length === 0, dialogs.join('; '));
+    ok('no unexpected dialog opened', dialogs.length === 0, dialogs.join('; '));
     ok('and the page threw nothing', errors.length === 0, errors.slice(0, 3).join(' | '));
   }
 

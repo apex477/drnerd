@@ -84,8 +84,13 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
   onDeath(() => ({ section, checks: passed + failed, errors, events: events.length ? events.join(', ') : 'none' }));
   const page = watch(await browser.newPage({ viewport: { width: 834, height: 1194 } }), events, 'main');
   page.on('pageerror', e => errors.push(e.message));
-  /* Nothing here may open a native dialog; Reset's own confirm is the one the test answers, when it says to. */
-  page.on('dialog', d => { dialogs.push(d.message()); return answerDialogs ? d.accept() : d.dismiss(); });
+  /* Only the restore and Reset steps may ask for their respective confirmations. */
+  let restoring = false;
+  page.on('dialog', d => {
+    if (restoring && d.type() === 'confirm' && d.message().startsWith('Restore this backup?')) return d.accept();
+    dialogs.push(d.message());
+    return answerDialogs ? d.accept() : d.dismiss();
+  });
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
 
@@ -522,6 +527,7 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     ok('a backup from before flags, or with the list null, is accepted and says nothing of flags', verdicts.none.ok && verdicts.none.has === false && verdicts.nul.ok && verdicts.nul.has === false, JSON.stringify([verdicts.none, verdicts.nul]));
     ok('a backup with an empty list is accepted and says there are none', verdicts.empty.ok && verdicts.empty.has === true && same(verdicts.empty.flagged, []), JSON.stringify(verdicts.empty));
     await page.evaluate(([a, c]) => { S.flagged = new Set([a, c]); save(); }, [A, C]);
+    restoring = true;
     const restored = await page.evaluate(`(${RESTORE})(${JSON.stringify(JSON.stringify({ stats: { flagged: [B, D], chStats: {} } }))}).then(() => ({ flagged: [...S.flagged], saved: JSON.parse(localStorage.getItem('accsap12.v2')).flagged }))`);
     ok('importing a backup puts its flags where the live list and the storage both have them, in place of what was there', same(restored.flagged, [B, D]) && same(restored.saved, [B, D]), JSON.stringify(restored));
     const refusedBefore = await page.evaluate(() => [...S.flagged]);
@@ -534,6 +540,7 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     await page.evaluate(`(${RESTORE})(${JSON.stringify(JSON.stringify({ stats: { flagged: [], chStats: {} } }))}).catch(() => {})`);
     ok('importing a backup with an empty list does empty the flags: a list, even an empty one, replaces them', same(await page.evaluate(() => [...S.flagged]), []) && same(await page.evaluate(() => JSON.parse(localStorage.getItem('accsap12.v2')).flagged), []));
     await page.evaluate(`(${RESTORE})(${JSON.stringify(JSON.stringify({ stats: { chStats: {} } }))}).catch(() => {})`);
+    restoring = false;
     const bare = await page.evaluate(() => JSON.parse(localStorage.getItem('accsap12.v2')));
     ok('and an older backup restored over nothing flagged is kept as it is: no flagged field is added to its record', same(bare, { chStats: {} }), JSON.stringify(bare));
   }

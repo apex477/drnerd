@@ -691,6 +691,20 @@ async function restoreRecords(d,progress,env){
   }
   env.toast(remaining.length?'Some sections still need recovery. Reimport the original backup.':'Annotations restored.');
 }
+// Only labels and counts reach the dialog. An empty collection still replaces local data.
+function restorePreview(d){
+  const labels={refs:'References',stats:'Study progress',mem:'Apex memories',ink:'Ink entries',
+    notes:'Note entries',log:'Review log',chat:'Chats'};
+  const sections=RESTORE_SECTIONS.filter(k=>d[k]!=null).map(k=>{
+    const count=Array.isArray(d[k])?d[k].length:Object.keys(d[k]).length;
+    const unit=k==='stats'?(count===1?' field':' fields'):'';
+    return labels[k]+' ('+count+unit+')';
+  });
+  const lines=['Restore this backup?'];
+  if(sections.length)lines.push('', 'Replace these sections on this device? Empty sections can clear existing data.', ...sections);
+  if(d.assets!=null)lines.push('', 'Images ('+Object.keys(d.assets).length+') to import');
+  return lines.join('\n');
+}
 function importBackup(trigger, doc, env){
   const B=env.backup();
   if(B.busy)return;
@@ -716,6 +730,7 @@ function importBackup(trigger, doc, env){
         }
         const progress=env.validate(d);
         if(!(await env.storeReady())){ env.toast('Storage is not responding, so nothing was restored. Reload and try again.'); return; }
+        if(!doc.defaultView.confirm(restorePreview(d)))return;
         B.pending=null;
         if(d.assets!=null&&!await env.refAssets().restoreBackup(d.assets)){
           env.toast('Images could not be saved. Keep the original backup and retry. No records were replaced.');
@@ -756,12 +771,12 @@ function passphrase(encrypt,trigger,env){
   dialog.setAttribute('aria-labelledby','backupPassphraseTitle');
   dialog.innerHTML=`<form method="dialog">
     <h2 id="backupPassphraseTitle">${action}</h2>
-    ${encrypt?'<p>Choose a unique passphrase of at least '+env.crypto().MIN_PASSPHRASE+' characters and keep it somewhere safe. You will need it to restore this file.</p>':'<p>Enter the passphrase used to export this file.</p>'}
+    ${encrypt?'<p>Choose a unique passphrase of at least '+env.crypto().MIN_PASSPHRASE+' characters and keep it somewhere safe. You will need it to restore this file.</p>':'<p>Enter the passphrase to review what will be replaced before you restore.</p>'}
     <label>Passphrase<input name="passphrase" type="password" autocomplete="${encrypt?'new-password':'current-password'}" required></label>
     ${encrypt?'<label>Confirm passphrase<input name="confirmation" type="password" autocomplete="new-password" required></label>':''}
     <p role="status"></p>
     <div class="data-row">
-      <button type="submit" class="btn sb-back">${encrypt?'Download encrypted file':'Unlock and restore'}</button>
+      <button type="submit" class="btn sb-back">${encrypt?'Download encrypted file':'Unlock and review'}</button>
       <button type="button" class="btn sb-back">Cancel</button>
     </div>
   </form>`;

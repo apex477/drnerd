@@ -152,6 +152,52 @@ head('build-pwa.js keeps a public build away from the private one');
      !/refusing to empty|--public needs/.test(fine.stderr) && /questions\.json is missing/.test(fine.stderr), (fine.stderr || '').split('\n')[0]);
 }
 
+head('release inventory, checked independently of the upload tree');
+{
+  const base = path.join(TMP, 'release');
+  const dist = path.join(base, 'dist');
+  const inventory = path.join(base, 'public-inventory.json');
+  const release = () => spawnSync(process.execPath, ['-e',
+    "require('./scripts/build-public.js').verifyOutput(process.argv[1])", dist], { cwd: ROOT, encoding: 'utf8' });
+  // Describe the fixture by its inputs. Never discover approved paths by walking dist.
+  const model = 'content/medical-heart-0123456789ab.glb';
+  const files = ['index.html', 'manifest.webmanifest', ...ICONS, model, 'content/medical-heart-ba9876543210.glb',
+    'app.js', '_headers', 'legal/privacy.html', 'legal/terms.html', 'legal/disclaimer.html', 'legal/legal.css'];
+  const sha = rel => require('crypto').createHash('sha256').update(fs.readFileSync(path.join(dist, rel))).digest('hex');
+  folder('release/dist');
+  files.push('content/splash-heart/heart.webp');
+  put('content/splash-heart/heart.webp')(dist);
+  ok('a release without the independent inventory is refused', release().status === 1);
+  fs.writeFileSync(inventory, JSON.stringify(Object.fromEntries(files.map(rel => [rel, sha(rel)]))));
+  ok('an intact public folder matches its declared inventory', release().status === 0);
+  const reject = () => {
+    const r = release();
+    return r.status === 1 && /inventory/i.test(r.stderr) && !r.stderr.includes('private-marker');
+  };
+  for (const ext of ['json', 'zip', 'map', 'js']) {
+    const rel = 'private-marker.' + ext;
+    put(rel)(dist);
+    ok('refuses an unlisted ' + ext + ' without logging its name', reject());
+    fs.unlinkSync(path.join(dist, rel));
+  }
+  put(model, 'other model')(dist);
+  ok('refuses different bytes under an approved model name', reject());
+  put(model)(dist);
+  const linked = path.join(dist, 'legal');
+  fs.renameSync(linked, path.join(base, 'elsewhere'));
+  fs.symlinkSync(path.join(base, 'elsewhere'), linked, 'junction');
+  ok('refuses a linked directory with otherwise valid files', reject());
+  fs.unlinkSync(linked);
+  fs.renameSync(path.join(base, 'elsewhere'), linked);
+  ok('removing the injected defects restores the positive control', release().status === 0);
+  const { publicTarget } = require('../scripts/build-public.js');
+  const upload = path.join(ROOT, 'build', 'public', 'dist');
+  ok('the project and folder must both match the separately selected public target',
+    typeof publicTarget === 'function' && publicTarget('study-demo', upload, 'study-demo') &&
+    !publicTarget('study-demo', upload, 'other') && !publicTarget('systole', upload, 'systole') &&
+    !publicTarget('study-demo', path.join(ROOT, 'dist'), 'study-demo') && !publicTarget('study-demo', upload, ''));
+}
+
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -37,8 +37,13 @@ function run(name, input, env) {
          actually included within that budget. */
       if(env.grounded()){
         const spent={result:'This reply has already used its whole budget of notes. Answer from the notes returned above.',cite:[]};
-        if(turn.groundedLeft<=0) return spent;
-        const context=env.groundedContext(query,null,n,Math.min(env.ctxBudget()*3,turn.groundedLeft));
+        const budget=Math.min(env.ctxBudget()*3,turn.groundedLeft);
+        if(!Number.isSafeInteger(budget)||budget<=0){ turn.groundedLeft=0; return spent; }
+        const context=env.groundedContext(query,null,n,budget);
+        // Never let an invalid charge turn the remaining allowance into NaN.
+        if(!Number.isSafeInteger(context.used)||context.used<0||context.used>budget||(!context.used&&context.hits.length)){
+          turn.groundedLeft=0; return spent;
+        }
         turn.groundedLeft-=context.used;
         if(!context.hits.length&&context.full){ turn.groundedLeft=0; return spent; }
         return {result:context.hits.length?context.text:

@@ -827,6 +827,7 @@ const figures = (async () => {
     const S = Object.assign({ screen: 'stats', sinceBackup: 4, flagged: new Set(o.flagged || []) }, o.S || {});
     const made = [];
     const doc = { createElement: tag => { const el = { tag, click: () => { log.push('click ' + tag); if (el.onchange && o.files !== undefined) { el.files = o.files; el.onchange(); } } }; made.push(el); return el; } };
+    doc.defaultView = { confirm: message => o.confirm ? o.confirm(message) : true };
     let reader = null;
     const env = {
       backup: () => B, state: () => S, progressEnv:()=>({seen:()=>({}),storage:()=>storage}),
@@ -917,6 +918,21 @@ const figures = (async () => {
     await load({marker},J({stats:{}}));
     ok('a successful retry clears the final section',!marker['accsap12.restorePending'],J(marker)); }
   const FULL = { v: 6, ink: { k: [2] }, notes: { k: ['m'] }, refs: [{ body: 'r' }], log: [{ q: 'y' }], chat: { t: 1 }, stats: { chStats: {}, flagged: ['f1'], extra: 5, other: 'o' }, mem: ['mm'], assets: { u: 1 } };
+  for (const encrypted of [false, true]) {
+    const marker = { 'accsap12.restorePending': 'notes' };
+    const messages = [];
+    const w = await load({ marker, decrypt: J({ ...FULL, refs: [{ body: 'private marker' }] }),
+      confirm: message => { messages.push(message); return false; } }, J(encrypted ? { sealed: true } : { v: 5, notes: {} }));
+    const prompt = messages[0] || '';
+    const kind = encrypted ? 'encrypted' : 'plain';
+    ok(kind + ' preview lists only supplied sections and counts, including empty replacements',
+      messages.length === 1 && !prompt.includes('private marker') &&
+      (encrypted ? ['References (1)', 'Study progress', 'Apex memories (1)', 'Ink entries (1)', 'Note entries (1)', 'Review log (1)', 'Chats (1)', 'Images (1)'].every(s => prompt.includes(s))
+                 : prompt.includes('Note entries (0)') && !/References|Study progress|Images/.test(prompt)));
+    ok(kind + ' cancellation makes no writes, keeps recovery and export state and leaves the screen alone',
+      w.st.busy === false && w.st.pending === 'untouched' && marker['accsap12.restorePending'] === 'notes' &&
+      w.log.includes('validate') && w.log.includes('storeReady') && !w.log.some(s => /^(assets.restore|flush|save|mem.replace|render|set (?!busy))/.test(s)));
+  }
   { const w = await load({}, J(FULL));
     const order = w.log.filter(l => !l.startsWith('set ') && l !== 'reader' && l !== 'readAsText f.json' && l !== 'click input');
     ok('restore checks storage and images first, commits local records before managed writes and publishes after flush',

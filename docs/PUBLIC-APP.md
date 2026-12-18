@@ -53,6 +53,36 @@ named on the laptop for the owner's build cannot reach the public one.
 placeholder text, not medicine. Use it to test the app and give it to a
 store reviewer.
 
+## Check the public target
+
+Use this alongside the [private host checklist](IPAD.md#check-every-host-before-a-private-release).
+Keep public, private and preview origins distinct so browser storage and
+service workers cannot cross between them.
+
+| Target | Required check |
+|---|---|
+| Public production (`learn.example.invalid`) and each public preview or alias | Confirm the selected project, its domains and upload root `build/public/dist`. Require public and code-only flags, the intended header policy, legal pages and only approved public files. Review the actual inventory, including hidden files and links. |
+| Signed-out browser | On a synthetic build, check GET and HEAD for the public shell. No private bank or figure may be returned. Verify the import screen, a local synthetic import and offline reopening. Check response types because a missing file can return a fallback page. |
+| Identity and API | No `_worker.js`, hosted identity, provider proxy, provider secrets, Access bypass or private D1 binding. A fallback page at an API path does not establish that a relay exists. Check the project configuration as well. |
+| Private origin | Never point a public name at the private project or reuse an origin that held a licensed installation. Confirm the separate owner-only policy. |
+
+The split builder declares the assets it intends to ship and hashes the
+bundled model bytes in memory. The public builder checks that list against
+the files on disk, rejects links and saves SHA-256 digests beside the upload
+in `build/public/public-inventory.json`. Keep this file and the sample ZIP
+outside `dist`. Treat the inventory as a local build record. Anyone who can
+replace both the files and the record can defeat this comparison.
+
+Set `SYSTOLE_PUBLIC_PROJECT` independently to the reviewed public project
+name in the release environment. Run `--check-target` with the exact name
+and path you intend to pass to Wrangler. It rechecks the inventory and
+public build rules locally and rejects a target mismatch. It cannot check
+the signed-in Cloudflare account. A direct Wrangler command skips this step.
+
+Stop if any host, file, binding or right to distribute is unaccounted for.
+Record only the revision, date, target class and pass or hold decision.
+These are release checks. A local build cannot verify live routing.
+
 ## What is left, in order
 
 1. **Done: the public build** (this document's first PR).
@@ -79,14 +109,18 @@ store reviewer.
    The Settings copyright stays in place.
 
    On the owner's machine, choose a fresh project name (replace
-   `systole-public` in both commands). Sign in and create a Direct Upload
+   `systole-public` throughout). Sign in and create a Direct Upload
    project separate from the private `systole` project. Attach **no Access
    policy and no secrets**. Run the deployment from `master` after merge.
 
    ```sh
    npx wrangler login
    npx wrangler pages project create systole-public --production-branch master
-   npm run build:public -- --byline keep && npx wrangler pages deploy build/public/dist --project-name systole-public
+   project=systole-public
+   folder=build/public/dist
+   npm run build:public -- --byline keep &&
+     node scripts/build-public.js --check-target "$project" "$folder" &&
+     npx wrangler pages deploy "$folder" --project-name "$project"
    ```
 
 5. **Android.** Use the public HTTPS site from step 4. Choose your permanent Android
@@ -162,7 +196,11 @@ store reviewer.
 
    ```sh
    export SYSTOLE_ANDROID_SHA256='paste-the-Play-app-signing-SHA-256-here'
-   npm run build:public -- --byline keep && npx wrangler pages deploy build/public/dist --project-name systole-public
+   project=systole-public
+   folder=build/public/dist
+   npm run build:public -- --byline keep &&
+     node scripts/build-public.js --check-target "$project" "$folder" &&
+     npx wrangler pages deploy "$folder" --project-name "$project"
    curl -i "https://${SYSTOLE_PUBLIC_HOST}/.well-known/assetlinks.json"
    ```
 
@@ -173,7 +211,11 @@ store reviewer.
    $env:SYSTOLE_ANDROID_SHA256 = 'paste-the-Play-app-signing-SHA-256-here'
    npm.cmd run build:public -- --byline keep
    if ($LASTEXITCODE -ne 0) { throw "Public build failed" }
-   npx.cmd wrangler pages deploy build/public/dist --project-name systole-public
+   $project = 'systole-public'
+   $folder = 'build/public/dist'
+   node.exe scripts/build-public.js --check-target $project $folder
+   if ($LASTEXITCODE -ne 0) { throw "Public target or inventory mismatch" }
+   npx.cmd wrangler pages deploy $folder --project-name $project
    if ($LASTEXITCODE -ne 0) { throw "Pages deployment failed" }
    curl.exe -i "https://$env:SYSTOLE_PUBLIC_HOST/.well-known/assetlinks.json"
    ```

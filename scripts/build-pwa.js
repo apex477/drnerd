@@ -1855,3 +1855,25 @@ try {
 } catch (err) {
   console.log('\n  icons                skipped (' + err.message.split('\n')[0] + ')');
 }
+
+/* The public builder receives the intended paths through a separate pipe.
+   Nothing here is discovered by listing the upload. Bind each model to the
+   bundled bytes in memory, before the release verifier reads the output. */
+if (PUBLIC && process.argv.includes('--public-inventory')) {
+  const files = ['index.html', 'app.js', 'sw.js', 'manifest.webmanifest', '_headers',
+    ...manifest.icons.map(icon => icon.src),
+    psw.name, psw.css, psw.pf, psw.lab, psw.circ, psw.wig, psw.echo, psw.claude, psw.heart3d,
+    'vendor/photoswipe-LICENSE.txt', 'vendor/perfect-freehand-LICENSE.txt',
+    ...SCAN_FILES.map(name => 'heart-scan/' + name),
+    ...fontAssets.map(([name]) => 'fonts/' + name),
+    ...echoAssets.map(([name]) => 'echo/' + name),
+    ...splashAssets.map(([name]) => 'content/splash-heart/' + name)];
+  if (heartMesh) files.push(heartMesh.name);
+  const models = {};
+  if (medicalPaths) {
+    files.push('vendor/' + medicalLibrary, medicalPaths.viewer.slice(2), 'vendor/three-LICENSE.txt');
+    for (const [rel, bytes] of [[medicalPaths.model, medicalAsset.hero], [medicalPaths.inspect, medicalAsset.inspect]])
+      models[rel.slice(2)] = crypto.createHash('sha256').update(bytes).digest('hex');
+  }
+  fs.writeFileSync(3, JSON.stringify({ files, models }));
+}

@@ -38,7 +38,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { createHash, randomUUID } = require('node:crypto');
+const { execFileSync, spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'build', 'public');
@@ -87,15 +88,64 @@ function buildPublic(out, args) {
   const original = fs.readFileSync(SHELL, 'utf8');
   fs.writeFileSync(SHELL, publicShell(original, byline));
   run('scripts/extract-content.js', [SHELL, CONTENT]);
-  run('scripts/build-pwa.js', [SHELL, '--no-content', '--public', '--content', CONTENT, '--out', DIST, '--package', SAMPLE]);
+  const split = spawnSync(process.execPath, [path.join(ROOT, 'scripts/build-pwa.js'), SHELL, '--no-content',
+    '--public', '--content', CONTENT, '--out', DIST, '--package', SAMPLE, '--public-inventory'],
+    { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit', 'pipe'], env: publicEnv(process.env) });
+  if (split.error || split.status !== 0) throw split.error || new Error('Public split build failed.');
+  const { files, models } = JSON.parse(split.output[3]);
 
   fs.cpSync(path.join(ROOT, 'app', 'legal'), path.join(DIST, 'legal'), { recursive: true });
   require('./assetlinks').writeAssetLinks(DIST);
+  files.push('legal/privacy.html', 'legal/terms.html', 'legal/disclaimer.html', 'legal/legal.css');
+  if (process.env.SYSTOLE_ANDROID_SHA256 !== undefined) files.push('.well-known/assetlinks.json');
+  // A missing or linked file must fail before we read it to seal the build.
+  const intended = { ...Object.fromEntries(files.map(rel => [rel, null])), ...models };
+  const sealed = inventory(DIST, intended);
+  if (!sealed) throw new Error('Public inventory mismatch. Check the declared assets and generated icons.');
+  // Rebuilding an existing test target must replace the previous inventory without following links.
+  const temporary = path.join(out, 'public-inventory-' + randomUUID() + '.tmp');
+  fs.writeFileSync(temporary, JSON.stringify(sealed, null, 2) + '\n', { flag: 'wx' });
+  fs.renameSync(temporary, path.join(out, 'public-inventory.json'));
   return original;
 }
 
+// A null digest is permitted only while sealing declared paths in a fresh build.
+// Reject links and unexpected directories before reading any file in the tree.
+function inventory(dist, expected) {
+  const dirs = new Set(['']);
+  for (const rel of Object.keys(expected)) {
+    for (let dir = path.posix.dirname(rel); dir !== '.'; dir = path.posix.dirname(dir)) {
+      if (dir === '/' || dir === '..') return null;
+      dirs.add(dir);
+    }
+  }
+  const found = [];
+  function visit(rel) {
+    const file = path.join(dist, rel);
+    const stat = fs.lstatSync(file);
+    if (stat.isDirectory())
+      return dirs.has(rel) && fs.readdirSync(file).every(name => visit(rel ? rel + '/' + name : name));
+    if (!stat.isFile() || stat.nlink !== 1 || !Object.hasOwn(expected, rel)) return false;
+    found.push(rel);
+    return true;
+  }
+  if (!visit('') || found.length !== Object.keys(expected).length) return null;
+  const result = {};
+  for (const rel of found.sort()) {
+    const digest = createHash('sha256').update(fs.readFileSync(path.join(dist, rel))).digest('hex');
+    if (expected[rel] !== null && expected[rel] !== digest) return null;
+    result[rel] = digest;
+  }
+  return result;
+}
+
+function publicTarget(project, directory, approved) {
+  return !!approved && project === approved && project !== 'systole' && /^[a-z0-9][a-z0-9-]*$/.test(project) &&
+    !!directory && path.resolve(directory) === path.join(OUT, 'dist');
+}
+
 function verifyOutput(dist, options) {
-  const problems = publicProblems(dist, options);
+  const problems = publicProblems(dist, { ...options, requireInventory: true });
   if (problems.length) {
     console.error('\nbuild-public: this is not a public build, and nothing in the output is safe to deploy:');
     for (const p of problems) console.error('  · ' + p);
@@ -105,8 +155,20 @@ function verifyOutput(dist, options) {
 
 /* What makes a folder the public build, as problems; none means it is. Exported for tests/verify-public-pure.js.
    Local previews can keep the contact placeholder. All release builds need a contact email. */
-function publicProblems(dist, { allowPlaceholders = false } = {}) {
+function publicProblems(dist, { allowPlaceholders = false, requireInventory = false } = {}) {
   const out = [];
+  const seal = path.join(path.dirname(dist), 'public-inventory.json');
+  const error = 'Public inventory missing or changed. Rebuild before release.';
+  try {
+    const stat = fs.lstatSync(seal, { throwIfNoEntry: false });
+    if (stat) {
+      if (!stat.isFile() || stat.nlink !== 1) return [error];
+      const expected = JSON.parse(fs.readFileSync(seal, 'utf8'));
+      if (!expected || typeof expected !== 'object' || Array.isArray(expected) ||
+          !Object.values(expected).every(hash => typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash)) ||
+          !inventory(dist, expected)) return [error];
+    } else if (requireInventory) out.push(error);
+  } catch (_) { return [error]; }
   const has = rel => fs.existsSync(path.join(dist, rel));
   const read = rel => has(rel) ? fs.readFileSync(path.join(dist, rel), 'utf8') : '';
   if (!has('index.html') || !has('app.js')) out.push('index.html or app.js is missing');
@@ -156,9 +218,19 @@ function publicProblems(dist, { allowPlaceholders = false } = {}) {
   if (!/var NO_CONTENT = true;/.test(read('index.html'))) out.push('the loader is not code-only (NO_CONTENT is not true)');
   return out;
 }
-module.exports = { publicProblems, buildPublic, verifyOutput, publicEnv };
+module.exports = { publicTarget, publicProblems, buildPublic, verifyOutput, publicEnv };
 if (require.main === module) {
   const args = process.argv.slice(2);
+  if (args[0] === '--check-target') {
+    if (args.length !== 3 || !publicTarget(args[1], args[2], process.env.SYSTOLE_PUBLIC_PROJECT) ||
+        !fs.existsSync(args[2]) || fs.realpathSync(args[2]) !== path.join(fs.realpathSync(ROOT), 'build', 'public', 'dist')) {
+      console.error('Public project or upload folder does not match the approved target.');
+      process.exit(1);
+    }
+    verifyOutput(path.resolve(args[2]));
+    console.log('Public target and inventory match. No upload performed.');
+    return;
+  }
   const allowPlaceholders = args.includes('--allow-placeholders');
   buildPublic(OUT, args.filter(a => a !== '--allow-placeholders'));
   verifyOutput(path.join(OUT, 'dist'), { allowPlaceholders });
