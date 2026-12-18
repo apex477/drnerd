@@ -288,8 +288,29 @@ blocked during generation and mock exams, preserving the current interaction.
 Search uses the library already on the device; this change does not download
 missing reader assets or introduce semantic embeddings.
 
-These are explicit buttons, not inferred commands: an ordinary message still
-uses the selected cloud model. No credentials or chat storage formats change.
+### Sharing study data
+
+Before the first message in a tab, review the provider, personal key or
+hosted connection, answer mode and data categories. Cancel to keep the draft
+and study locally. Only approve materials you have permission to share.
+Never enter patient information. A provider key or a paid plan does not
+establish permission to transmit licensed content.
+
+Approval covers chat, figures, tool follow-ups and automatic session summaries.
+It lives in memory for this bank and connection. A summary cannot open the
+permission prompt. Changing providers, reconnecting, changing answer mode or
+removing the saved key ends approval. **Settings → Apex → Stop sharing with
+Apex** or reloading also ends it. Already transmitted information cannot be
+recalled. Changing the answer mode does not remove earlier messages from
+the thread. Earlier messages can contain answer keys or commentary.
+
+The [bank manifest](CONTENT-SCHEMA.md) can specify `aiPolicy` as `local-only`.
+The app then blocks study requests even when a provider is connected.
+Connecting or testing a provider can still make a model-list request or send
+a fixed test prompt. Neither action authorizes sharing study data.
+
+### Local actions
+
 The actions sit inside the conversation's scroll area so they do not reduce
 its allocated height. They are also offered beside setup in standalone builds
 without a configured key.

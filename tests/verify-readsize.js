@@ -57,6 +57,7 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
     const page = watch(await (await browser.newContext(Object.assign({ viewport, serviceWorkers: 'block' }, extra || {}))).newPage(), events, viewport.width + 'px');
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !isEngineNoise(m.text())) errors.push(m.text()); });
+    await require('./_apex-sharing').approveMockSharing(page);
     await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
     await booted(page);
     /* The pencil's tools are offered only once Settings turns them on (November 2026). This suite measures where they

@@ -83,6 +83,7 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
   const page = watch(await (await browser.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: 'block' })).newPage(), events, 'main');
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !isEngineNoise(m.text())) errors.push(m.text()); });
+  await require('./_apex-sharing').approveMockSharing(page);
   let restoring = false;
   page.on('dialog', d => {
     if (restoring && d.type() === 'confirm' && d.message().startsWith('Restore this backup?')) return d.accept();

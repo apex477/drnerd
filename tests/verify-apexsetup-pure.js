@@ -69,6 +69,7 @@ function world(over = {}) {
   const abort = { n: 0, abort() { this.n++; } };
   const found = over.found || { models: [['m1', 'Model One'], ['m2', 'Model Two']] };
   const env = {
+    APEX_SHARING: () => ({ revoke() {} }),
     AI: () => AI, PROVIDERS: () => [['gemini', 'Gemini'], ['other', 'Other']], KEY_PREFIX: () => ({ gemini: ['AQ.', 'AIza'], other: 'sk-' }),
     MODELS: () => MODELS,
     DISCOVER: () => ({ gemini: { fn: async k => { log.push('discover ' + k); return found; }, cacheKey: 'mk', pickDefault: ms => ms[ms.length - 1][0],
@@ -265,6 +266,56 @@ const last = w => w.messages[w.messages.length - 1] || '';
     const given = [...app.slice(env, app.indexOf(line)).matchAll(/[{,]\s*(\w+)(?=\s*[:,}])/g)].map(m => m[1]);
     const missing = asked.filter(k => !given.includes(k));
     ok('every part the module asks of env, the page\'s env gives', asked.length >= 20 && missing.length === 0, missing.join(', ') || `${asked.length} parts`);
+  }
+
+  head('permission is local to this bank, provider, route and mode');
+  {
+    const { ApexSharing } = require('../src/core/apexsharing.js');
+    const state = { bank: { id: 'demo' }, provider: 'gemini', route: 'direct', grounded: false };
+    const prompts = [];
+    let answer, sent = 0;
+    const paused = ApexSharing.create(() => state, (_, decide) => { answer = decide; return true; });
+    paused.request(() => sent++);
+    const stale = answer;
+    paused.revoke();
+    if (stale) stale(true);
+    paused.request(() => sent++);
+    state.grounded = true;
+    if (answer) answer(true);
+    state.grounded = false;
+    ok('a revoked or changed prompt cannot send', typeof stale === 'function' && sent === 0);
+    paused.request(() => sent++);
+    if (answer) { answer(true); answer(true); }
+    ok('approval sends once even on repeated taps', sent === 1);
+    const gate = ApexSharing.create(() => state, (text, decide) => { prompts.push(text); decide(true); return true; });
+    const blocked = fn => { try { fn(); return false; } catch (_) { return true; } };
+    ok('no silent approval for a summary', blocked(() => gate.guard('gemini', 'direct', null, ['summary'])) && !prompts.length);
+    for (const change of [{ provider: 'claude', route: 'hosted' }, { route: 'hosted' }, { grounded: true },
+      { bank: { id: 'another' } }, { bank: { id: 'demo', aiPolicy: 'local-only' } }]) {
+      const original = { ...state };
+      gate.request();
+      const check = gate.guard('gemini', 'direct', [], ['chat', 'media']);
+      Object.assign(state, change);
+      ok('a pending send stops after changing ' + Object.keys(change).join('/') + ' ' + (change.bank?.aiPolicy || ''), blocked(check));
+      Object.assign(state, original);
+    }
+    const wire = [];
+    gate.request();
+    ok('unreviewed data classes stay local', blocked(() => gate.guard('gemini', 'direct', wire, ['chat', 'unreviewed'])));
+    const before = prompts.length;
+    const check = gate.guard('gemini', 'direct', wire, ['chat', 'tools']);
+    ok('approval covers this session without repeat prompts', gate.request() && prompts.length === before && !blocked(check));
+    gate.revoke();
+    ok('revocation stops retries and summaries', blocked(check) && blocked(() => gate.guard('gemini', 'direct', null, ['summary'])));
+    gate.request();
+    ok('a new approval does not revive an older tool exchange', blocked(() => gate.guard('gemini', 'direct', wire, ['chat', 'tools'])));
+    const count = prompts.length;
+    state.bank.aiPolicy = 'local-only';
+    ok('bank restrictions override consent without a prompt', !gate.request() && prompts.length === count &&
+      blocked(() => gate.guard('gemini', 'direct', null, ['summary'])));
+    delete state.bank.aiPolicy;
+    state.provider = 'unknown';
+    ok('an unreviewed provider is refused', !gate.request() && prompts.length === count);
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

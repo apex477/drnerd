@@ -133,6 +133,20 @@ head('a signed study file becomes a bank the app builds from');
      pq.ch === 'Invented unit' && pq.id === 'heart-unit_1', `${pq.ch} ${pq.id} ${p.why.split('\n')[1] || ''}`);
 }
 
+head('a local-only bank stays local after assembly');
+{
+  const src = source({ 'one.md': studyFile([good(1)]) }, { id: 'offline', name: 'Offline', aiPolicy: 'local-only' });
+  sign(src, 'one.md');
+  const b = tryBuild(src);
+  const manifest = b.r && readJSON(path.join(b.out, 'manifest.json'));
+  const { bankOf, bankOfBuild } = require('../scripts/which-bank');
+  const built = bankOfBuild('\nconst BANK_INFO=' + JSON.stringify(bankOf(manifest)) + ';\n');
+  ok('the builder and the single-file and split bank readers retain the restriction',
+    !!manifest && manifest.bank.aiPolicy === 'local-only' && built.aiPolicy === 'local-only');
+  ok('an unknown policy can never become implicit permission',
+    bankOf({ bank: { id: 'offline', name: 'Offline', aiPolicy: 'future-rule' } }).aiPolicy === 'local-only');
+}
+
 head('a question that breaks a rule is refused, by file and number, never by its words');
 const refusals = [];
 const refused = (label, files, re, bankJson) => {

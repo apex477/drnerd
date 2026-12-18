@@ -166,6 +166,7 @@ function settingsApex(env,p=env.AI().provider){
       box.querySelector('#apexKeyStatus').textContent='Could not confirm key removal. Your connection is unchanged for this session. Check device storage and try again.';
       return;
     }
+    env.APEX_SHARING().revoke();
     ai[p].key='';env.settingsApex(p);
     document.getElementById('removeApexKey')?.focus();
   };
@@ -218,6 +219,8 @@ function openSettings(env,section='reading'){
       <label>Apex answers from<select name="apexGrounded" data-action="setApexGrounded"><option value="open">Its own knowledge</option><option value="grounded">Your reference notes only</option></select></label>
       <label>Apex opens<select name="apexOpens" data-action="setApexOpens"><option value="side">Beside the question</option><option value="full">Full screen</option></select></label>
       <p>Close Apex by its name at the top of its panel, or with Escape.</p>
+      <button type="button" class="btn" id="stopApexSharing">Stop sharing with Apex</button>
+      <p role="status" id="apexSharingStatus">Apex asks before sharing study data in this session. Stopping sharing cannot recall data already sent.</p>
       <div id="settingsApex"></div></section>
     <section aria-labelledby="deviceSettingsHeading"><h3 id="deviceSettingsHeading" tabindex="-1"><span class="set-ico" aria-hidden="true">${icon('set-device')}</span>This device</h3><p class="set-lede">What is installed here, what it keeps, and its backup.</p>
       <dl class="set-facts" id="settingsDevice"></dl>
@@ -225,6 +228,11 @@ function openSettings(env,section='reading'){
       <p>Progress, ink, notes and the review schedule live only on this device. Export a backup before clearing Safari's data or changing iPad. Reset progress is in Brain, under Progress.</p></section>
     <footer><p>© 2026 Dr Fahad Khan, FCPS Cardiology. All rights reserved in the Systole app.</p></footer>`;
   document.body.append(box);env.syncSettingsControls();env.refreshSettingsThemes();env.settingsApex();env.settingsDevice();env.settingsSpy(box);
+  const stopSharing=box.querySelector('#stopApexSharing');
+  if(stopSharing)stopSharing.onclick=()=>{
+    env.APEX_SHARING().revoke();
+    box.querySelector('#apexSharingStatus').textContent='Sharing stopped. Apex will ask again before your next message.';
+  };
   box.addEventListener('cancel',ev=>{ev.preventDefault();env.closeSettings();});
   box.addEventListener('click',ev=>{if(ev.target===box){const r=box.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)env.closeSettings();}});
   box.addEventListener('keydown',ev=>{

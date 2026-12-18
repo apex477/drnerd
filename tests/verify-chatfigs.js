@@ -68,6 +68,7 @@ const sse = text => [
     route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: sse(reply) });
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 250000 });
   await booted(page, { timeout: 150000 });
   // The Home heading can appear before the store has restored the chat map.

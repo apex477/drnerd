@@ -117,6 +117,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: sse });
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   await page.waitForTimeout(1200);
@@ -825,6 +826,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     stop='end_turn';
     return route.fulfill({contentType:'text/event-stream',body:events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join('')});
   });
+  await require('./_apex-sharing').approveMockSharing(hosted);
   await hosted.goto(site,{waitUntil:'load',timeout:200000});
   await booted(hosted);
   await hosted.evaluate(()=>openSettings('apex'));
@@ -836,7 +838,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await hosted.waitForFunction(()=>AI.provider==='claude');
     ok('Connect loads every model page and offers no personal Claude key field',calls.length===2 &&
       calls[1].url.searchParams.get('pageToken')==='next' && await hosted.locator('#aiKey').count()===0);
-    await hosted.evaluate(()=>closeSettings());
+    await hosted.evaluate(()=>{ closeSettings(); APEX_SHARING.request(); });
     const ask=(note)=>hosted.evaluate(async(note)=>{
       const buildMemory=Memory.build;
       Memory.build=()=> 'Synthetic memory for '+note;
@@ -888,7 +890,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await hosted.locator('#aiSave').click();
     await hosted.waitForFunction(()=>AI.provider==='gemini');
     await hosted.evaluate(async()=>{
-      closeSettings();
+      closeSettings(); APEX_SHARING.request();
       const hist=[{role:'user',content:'Explain step by step.'}];
       aiBusy=true; await streamReply(null,hist,'');
       await oneShot('Synthetic summary',40);

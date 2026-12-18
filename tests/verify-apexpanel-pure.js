@@ -383,7 +383,7 @@ head('the conversation, moved from the page in E1, part 7q: the thread, the box 
       localStorage: { setItem: (k, v) => log.push('store ' + k + '=' + v) } };
     c.window = c; vm.createContext(c); vm.runInContext(SRC, c);
     const CHATS = over.CHATS || {};
-    const env = { aiBusy: !!over.busy, AI_GROUNDED: !!over.grounded, apexChipsOpen: false, apexFigsOpen: false, lastHits: null, lastHitsKey: null,
+    const env = { APEX_SHARING: () => ({ request: send => { send(); return true; }, revoke() {} }), aiBusy: !!over.busy, AI_GROUNDED: !!over.grounded, apexChipsOpen: false, apexFigsOpen: false, lastHits: null, lastHitsKey: null,
       CHATS: () => CHATS, AI_CHAT: () => 'chat-key', CHIPS: () => [['A', 'first prompt'], ['B', 'second prompt']], REF: () => over.REF || [{ id: 'r1' }], APEX_ASK: () => ({ why: 'WHY?', misses: 'MISSES?' }),
       S: () => over.S || { screen: 'quiz', questions: [{ id: 'Q1' }, { id: 'Q2' }], qIdx: 1 },
       aiAbort: () => (over.noAbort ? null : { abort: () => log.push('abort') }), apexSetState: st => log.push('state ' + st), apexAway: () => !!over.away,

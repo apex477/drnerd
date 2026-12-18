@@ -52,6 +52,7 @@ const page = (o = {}) => {
   const conn = Object.assign({ key: 'k-own', model: 'gemini-main', tiers: { small: 'gemini-small' }, models: { small: 'claude-small' } }, o.conn || {});
   const reply = o.reply || { ok: true, json: () => Promise.resolve({ candidates: [{ content: { parts: [{ text: 'A summary.' }] } }] }) };
   w.env = {
+    APEX_SHARING: () => ({ guard: () => () => {} }),
     provider: () => o.provider || 'gemini', cur: () => conn, hosted: () => !!o.hosted,
     claude: () => o.claudeFails ? Promise.reject(new Error('no adapter')) : Promise.resolve({
       request: (check, kind, model, body) => { w.claudeAsked.push({ kind, model, body }); w.checks.push(check); return Promise.resolve({ json: () => Promise.resolve({ stop_reason: o.stop || 'end_turn', content: [{ type: 'text', text: 'Claude says.' }] }) }); },

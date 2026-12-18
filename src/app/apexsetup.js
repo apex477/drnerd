@@ -83,6 +83,7 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
       const adapter=await env.loadClaude(), models=await adapter.connect(env.checkClaudeSession);
       if(!claude.isConnected)return;
       if(env.aiAbort()) env.aiAbort().abort();
+      env.APEX_SHARING().revoke();
       env.AI().claude={models}; env.AI().provider='claude'; env.saveJSON(env.AI_CFG(),env.AI()); connected();
     }catch(err){ if(claude.isConnected) keyMsg(env.e(err.message),'bad'); }
     finally{claude.disabled=false;}
@@ -131,6 +132,7 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
         const asked=model, have=found.models.some(m=>m[0]===asked);
         if(!have) model=d.pickDefault(found.models);
         if(env.aiAbort()) env.aiAbort().abort();
+        env.APEX_SHARING().revoke();
         env.AI().provider=p; env.AI()[p]=k?{key:k,model}:{key:'',model,tiers:env.ApexWire().gemini.tiers(found.models,model)}; env.saveJSON(env.AI_CFG(),env.AI());
         const label=(found.models.find(m=>m[0]===model)||[model,model])[1];
         keyMsg('Connected — '+env.e(label)
@@ -141,6 +143,7 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
       const r=await env.validateKey(p,k,model);
       if(!r.ok){ keyMsg(await env.apiError(r,p),'bad'); btn.disabled=false; btn.textContent='Connect'; return; }
       if(detachCancels&&!btn.isConnected)return;
+      env.APEX_SHARING().revoke();
       env.AI().provider=p; env.AI()[p]={key:k,model}; env.saveJSON(env.AI_CFG(),env.AI());
       keyMsg('Connected','good');
       setTimeout(()=>{if(!detachCancels||btn.isConnected)connected();},450);

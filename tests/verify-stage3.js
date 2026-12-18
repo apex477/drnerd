@@ -63,6 +63,7 @@ const SSE = [
     route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: SSE });
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   /* The Stage 1 build injects app.js only after its content fetch resolves,
      so 'load' no longer implies the app has booted. Wait for it explicitly —

@@ -699,7 +699,7 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
     { const w = world(), asked = [];
       const adapter = { systemBlocks: (p, c) => ['blocks', p, c], reader: 'READER',
         request: async (check, op, model, req, signal) => { asked.push({ check: check('r'), op, model, sys: req.system, tools: req.tools, max: req.max_tokens, n: req.messages.length, signal }); return { ok: true, status: 200 }; } };
-      const env = { cur: () => ({ models: { small: 'claude-haiku-x', tutor: 'claude-sonnet-x', deep: 'claude-opus-x' } }), aiAbort: () => ({ signal: 'SIG' }), loadClaude: async () => adapter,
+      const env = { APEX_SHARING: () => ({ guard: () => () => {} }), cur: () => ({ models: { small: 'claude-haiku-x', tutor: 'claude-sonnet-x', deep: 'claude-opus-x' } }), aiAbort: () => ({ signal: 'SIG' }), loadClaude: async () => adapter,
         apexMessages: async (wire, q) => wire.concat([{ role: 'user', content: 'Explain preload' }]), APEX_ASK: () => ({ why: 'WHY' }), apexHosted: () => true,
         checkClaudeSession: r => 'checked ' + r, apexInstruction: (q, x, o, f) => f('PREFIX' + (o ? ' explain' : ''), 'CTX ' + q + x), TOOLS: () => ['T'],
         relayAnswered: r => asked.push('relayed ' + r.status), readApexStream: async (r, rd) => { asked.push('read ' + rd); return { finish: () => ({ text: 'Done.', outcome: 'answer' }) }; } };
@@ -754,7 +754,7 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
         const c = { document: { querySelector: sel => (sel === '#ai .ai-title' && title ? { textContent: title } : null) }, TextDecoder, URL };
         c.window = c; vm.createContext(c); vm.runInContext(WSRC, c);
         const AI = { provider: 'gemini' };
-        const env = { AI: () => AI, aiAbort: () => (over.noTurn ? null : { abort: () => log.push('abort') }), AI_CFG: () => 'cfg', saveJSON: (k, v) => log.push('save ' + k + ' ' + v.provider),
+        const env = { APEX_SHARING: () => ({ revoke() {} }), AI: () => AI, aiAbort: () => (over.noTurn ? null : { abort: () => log.push('abort') }), AI_CFG: () => 'cfg', saveJSON: (k, v) => log.push('save ' + k + ' ' + v.provider),
           aiSettings: () => log.push('settings'), buildAI: () => log.push('buildAI'), cur: () => ({ key: over.key || '' }), apexHosted: () => !!over.hosted };
         return { W: c.ApexWire, env, log, AI }; };
       const a = mk(); a.W.switchProvider('claude', a.env);

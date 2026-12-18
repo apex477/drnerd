@@ -506,6 +506,7 @@ async function error(r,provider,env){
 function switchProvider(p,env){
   if(env.AI().provider===p)return;
   if(env.aiAbort()) env.aiAbort().abort();
+  env.APEX_SHARING().revoke();
   env.AI().provider=p; env.saveJSON(env.AI_CFG(),env.AI());
   const inSettings=document.querySelector('#ai .ai-title')?.textContent==='Tutor settings';
   if(inSettings) env.aiSettings(); else env.buildAI();

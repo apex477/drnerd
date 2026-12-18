@@ -260,6 +260,20 @@ function bindChat(q,env){
 let busyThread=null;
 function fire(text,explainOnly,env){
   text=(text||'').trim(); if(!text||env.aiBusy||env.apexAway())return;
+  const input=document.getElementById('aiIn'), draft=input&&input.value;
+  const screen=env.S().screen;
+  const itemId=()=>env.S().screen==='quiz'?env.S().questions[env.S().qIdx]?.id:null;
+  const item=itemId();
+  if(!env.APEX_SHARING().request(()=>{
+    if(env.aiBusy||env.apexAway()||input!==document.getElementById('aiIn')||(input&&input.value!==draft)||
+       env.S().screen!==screen||itemId()!==item)return;
+    sendApproved(text,explainOnly,env);
+  })){
+    env.toast('Study data stayed on this device. You can continue studying without Apex.');
+    return;
+  }
+}
+function sendApproved(text,explainOnly,env){
   /* Empty the composer BEFORE buildAI(). buildAI() reads the panel through
      apexPanelState() and writes it back through apexPanelRestore(), so a draft
      survives a rebuild that happens mid-typing — which is right, and is also
@@ -295,6 +309,7 @@ function askMisses(env){ return env.askApex(env.APEX_ASK().misses); }
 
 function toggleGrounded(env){
   if(!env.AI_GROUNDED && !env.REF().length){ env.toast('Import your reference notes first — grounded mode has nothing to read yet.'); return; }
+  env.APEX_SHARING().revoke();
   env.AI_GROUNDED=!env.AI_GROUNDED;
   try{localStorage.setItem('accsap12.grounded',env.AI_GROUNDED?'1':'0');}catch(_){}
   env.buildAI();
@@ -470,7 +485,33 @@ function toggle(env){
   env.syncHomeMotion();
 }
 
-root.ApexPanel = { headHtml, setupPanelHtml, panelHtml, STICK, atBottom, stick, keepPlace, localHtml, toolStripHtml,
+// Keep the draft and the local controls available while the reader decides.
+function reviewSharing(message,decide){
+  const body=document.getElementById('aiBody');
+  if(!body)return false;
+  document.getElementById('apexSharingNotice')?.remove();
+  const notice=document.createElement('section');
+  notice.id='apexSharingNotice'; notice.className='msg'; notice.tabIndex=-1;
+  notice.setAttribute('aria-labelledby','apexSharingTitle');
+  notice.innerHTML='<h3 id="apexSharingTitle"></h3><p></p><p></p>'+
+    '<button type="button" class="btn" id="cancelApexSharing">Cancel</button> '+
+    '<button type="button" class="btn" id="allowApexSharing">Allow for this session</button>';
+  const lines=message.split('\n\n');
+  notice.querySelectorAll('h3,p').forEach((el,i)=>{el.textContent=lines[i];});
+  function finish(allowed){
+    if(!notice.isConnected)return;
+    notice.remove();
+    decide(allowed);
+    document.getElementById('aiIn')?.focus();
+  }
+  notice.querySelector('#cancelApexSharing').onclick=()=>finish(false);
+  notice.querySelector('#allowApexSharing').onclick=()=>finish(true);
+  body.appendChild(notice);
+  notice.focus(); notice.scrollIntoView({block:'start'});
+  return true;
+}
+
+root.ApexPanel = { reviewSharing, headHtml, setupPanelHtml, panelHtml, STICK, atBottom, stick, keepPlace, localHtml, toolStripHtml,
   chatFor, bindChat, fire, ask, askWhy, askMisses, toggleGrounded,
   panelState, panelRestore, localAction, build, putPanel, figsFor, mountAvatar, setState, pulse, mountFab, isFull, toggleFull, openHome, toggle };
 })(typeof window !== 'undefined' ? window : this);

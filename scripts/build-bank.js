@@ -195,6 +195,7 @@ function buildBank({ src, out, draft = false }) {
   const isDraft = warnings.length > 0;
   const bank = { id: which.id, name: isDraft ? `${String(which.name).slice(0, 52)} (draft)` : which.name };
   if (which.by) bank.by = which.by;
+  if (which.aiPolicy !== undefined) bank.aiPolicy = which.aiPolicy === 'ask' ? 'ask' : 'local-only';
   const questions = read.flatMap(sf => sf.questions.map(q => bankQuestion(sf, q)));
   const manifest = {
     schemaVersion: bankPack().SCHEMA, bank,

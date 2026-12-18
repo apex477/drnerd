@@ -80,6 +80,7 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
   });
 
   await watchTransitions(page);
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   /* Was a fixed 800 ms: the first render's entrances over, whatever they take on this machine (REVIEW-2026-12-14, 17). */

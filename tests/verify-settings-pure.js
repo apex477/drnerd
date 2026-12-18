@@ -73,7 +73,7 @@ function envFor(over = {}) {
     'syncHomeMotion', 'toggleAtlasMotion', 'buildStamp', 'storageLine', 'themeOptHtml', 'setInert', 'buildAI', 'setupHtml', 'bindSetup', 'settingsApex', 'apexHosted', 'saveJSON', 'applyTheme',
     'save', 'notifyThemeRenderers', 'refreshSettingsThemes', 'render', 'syncSettingsControls', 'readSizeHtml', 'readWidthHtml', 'settingsDevice', 'settingsSpy', 'closeSettings', 'openSettings',
     'apexIsFull', 'toggleApexFull', 'toggleGrounded'];
-  const env = { READ_WIDTHS: () => ['Narrow', 'Medium', 'Wide', 'Full'], READ_SIZES: () => ['Standard', 'Large', 'Larger', 'Largest'], DISPLAY_KEY: () => 'DK', READ_KEY: () => 'RK',
+  const env = { APEX_SHARING: () => ({ revoke() {} }), READ_WIDTHS: () => ['Narrow', 'Medium', 'Wide', 'Full'], READ_SIZES: () => ['Standard', 'Large', 'Larger', 'Largest'], DISPLAY_KEY: () => 'DK', READ_KEY: () => 'RK',
     WIDTH_DEFAULT: () => 2, AI_GROUNDED: () => false, atlasPaused: () => false, Wallpaper: () => ({ KINDS: ['none', 'dusk', 'aurora'] }), BANK: () => ({ name: 'Invented' }), TOTAL_Q: () => 4,
     CHAPTERS: () => ['a', 'b'], THEMES: () => [], AI: () => ({ provider: 'gemini', gemini: { key: '' } }), AI_CFG: () => 'CFG', S: () => ({}), APEX_OPENS: () => 'AO',
     icon: n => '[' + n + ']', e: s => s };

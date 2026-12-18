@@ -25,12 +25,15 @@ const { applyContentFlags } = require('./content-flags.js');
 
 const ACCSAP = Object.freeze({ id: 'accsap-12', name: 'ACCSAP 12', by: 'ACC' });
 
-/* The manifest's bank block, as its three fields, or ACCSAP 12 for a manifest
+/* The manifest's bank block, including any restriction on sharing, or ACCSAP 12 for a manifest
    that has none. */
 function bankOf(manifest) {
   const b = manifest && manifest.bank;
   if (!b || typeof b !== 'object') return ACCSAP;
-  return { id: b.id, name: b.name, by: b.by || '' };
+  const bank = { id: b.id, name: b.name, by: b.by || '' };
+  // Keep an unknown restriction safe on an older reader without blocking local study.
+  if (b.aiPolicy !== undefined) bank.aiPolicy = b.aiPolicy === 'ask' ? 'ask' : 'local-only';
+  return bank;
 }
 const isAccsap = bank => !!bank && bank.id === ACCSAP.id;
 

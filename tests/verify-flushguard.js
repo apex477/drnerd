@@ -98,6 +98,7 @@ const CALL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
                     body: queued.shift() || OK_SSE });
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   /* Driver-side. An evaluate whose whole body is a timer holds an execution

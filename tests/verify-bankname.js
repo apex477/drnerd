@@ -71,6 +71,7 @@ async function session(browser, bank, errors) {
     try { captured.push(JSON.parse(route.request().postData() || '{}')); } catch (_) { captured.push(null); }
     route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: SSE }).catch(() => {});
   });
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   return { page, captured };
@@ -215,7 +216,20 @@ async function screens(page) {
     await s.page.close();
   }
 
-  ok('no page error in either', errors.length === 0, errors.slice(0, 3).join(' | '));
+  head('an imported bank that forbids AI');
+  {
+    const s = await session(browser, { id: 'restricted', name: 'Restricted', aiPolicy: 'local-only' }, errors);
+    await ask(s, false);
+    const result = await s.page.evaluate(async () => {
+      await oneShot('invented summary', 40);
+      return { studying: S.screen === 'quiz' && !!S.questions[S.qIdx], busy: aiBusy };
+    });
+    ok('a local-only bank stays usable and sends neither a question nor a summary even if the user would agree',
+      result.studying && !result.busy && s.captured.length === 0);
+    await s.page.close();
+  }
+
+  ok('no page error across these sessions', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

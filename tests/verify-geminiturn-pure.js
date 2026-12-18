@@ -64,6 +64,7 @@ function world(o = {}) {
   w.cache = new Map();
   w.replies = (o.replies || [sse([{ text: 'An answer.' }])]).slice();
   w.env = {
+    APEX_SHARING: () => ({ guard: () => () => {} }),
     cur: () => w.connection,
     apexMessages: async (wire) => { if (o.duringMessages) o.duringMessages(w); return wire; },
     ApexWire, APEX_ASK: { why: 'Why did I miss this?' }, TOOLS: [{ name: 'get_misses', description: 'misses', input_schema: { type: 'object', properties: {} } }],

@@ -1526,6 +1526,9 @@ const APEX_API='/api/apex/gemini';
 /* Whether Apex goes through the hosted Worker is ApexWire.hosted; the page keeps the name, which suites replace. */
 function apexHosted(){ return ApexWire.hosted(AI,location); }
 @@SLOT[src:src/core/apexwire.js]@@
+@@SLOT[src:src/core/apexsharing.js]@@
+const APEX_SHARING=ApexSharing.create(()=>({bank:BANK,provider:AI.provider,
+  route:AI.provider==='claude'||apexHosted()?'hosted':'direct',grounded:AI_GROUNDED}),(message,decide)=>ApexPanel.reviewSharing(message,decide));
 @@SLOT[src:src/core/apexclaude.js]@@
 @@SLOT[src:src/core/providererror.js]@@
 /* BYOK → Google directly, exactly as before. Hosted → the Worker, which
@@ -1733,7 +1736,7 @@ const DISCOVER={
 };
 /* The setup panel's controls are src/app/apexsetup.js; the page keeps the settings, the providers and their calls. */
 @@SLOT[src:src/app/apexsetup.js]@@
-const APEX_SETUP_ENV={AI:()=>AI,PROVIDERS:()=>PROVIDERS,KEY_PREFIX:()=>KEY_PREFIX,MODELS:()=>MODELS,DISCOVER:()=>DISCOVER,aiAbort:()=>aiAbort,
+const APEX_SETUP_ENV={APEX_SHARING:()=>APEX_SHARING,AI:()=>AI,PROVIDERS:()=>PROVIDERS,KEY_PREFIX:()=>KEY_PREFIX,MODELS:()=>MODELS,DISCOVER:()=>DISCOVER,aiAbort:()=>aiAbort,
   APEX_LAPSED:()=>APEX_LAPSED,AI_CFG:()=>AI_CFG,ApexWire:()=>ApexWire,gemUrl:(w,m,k)=>gemUrl(w,m,k),gemHeaders:(k,j)=>gemHeaders(k,j),
   apexSessionLapsed:r=>apexSessionLapsed(r),apiError:(r,p)=>apiError(r,p),e:s=>e(s),loadClaude:()=>loadClaude(),checkClaudeSession,
   saveJSON:(k,v)=>saveJSON(k,v),cleanKey:k=>cleanKey(k),validateKey:(p,k,m)=>validateKey(p,k,m),networkErrorMsg:(err,n)=>networkErrorMsg(err,n),
@@ -1795,7 +1798,7 @@ function askApexMisses(){ return ApexPanel.askMisses(APEX_CHAT_ENV); }
    lastHitsKey and pendingNav (views of APEX_TURN), AI_GROUNDED, apexChipsOpen and apexFigsOpen by getter and setter, which
    browser suites read from inside the page; and an arrow into each page name called, so verify-quiznav's replacement of fire
    is still the one reached. Above the boot, which binds an open panel's chat. */
-const APEX_CHAT_ENV={AI:()=>AI,AI_CFG:()=>AI_CFG,AI_CHAT:()=>AI_CHAT,ALL_Q:()=>ALL_Q,APEX_ASK:()=>APEX_ASK,CHATS:()=>CHATS,CHIPS:()=>CHIPS,REF:()=>REF,S:()=>S,
+const APEX_CHAT_ENV={APEX_SHARING:()=>APEX_SHARING,AI:()=>AI,AI_CFG:()=>AI_CFG,AI_CHAT:()=>AI_CHAT,ALL_Q:()=>ALL_Q,APEX_ASK:()=>APEX_ASK,CHATS:()=>CHATS,CHIPS:()=>CHIPS,REF:()=>REF,S:()=>S,
   aiAbort:()=>aiAbort,get aiBusy(){ return aiBusy; },set aiBusy(v){ aiBusy=v; },get lastHits(){ return lastHits; },set lastHits(v){ lastHits=v; },
   get lastHitsKey(){ return lastHitsKey; },set lastHitsKey(v){ lastHitsKey=v; },get pendingNav(){ return pendingNav; },set pendingNav(v){ pendingNav=v; },
   get AI_GROUNDED(){ return AI_GROUNDED; },set AI_GROUNDED(v){ AI_GROUNDED=v; },get apexChipsOpen(){ return apexChipsOpen; },set apexChipsOpen(v){ apexChipsOpen=v; },
@@ -1840,7 +1843,7 @@ function makeStreamPainter(live,body,getText){ return ApexWire.painter(live,body
 
 /* One non-streaming completion, no tools, no question context: src/core/oneshot.js. It never throws. */
 @@SLOT[src:src/core/oneshot.js]@@
-const ONE_SHOT_ENV={provider:()=>AI.provider,cur:()=>cur(),hosted:()=>apexHosted(),claude:()=>loadClaude(),checkSession:r=>checkClaudeSession(r),
+const ONE_SHOT_ENV={APEX_SHARING:()=>APEX_SHARING,provider:()=>AI.provider,cur:()=>cur(),hosted:()=>apexHosted(),claude:()=>loadClaude(),checkSession:r=>checkClaudeSession(r),
   fetch:(u,i)=>geminiFetch(u,i),url:(...a)=>gemUrl(...a),headers:(k,j)=>gemHeaders(k,j),lapsed:r=>apexSessionLapsed(r),relayAnswered:r=>relayAnswered(r),wire:()=>ApexWire};
 async function oneShot(prompt,maxTokens){ return OneShot.ask(ONE_SHOT_ENV,prompt,maxTokens); }
 
@@ -1869,7 +1872,7 @@ function apexInstruction(q,extra,explainOnly,format){ return ApexContext.instruc
 async function oneTurnClaude(q,wire,extra,explainOnly){ return ApexClaude.turn(q,wire,extra,explainOnly,APEX_WIRE_ENV); }
 /* One turn with Gemini, asked and read: src/core/geminiturn.js. */
 @@SLOT[src:src/core/geminiturn.js]@@
-const GEMINI_TURN_ENV={
+const GEMINI_TURN_ENV={APEX_SHARING:()=>APEX_SHARING,
   refreshModels:(key,signal)=>GeminiModels.list({...GEMINI_MODELS_ENV,fetch:(url,init)=>fetch(url,{...init,signal})},key),
   rememberModels:(models,selection)=>{
     Object.assign(AI.gemini,selection);
@@ -1896,7 +1899,7 @@ async function apiError(r,provider){ return ApexWire.error(r,provider,APEX_WIRE_
 /* Apex's wire is src/core/apexwire.js's, src/core/apexclaude.js's and src/core/refassets.js's (E1, part 7p), handed APEX_WIRE_ENV:
    the page's names, each asked for when used, and an arrow into each page name called, so verify-flushguard's replacement of
    makeStreamPainter and verify-chat's of refFiguresForHits are still the ones reached. Above the boot, which draws an open panel. */
-const APEX_WIRE_ENV={AI:()=>AI,AI_GROUNDED:()=>AI_GROUNDED,APEX_API:()=>APEX_API,APEX_ASK:()=>APEX_ASK,RELAY_OK_KEY:()=>RELAY_OK_KEY,REF:()=>REF,TOOLS:()=>TOOLS,
+const APEX_WIRE_ENV={APEX_SHARING:()=>APEX_SHARING,AI:()=>AI,AI_GROUNDED:()=>AI_GROUNDED,APEX_API:()=>APEX_API,APEX_ASK:()=>APEX_ASK,RELAY_OK_KEY:()=>RELAY_OK_KEY,REF:()=>REF,TOOLS:()=>TOOLS,
   aiAbort:()=>aiAbort,cur:()=>cur(),apexHosted:()=>apexHosted(),loadClaude:()=>loadClaude(),checkClaudeSession:r=>checkClaudeSession(r),
   apexMessages:(w,q)=>apexMessages(w,q),apexInstruction:(q,x,o,f)=>apexInstruction(q,x,o,f),oneTurnClaude:(q,w,x,o)=>oneTurnClaude(q,w,x,o),
   oneTurnGemini:(q,w,x,o)=>oneTurnGemini(q,w,x,o),readApexStream:(r,rd)=>readApexStream(r,rd),relayAnswered:r=>relayAnswered(r),viaRelay:r=>viaRelay(r),
@@ -2151,7 +2154,7 @@ function refreshSettingsThemes(){ SettingsScreen.refreshSettingsThemes(SETTINGS_
    asked for when it is used, and an arrow into each page name it calls, the twenty moved among them, so a suite that
    replaces one inside the page is still the one reached. Where the sheet's focus returns, and which provider it shows,
    are the module's. */
-const SETTINGS_ENV={READ_WIDTHS:()=>READ_WIDTHS,READ_SIZES:()=>READ_SIZES,DISPLAY_KEY:()=>DISPLAY_KEY,READ_KEY:()=>READ_KEY,WIDTH_DEFAULT:()=>WIDTH_DEFAULT,
+const SETTINGS_ENV={APEX_SHARING:()=>APEX_SHARING,READ_WIDTHS:()=>READ_WIDTHS,READ_SIZES:()=>READ_SIZES,DISPLAY_KEY:()=>DISPLAY_KEY,READ_KEY:()=>READ_KEY,WIDTH_DEFAULT:()=>WIDTH_DEFAULT,
   AI_GROUNDED:()=>AI_GROUNDED,atlasPaused:()=>atlasPaused,Wallpaper:()=>Wallpaper,BANK:()=>BANK,TOTAL_Q:()=>TOTAL_Q,CHAPTERS:()=>CHAPTERS,THEMES:()=>THEMES,
   AI:()=>AI,AI_CFG:()=>AI_CFG,S:()=>S,APEX_OPENS:()=>APEX_OPENS,icon,e:s=>e(s),
   readWidth:()=>readWidth(),readSize:()=>readSize(),setReadWidth:n=>setReadWidth(n),setReadSize:n=>setReadSize(n),readingAnchor:()=>readingAnchor(),

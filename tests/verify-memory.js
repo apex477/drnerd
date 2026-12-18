@@ -103,6 +103,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
       body: JSON.stringify({ candidates: [{ content: { parts: [{ text: SUMMARY }] } }] }) });
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   await page.waitForTimeout(900);
@@ -280,6 +281,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
   await page.evaluate(() => {
     Memory.clear();
     AI.provider = 'gemini'; AI_GROUNDED = false;
+    APEX_SHARING.request();
     S.sessionCorrect = 14; S.sessionTotal = 20;
     sessionSummarised = false;
   });
@@ -402,6 +404,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
     Memory.clear();
     AI.provider = 'gemini';
     AI.gemini = { key: '', model: 'gemini-9.9-flash' };
+    APEX_SHARING.request();
     const listed = await geminiModels('');
     S.sessionCorrect = 14; S.sessionTotal = 20; sessionSummarised = false;
     await summariseSession();
