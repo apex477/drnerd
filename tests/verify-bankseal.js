@@ -16,7 +16,14 @@
  *   · bank B, opened on a device holding bank A's records, does not show or
  *     schedule them: the app holds before the first screen and says so;
  *   · "set aside" leaves bank B with no records and keeps bank A's in the
- *     set-aside store, and the choice holds across a restart with no network;
+ *     set-aside store, and the choice holds across a restart where the host
+ *     serves only the app's own files, anything it lacks fails as with no
+ *     network, and no other host is reached: the verdict needs no network.
+ *     (A cold reopening with no network at all is the service worker's, and
+ *     is checked where one is installed, verify-pwa. WebKit's offline mode
+ *     stops routed responses too, so with workers blocked, as here, the page
+ *     cannot open offline at all; Chromium's lets them through, so
+ *     setOffline here measured nothing in either engine.)
  *   · going back to bank A offers bank A's records, and taking them back
  *     returns every record exactly once, with B's own set aside in turn;
  *   · a corrected re-import of the same bank (one stem of six changed) keeps
@@ -69,12 +76,17 @@ const settle = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg === undefined ? n
   const dist = path.join(out, 'dist');
   const browser = await launch();
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
-  const requests = [];
-  await ctx.route('https://host.test/**', route => {
+  const requests = [], stray = [], missing = [];
+  let shellOnly = false;
+  await ctx.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.origin !== 'https://host.test') { stray.push(url.href); return route.abort(); }
     requests.push(url.pathname);
     const file = path.join(dist, url.pathname === '/' ? 'index.html' : url.pathname);
-    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return route.fulfill({ status: 404 });
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+      if (shellOnly) { missing.push(url.pathname); return route.abort(); }   // unreachable, as with no network
+      return route.fulfill({ status: 404 });
+    }
     return route.fulfill({ path: file });
   });
   let pg = watch(await ctx.newPage(), events, 'bankseal', errors);
@@ -147,18 +159,21 @@ const settle = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg === undefined ? n
     const parked = await pg.evaluate(() => ParkStore.list().then(l => l.map(x => ({ bank: x.bank, n: x.counts }))).catch(e => 'error ' + e));
     ok('bank A\'s records are kept in the set-aside store', Array.isArray(parked) && parked.length === 1 && parked[0].n.srs === 2 && parked[0].n.ink === 2 && parked[0].n.log === 2, JSON.stringify(parked));
 
-    section = 'restart offline';
-    head('restart with no network');
+    section = 'restart, shell only';
+    head('restart with the host serving only the app\'s own files');
     await pg.close();
-    await ctx.setOffline(true);
+    shellOnly = true;
+    stray.length = 0;
     requests.length = 0;
-    pg = watch(await ctx.newPage(), events, 'bankseal-offline', errors);
+    pg = watch(await ctx.newPage(), events, 'bankseal-restart', errors);
     await pg.goto('https://host.test/').catch(() => {});
     await booted(pg).catch(() => {});
-    ok('offline restart opens bank B with no hold', !(await holding()) && await pg.evaluate(() => typeof S !== 'undefined' && !Object.keys(S.srs).length));
+    ok('the restart opens bank B with no hold', !(await holding()) && await pg.evaluate(() => typeof S !== 'undefined' && !Object.keys(S.srs).length));
+    ok('and reached no other host, with every file the host lacks unreachable', requests.length > 0 && stray.length === 0,
+      (stray.slice(0, 5).join(' ') || 'none') + '; unreachable: ' + (missing.join(' ') || 'none'));
     const seal = await pg.evaluate(() => JSON.parse(localStorage.getItem('systole.bankseal') || 'null'));
     ok('the seal names bank B, verified', !!seal && seal.id === 'questions' && seal.origin === 'sealed', JSON.stringify(seal && { id: seal.id, origin: seal.origin }));
-    await ctx.setOffline(false);
+    shellOnly = false;
     await make('q3', 'B');
 
     section = 'back to A';

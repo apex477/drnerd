@@ -462,7 +462,7 @@ jobs:
         name: the code-only deploy in a real browser — the loader shows the import screen and never asks the host for content, a refused package changes nothing, a good one launches the app on blob figures, the notes are served from the package, a replacement is whole or not at all, and a normal build is untouched (36 checks)
         run: node tests/verify-bankstore.js
       - if: ${{ !cancelled() }}
-        name: two banks sharing ids in the public app — the second opens on a hold, set aside it starts fresh and stays so offline, the first again brings its records back once, and a corrected re-import and records from before the check are kept (17 checks)
+        name: two banks sharing ids in the public app — the second opens on a hold, set aside it starts fresh and stays so on a restart that reaches nothing but the app's files, the first again brings its records back once, and a corrected re-import and records from before the check are kept (18 checks)
         run: node tests/verify-bankseal.js
       - if: ${{ !cancelled() }}
         name: the result cache's view of the browser — every file a page loads from disk is reported in the engines the cache traces, and the cache stays off for an engine that reports none (20 checks)
