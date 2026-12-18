@@ -320,6 +320,25 @@ The app then blocks study requests even when a provider is connected.
 Connecting or testing a provider can still make a model-list request or send
 a fixed test prompt. Neither action authorizes sharing study data.
 
+### Review a proposed change
+
+Permission to send a message leaves you in control of what gets saved.
+When Apex proposes a memory, a deletion or a searchable note, the panel
+shows the provider and the exact text for review. Check medical claims
+against your sources before accepting a note. The library records the
+provider as its source. A saved memory keeps the distinction between
+something Apex inferred and something it says you told it.
+
+Each proposal needs its own decision. **Reject** skips that change and lets
+the conversation continue. **Stop** or closing the panel during review
+cancels the pending proposal and the rest of that reply. A change you
+already approved stays in place. Drafts stay out of the library, memory
+and search. The same proposal cannot be applied twice within one turn.
+
+Searching, local edits and the separate automatic session summaries keep
+their existing behavior. The review applies to tool calls from either
+provider.
+
 ### Local actions
 
 The actions sit inside the conversation's scroll area so they do not reduce

@@ -46,7 +46,7 @@ function state(){
      d.groundedBudget    the characters of notes grounded searches may add to this reply
      d.wire(hist)        the window of the thread the request carries (ApexWire.wire)
      d.oneTurn(q, wire, extra, explainOnly)   one request to the model → { text, raw, calls, outcome, reused }
-     d.runTool(name, input)                   one tool → { result, cite }
+     d.runTool(name, input)                   one tool → { result, cite } or { review }
      d.exchange(wire, turn, results)          the model's parts and the tools' answers, onto the wire
      d.grounded()        whether grounded mode is on, asked as each result is cut
      d.away()            whether a mock block has opened, asked after each step
@@ -70,7 +70,8 @@ function state(){
 
    tests/verify-apexloop-pure.js holds it, with tests/verify-apex-cancel.js for rule 1. */
 async function run(st, d, q, hist, extra, explainOnly=false){
-  st.abort=new d.AbortController();
+  const controller=st.abort=new d.AbortController();
+  const seen=new Set();
   st.trace=[]; st.groundedLeft=d.groundedBudget;
   // All replies in this tool loop belong to the original user turn.
   const origin=hist[hist.length-1]?.apexOrigin;
@@ -81,7 +82,7 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       d.setState('thinking');
       const turn=await d.oneTurn(q,wire,extra,explainOnly);
       // A response can finish as Stop is pressed. Never commit or execute it.
-      if(st.abort.signal.aborted) break;
+      if(st.abort!==controller||controller.signal.aborted) break;
       // A legacy Gemini tool frame is parseable even when the final event
       // never arrived. Keep partial words for local reading only.
       if(turn.completion==='invalid')throw new Error('The reply was damaged in transit. Try again.');
@@ -122,16 +123,21 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       /* A mock block opened while this turn was at the model: its words are kept, its calls are not run, and nothing more is asked. */
       if(!tools||d.away()) break;
       if(guard>=6){ truncated=true; break; } // do not execute side-effecting calls on an abandoned step
-      const results=turn.calls.map(c=>{
-        const out=d.runTool(c.name,c.input);
+      // Resolve proposals in order. Stop must settle the review without
+      // running another call or sending a follow-up to the provider.
+      const results=[];
+      for(const c of turn.calls){
+        const tool=d.runTool(c.name,c.input);
+        const out=tool.review?await tool.review({controller,origin,q,hist,seen,id:c.id}):tool;
+        if(st.abort!==controller||controller.signal.aborted||(tool.review&&d.away()))return;
         if(out.cite) st.hits=(st.hits||[]).concat(out.cite).slice(-6);
-        st.trace.push({kind:'call',name:c.name,input:c.input});
+        st.trace.push({kind:'call',name:c.name,input:tool.review?{}:c.input});
         // Grounded search already budgets whole fenced notes. A second character
         // cut here could remove a qualification and leave its fence unclosed.
         const content=String(out.result);
-        return {id:c.id, name:c.name, content:d.grounded()&&c.name==='search_question_bank'
-          ?content:content.slice(0,9000)};
-      });
+        results.push({id:c.id, name:c.name, content:d.grounded()&&c.name==='search_question_bank'
+          ?content:content.slice(0,9000)});
+      }
       d.exchange(wire,turn,results);            // provider-shaped (src/core/apexwire.js)
       d.render();                               // show the tool chips as they run
     }
@@ -148,9 +154,11 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       d.save();
     }
   }finally{
-    st.busy=false; st.abort=null; d.render();
-    d.setState('idle');
-    try{ d.flush(); }catch(_){}
+    if(st.abort===controller){
+      st.busy=false; st.abort=null; d.render();
+      d.setState('idle');
+      try{ d.flush(); }catch(_){}
+    }
   }
 }
 

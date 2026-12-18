@@ -427,9 +427,13 @@ const sseFollowup = 'data: {"candidates":[{"finishReason":"STOP","content":{"rol
     const signed = await page.evaluate(async () => {
       CHATS['_general'] = []; S.screen = 'home';
       fire('save this');
+      for(let i=0;i<90 && aiBusy && !document.getElementById('apexChange');i++) await new Promise(r=>setTimeout(r,120));
+      document.getElementById('approveApexChange')?.click();
       for (let i = 0; i < 90 && aiBusy; i++) await new Promise(r => setTimeout(r, 120));
       return CHATS['_general'].map(m => ({ err: !!m.err, text: String(m.content) }));
     });
+    ok('the approved note retains the model as its source', await page.evaluate(() =>
+      REF.filter(r=>r.title==='T' && r.body==='B' && r.source==='Apex · Gemini').length===1));
     const back = (sigReqs[1] && (sigReqs[1].contents || []).filter(c => c.role === 'model').pop()) || null;
     const call = back && (back.parts || []).find(p => p.functionCall);
     ok('the signature is carried on the functionCall part it arrived with',

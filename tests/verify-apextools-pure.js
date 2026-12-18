@@ -39,7 +39,8 @@ const TOOLS = ['search_question_bank', 'get_performance', 'get_misses', 'plan_se
 function page(over = {}) {
   const calls = [];
   const rec = (k, v) => (...a) => { calls.push([k, a]); return typeof v === 'function' ? v(...a) : v; };
-  const turn = { groundedLeft: 1000, nav: null, trace: [] };
+  const old = { id: 'm1', text: 'old' };
+  const turn = { busy: true, abort: new AbortController(), groundedLeft: 1000, nav: null, trace: [] };
   const env = Object.assign({
     away: () => false,
     state: () => ({ chStats: { 'Valvular Disease': { correct: 3, total: 4 } }, missed: new Set(['qa', 'gone']), srs: { qa: {}, qb: {} }, reviewStreak: 2,
@@ -53,7 +54,8 @@ function page(over = {}) {
     due: () => [QA], standing: () => ['answers fast'], recentPerDay: () => 10, plan: rec('plan', m => ({ items: [1], text: `Plan of ${m} minutes.` })),
     reviewQueue: n => [QA, QB, QBAD], flagged: () => [QB], refAdd: rec('refAdd', (t, b, tags) => ({ title: t })),
     signals: () => ({ digest: rec('digest', o => ({ text: 'DIGEST' })) }), studyPlan: () => ({ readiness: () => ({ text: 'On track.' }) }),
-    memory: () => ({ add: (t, k, o) => (t ? { id: 'm1', text: t } : null), remove: id => id === 'm1' }), now: () => 12345,
+    current: () => true, review: rec('review', true),
+    memory: () => ({ all: () => [old], add: (t, k, o) => (t ? { id: 'm1', text: t } : null), remove: id => id === 'm1' }), now: () => 12345,
   }, over);
   return { env, turn, calls, run: (n, i) => T.run(n, i, env) };
 }
@@ -191,19 +193,69 @@ head('where the app goes when the reply ends');
   ok('but not one withdrawn from the bank', /does not exist/.test(rb.result) && bad.turn.nav === null);
 }
 
+(async () => {
+const context = p => ({controller:p.turn.abort, origin:{provider:'gemini'}, seen:new Set()});
+const decide = async (p, draft, ctx = context(p)) => draft.review ? draft.review(ctx) : draft;
 head('memory and notes');
 {
-  const p = page(); const r = p.run('remember', { text: 'prefers tables' });
+  const p = page(); const draft = p.run('remember', { text: 'prefers tables' });
+  ok('preparing memory is inert', !!draft.review && !p.turn.trace.length);
+  const r = await decide(p, draft);
   ok('a memory is kept, said by its id, and traced', /Kept as \[m1\]/.test(r.result) && JSON.stringify(p.turn.trace) === '[{"kind":"mem","text":"prefers tables"}]');
   ok('empty, nothing is kept', /Nothing to remember/.test(page().run('remember', { text: '' }).result));
-  ok('forgetting says whether it was there', /^Forgotten/.test(page().run('forget', { id: 'm1' }).result) && /No memory has that id/.test(page().run('forget', { id: 'mx' }).result));
+  const f = page();
+  ok('forgetting says whether it was there', /^Forgotten/.test((await decide(f, f.run('forget', { id: 'm1' }))).result) && /No memory has that id/.test(page().run('forget', { id: 'mx' }).result));
   const none = page({ memory: () => undefined });
   ok('without the memory module, both say so', /unavailable/.test(none.run('remember', { text: 'x' }).result) && /unavailable/.test(none.run('forget', { id: 'm1' }).result));
-  const n = page(); const rn = n.run('save_reference_note', {});
-  ok('a note is saved, titled Note when untitled, and traced', JSON.stringify(n.calls.find(c => c[0] === 'refAdd')[1]) === '["Note","",""]'
+  const n = page(); const rn = await decide(n, n.run('save_reference_note', {}));
+  ok('a note is saved, titled Note when untitled, and traced', JSON.stringify(n.calls.find(c => c[0] === 'refAdd')[1]) === '["Note","","","Apex · Gemini"]'
      && /Saved to the reference library as "Note"/.test(rn.result) && n.turn.trace[0].kind === 'note');
 }
 
+{
+  for (const reason of ['reject','abort','turn','sharing','mock','missing']) {
+    let live = true;
+    const p = page({
+      current: () => reason !== 'sharing' || live, away: () => reason === 'mock' && !live,
+      review: reason === 'missing' ? undefined : () => {
+        live = false;
+        if (reason === 'turn') p.turn.abort = new AbortController();
+        if (reason === 'abort') p.turn.abort.abort();
+        return reason !== 'reject';
+      }
+    });
+    const r = await decide(p, p.run('save_reference_note', {title:'Draft', body:'Hidden'}));
+    ok(reason + ' prevents a write', !p.calls.some(c => c[0] === 'refAdd') && !p.turn.trace.length && !/Saved/.test(r.result));
+  }
+  const stale = page({current: () => false});
+  await decide(stale, stale.run('remember', {text:'stale'}));
+  ok('a replaced conversation stops the rest of the turn before opening review',
+    stale.turn.abort.signal.aborted && !stale.calls.length);
+  const claude = page(), cc = context(claude);
+  cc.origin.provider = 'claude';
+  cc.id = 'tool1';
+  await decide(claude, claude.run('save_reference_note', {title:'First',body:'A'}), cc);
+  await decide(claude, claude.run('save_reference_note', {title:'Second',body:'B'}), cc);
+  ok('Claude review and stored source agree and a repeated call id cannot write altered content',
+    claude.calls.length === 2 && claude.calls[0][1][1] === 'Apex · Claude' &&
+    claude.calls[1][1][0] === 'First' && claude.calls[1][1][3] === 'Apex · Claude');
+  const input = { title:'Original', body:'Visible', tags:'tag' };
+  const p = page(), ctx = context(p);
+  const draft = p.run('save_reference_note', input);
+  input.body = 'changed';
+  await decide(p, draft, ctx);
+  await decide(p, draft, ctx);
+  await decide(p, p.run('save_reference_note', {title:'Original',body:'Visible',tags:'tag'}), ctx);
+  const writes = p.calls.filter(c => c[0] === 'refAdd');
+  ok('only the reviewed snapshot is written, once across repeated calls', writes.length === 1 &&
+    writes[0][1][1] === 'Visible' && p.calls.filter(c => c[0] === 'review').length === 1);
+  let removed = false;
+  const target = { id:'old', text:'previous' };
+  const f = page({memory: () => ({all: () => [target], remove: () => removed = true}),
+    review: () => { target.text = 'replacement'; return true; }});
+  const result = await decide(f, f.run('forget', {id:'old'}));
+  ok('a changed deletion target survives', !removed && !/^Forgotten/.test(result.result));
+}
 head('the page keeps runTool, and hands the module every part it asks for');
 {
   const app = fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8');
@@ -221,3 +273,4 @@ head('the page keeps runTool, and hands the module every part it asks for');
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+})().catch(err => { console.error(err); process.exitCode = 1; });

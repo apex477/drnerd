@@ -520,7 +520,57 @@ function reviewSharing(message,decide){
   return true;
 }
 
-root.ApexPanel = { reviewSharing, headHtml, setupPanelHtml, panelHtml, STICK, atBottom, stick, keepPlace, localHtml, toolStripHtml,
+/* Keep the proposal out of chat, Markdown rendering and the reference index.
+   A redraw that removes this exact card or hides the panel cancels the turn. */
+function reviewChange(draft,source,controller){
+  const shell=document.getElementById('shell'), body=document.getElementById('aiBody');
+  const open=()=>shell&&shell.classList.contains('ai-open');
+  if(!body||!open()||controller.signal.aborted){ controller.abort(); return false; }
+  return new Promise(resolve=>{
+    const card=document.createElement('section');
+    card.id='apexChange'; card.className='msg'; card.tabIndex=-1;
+    card.setAttribute('aria-labelledby','apexChangeTitle');
+    card.innerHTML='<h3 id="apexChangeTitle"></h3><p></p><div></div><p></p>'+
+      '<button class="btn" type="button" id="rejectApexChange">Reject</button> '+
+      '<button class="btn" type="button" id="approveApexChange"></button>';
+    const note=draft.name==='save_reference_note', remove=draft.name==='forget';
+    const action=note?'Save reference note':remove?'Delete memory':'Save memory';
+    card.querySelector('h3').textContent=action+'?';
+    card.querySelector('p').textContent=source+' proposes this change on your device.';
+    const preview=card.querySelector('div');
+    preview.style.whiteSpace='pre-wrap';
+    preview.textContent=note?draft.title+'\n\n'+draft.body+(draft.tags?'\n\nTags: '+draft.tags:''):draft.text;
+    card.querySelectorAll('p')[1].textContent=note?'Check the content before making it searchable for future answers.':
+      remove?'This removes the memory from future conversations.':
+      'Category: '+draft.kind+(draft.said?' · Apex says you stated this.':' · Inferred by Apex.');
+    const approve=card.querySelector('#approveApexChange');
+    approve.textContent=action;
+    let done=false;
+    const cancel=()=>controller.abort();
+    const aborted=()=>finish(false);
+    const observer=new MutationObserver(()=>{ if(!card.isConnected||!open())cancel(); });
+    function finish(allowed){
+      if(done)return;
+      done=true;
+      observer.disconnect();
+      controller.signal.removeEventListener('abort',aborted);
+      window.removeEventListener('pagehide',cancel);
+      const active=card.isConnected&&open();
+      card.remove();
+      if(!active)cancel();
+      resolve(active&&allowed);
+    }
+    card.querySelector('#rejectApexChange').onclick=()=>finish(false);
+    approve.onclick=()=>finish(true);
+    body.appendChild(card);
+    observer.observe(shell,{attributes:true,attributeFilter:['class'],childList:true,subtree:true});
+    controller.signal.addEventListener('abort',aborted);
+    window.addEventListener('pagehide',cancel);
+    card.focus(); card.scrollIntoView({block:'start'});
+  });
+}
+
+root.ApexPanel = { reviewChange, reviewSharing, headHtml, setupPanelHtml, panelHtml, STICK, atBottom, stick, keepPlace, localHtml, toolStripHtml,
   chatFor, bindChat, fire, ask, askWhy, askMisses, toggleGrounded,
   panelState, panelRestore, localAction, build, putPanel, figsFor, mountAvatar, setState, pulse, mountFab, isFull, toggleFull, openHome, toggle };
 })(typeof window !== 'undefined' ? window : this);

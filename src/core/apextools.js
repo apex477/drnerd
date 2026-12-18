@@ -4,7 +4,7 @@
    This was app/systole.html's runTool(name, input). The page keeps that name as one line, and hands in what it reads and
    writes as APEX_TOOLS_ENV, beside it:
 
-     run(name, input, env)   one tool call → { result } (and cite, for a search). Every tool refuses while a mock block is
+     run(name, input, env)   one tool call → { result } (and cite, for a search) or a local { review } proposal. Every tool refuses while a mock block is
                              open; an unknown tool is said to be unknown; a tool that throws says so, and the turn goes on.
 
    The tools: search_question_bank (in grounded mode, the notes alone, out of the reply's budget of notes), get_performance,
@@ -23,6 +23,31 @@
    ═════════════════════════════════════════════ */
 (function (root) {
 'use strict';
+
+/* A tool can only propose a write. The loop supplies the original conversation
+   and a set shared across all steps of this turn. Consume the proposal before
+   waiting, including on rejection. Never put a draft into storage or the index. */
+function propose(env,turn,draft,commit){
+  let used=false;
+  return {async review({controller,origin,q,hist,seen,id}){
+    const skipped={result:'No change. Do not retry this action or claim it was saved.'};
+    const current=()=>turn.busy&&turn.abort===controller&&!controller.signal.aborted&&
+      !env.away()&&origin&&env.current(q,hist,origin);
+    if(used||!controller)return skipped;
+    if(!current()||!env.review){ controller.abort(); return skipped; }
+    used=true;
+    const key=JSON.stringify(draft);
+    if(seen.has(key)||(id&&seen.has('call:'+id)))return skipped;
+    seen.add(key);
+    if(id)seen.add('call:'+id);
+    const source=origin.provider==='claude'?'Apex · Claude':'Apex · Gemini';
+    const allowed=await env.review(Object.freeze(draft),source,controller);
+    if(!current()){ controller.abort(); return skipped; }
+    if(allowed!==true)return skipped;
+    try{ return commit(source); }
+    catch(err){ return {result:'Tool error: '+err.message}; }
+  }};
+}
 
 function run(name, input, env) {
   try{
@@ -131,23 +156,41 @@ function run(name, input, env) {
     if(name==='remember'){
       const Memory=env.memory();
       if(!Memory) return {result:'Memory is unavailable.'};
-      const r=Memory.add(String(input.text||''),String(input.kind||'fact'),
-        {src:'tool',said:input.said===true});
-      if(!r) return {result:'Nothing to remember — the text was empty.'};
-      turn.trace.push({kind:'mem',text:r.text});
-      return {result:`Kept as [${r.id}]. You will see this at the top of every future conversation, so do not repeat it back to them now.`};
+      const text=String(input.text||'').trim().replace(/\s+/g,' ');
+      if(!text)return {result:'Nothing to remember — the text was empty.'};
+      const kind=['gap','preference'].includes(input.kind)?input.kind:'fact';
+      const said=input.said===true;
+      return propose(env,turn,{name,text,kind,said},()=>{
+        const r=Memory.add(text,kind,{src:'tool',said});
+        turn.trace.push({kind:'mem',text:r.text});
+        return {result:`Kept as [${r.id}]. You will see this at the top of every future conversation, so do not repeat it back to them now.`};
+      });
     }
     if(name==='forget'){
       const Memory=env.memory();
       if(!Memory) return {result:'Memory is unavailable.'};
-      return {result:Memory.remove(String(input.id||''))
-        ? 'Forgotten. It will not appear in future conversations.'
-        : 'No memory has that id — it may already be gone.'};
+      const id=String(input.id||'');
+      const target=()=>{
+        const matches=Memory.all().filter(m=>m.id===id);
+        return matches.length===1?matches[0]:null;
+      };
+      const item=target();
+      if(!item)return {result:'No memory has that id — it may already be gone.'};
+      const text=item.text;
+      return propose(env,turn,{name,id,text},()=>{
+        if(target()!==item||item.text!==text)return {result:'Memory changed. Nothing was removed.'};
+        return {result:Memory.remove(id)
+          ? 'Forgotten. It will not appear in future conversations.'
+          : 'No memory has that id — it may already be gone.'};
+      });
     }
     if(name==='save_reference_note'){
-      const r=env.refAdd(String(input.title||'Note'),String(input.body||''),String(input.tags||''));
-      turn.trace.push({kind:'note',title:r.title});
-      return {result:`Saved to the reference library as "${r.title}". It is now searchable and will be handed to you as context in future questions.`};
+      const title=String(input.title||'Note'), body=String(input.body||''), tags=String(input.tags||'');
+      return propose(env,turn,{name,title,body,tags},source=>{
+        const r=env.refAdd(title,body,tags,source);
+        turn.trace.push({kind:'note',title:r.title});
+        return {result:`Saved to the reference library as "${r.title}". It is now searchable and will be handed to you as context in future questions.`};
+      });
     }
   }catch(err){ return {result:'Tool error: '+err.message}; }
   return {result:'Unknown tool.'};
