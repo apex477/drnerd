@@ -44,7 +44,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const has = (s, re) => typeof s === 'string' && (re instanceof RegExp ? re.test(s) : s.indexOf(re) >= 0);
 
 /* Gemini's own stream shape, as verify-chat uses. */
-const part = p => 'data: ' + JSON.stringify({ candidates: [{ content: { role: 'model', parts: [p] } }] }) + '\n\n';
+const part = p => 'data: ' + JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [p] } }] }) + '\n\n';
 const sse = text => part({ text }) + 'data: [DONE]\n\n';
 const callSse = (name, args) => part({ functionCall: { name, args: args || {} } }) + 'data: [DONE]\n\n';
 

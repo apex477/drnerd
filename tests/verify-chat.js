@@ -41,7 +41,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
    turn ended empty and the second queued reply was never requested. The
    composer checks passed on the two rebuilds that happen anyway, without the
    mid-reply one they are named for. Same shape as verify-flushguard. */
-const part = p => 'data: ' + JSON.stringify({ candidates: [{ content: { role: 'model', parts: [p] } }] }) + '\n\n';
+const part = p => 'data: ' + JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [p] } }] }) + '\n\n';
 const sse = text => part({ text }) + 'data: [DONE]\n\n';
 
 /* A tool round, so the panel rebuilds mid-reply — which is exactly when the

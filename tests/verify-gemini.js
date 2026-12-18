@@ -35,9 +35,9 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
 /* One complete Gemini streamGenerateContent SSE reply: a text part, then a
    functionCall part, so a single stub covers both the plain-answer path and
    the tool-calling path without needing two different fixtures. */
-const sseText = 'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"The ECG shows atrial flutter."}]}}]}\n\n';
-const sseCall = 'data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"get_performance","args":{}}}]}}]}\n\n';
-const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"You are weakest in Pericardial Disease."}]}}]}\n\n';
+const sseText = 'data: {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"The ECG shows atrial flutter."}]}}]}\n\n';
+const sseCall = 'data: {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"functionCall":{"name":"get_performance","args":{}}}]}}]}\n\n';
+const sseFollowup = 'data: {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"You are weakest in Pericardial Disease."}]}}]}\n\n';
 
 (async () => {
   const browser = await launch();
@@ -404,8 +404,8 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await page.route('**/v1beta/models/**:streamGenerateContent*', route => {
       sigReqs.push(JSON.parse(route.request().postData() || '{}'));
       sigRound++;
-      const ev = parts => parts.map(p =>
-        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] } }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
+      const ev = parts => parts.map((p,i) =>
+        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] }, finishReason:i===parts.length-1?'STOP':undefined }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
       if (sigRound === 1) {
         return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
           body: ev([{ text: 'Saving that. ' },
@@ -445,8 +445,8 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await page.route('**/v1beta/models/**:streamGenerateContent*', route => {
       sigReqs.push(JSON.parse(route.request().postData() || '{}'));
       sigRound++;
-      const ev = parts => parts.map(p =>
-        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] } }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
+      const ev = parts => parts.map((p,i) =>
+        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] }, finishReason:i===parts.length-1?'STOP':undefined }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
       if (sigRound === 1) return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
         body: ev([{ functionCall: { name: 'get_performance', args: {} } }]) });
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
@@ -468,8 +468,8 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await page.route('**/v1beta/models/**:streamGenerateContent*', route => {
       sigReqs.push(JSON.parse(route.request().postData() || '{}'));
       sigRound++;
-      const ev = parts => parts.map(p =>
-        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] } }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
+      const ev = parts => parts.map((p,i) =>
+        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] }, finishReason:i===parts.length-1?'STOP':undefined }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
       if (sigRound === 1) return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
         body: ev([{ functionCall: { name: 'get_performance', args: {} } }, { thoughtSignature: 'LATE-SIG' }]) });
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
@@ -620,7 +620,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     CHATS._general=[];buildAI();
     window.fetch=async(url,init)=>{
       requests.push(JSON.parse(init.body));
-      return new Response('data: '+JSON.stringify({candidates:[{content:{parts:[{text:'The fictional protocol uses amber.'}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
+      return new Response('data: '+JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:'The fictional protocol uses amber.'}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
     };
     document.getElementById('aiIn').value='Explain omega protocol';
       const button=document.querySelector('[data-chip="explain"]');
@@ -633,7 +633,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
       runTool=()=>{window.explainProbe.actions++;return {result:'unexpected'};};
       window.fetch=async(url,init)=>{
         requests.push(JSON.parse(init.body));
-        return new Response('data: '+JSON.stringify({candidates:[{content:{parts:[{functionCall:{name:'get_performance',args:{}}}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
+        return new Response('data: '+JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{functionCall:{name:'get_performance',args:{}}}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
       };
       fire('Explain omega again',true);
   });
@@ -791,6 +791,50 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
   ok('Gemini refusals and output-limited replies cannot dispatch a tool',
     stops.length===2 && stops.every(s=>s.requests===1&&s.tools===0) &&
       stops[0].notice && stops[1].incomplete, JSON.stringify(stops));
+
+  head('only a confirmed completion can authorize a tool or a reusable answer');
+  const confirmation = await page.evaluate(async () => {
+    const savedFetch = window.fetch, savedTool = runTool;
+    const frame = (parts, finishReason) => 'data: ' + JSON.stringify({candidates:[{content:{parts},finishReason}]});
+    const tool = {functionCall:{name:'remember',args:{text:'local test'}}};
+    const sent = [];
+    let actions = 0, data;
+    const hist = [];
+    const ask = async (event, explain = false) => {
+      data = event;
+      hist.push({role:'user',content:'Synthetic question ' + hist.length,apexOrigin:APEX_SHARING.origin()});
+      aiBusy = true;
+      await streamReply(null,hist,'',explain);
+      return hist[hist.length-1];
+    };
+    try {
+      CHATS._general = hist; S.screen = 'home'; apexExplanationCache.clear();
+      runTool = () => { actions++; return {result:'unexpected'}; };
+      window.fetch = async (_,init) => {
+        sent.push(init.body);
+        const body = data;
+        data = frame([{text:'unexpected follow-up'}],'STOP');
+        return new Response(body,{headers:{'content-type':'text/event-stream'}});
+      };
+      const blank = await ask('');
+      const bad = await ask(frame([{text:'corruptMarker'}],'STOP')+'\n\ndata: {',true);
+      const legacy = await ask(frame([{text:'partialMarker'},tool])+'\n\ndata: [DONE]\n');
+      const panel = document.getElementById('aiBody').textContent;
+      const toolOnly = await ask(frame([tool]));
+      const done = await ask(frame([{text:'completeMarker'}],'STOP'));
+      return {
+        failure:blank.err && bad.err && !apexExplanationCache.size && !panel.includes('corruptMarker'),
+        marked:legacy.incomplete && panel.includes('partialMarker') && /completion was not confirmed/i.test(panel) && !/output limit/i.test(panel),
+        safe:toolOnly.err && actions===0 && sent.length===5,
+        replay:done.content==='completeMarker' && !done.incomplete && sent.length===5 &&
+          sent.slice(2).every(body=>!/corruptMarker|partialMarker/.test(body))
+      };
+    } finally { window.fetch=savedFetch; runTool=savedTool; }
+  });
+  ok('empty and broken replies leave notices and no reusable explanation', confirmation.failure);
+  ok('an ambiguous reply is visible with its own warning', confirmation.marked);
+  ok('an unconfirmed call with or without text cannot run or continue', confirmation.safe);
+  ok('the next request omits unconfirmed text and a final STOP without newline succeeds', confirmation.replay);
 
   head('hosted Claude discovery, routing and tool exchange');
   const hosted = await routablePage(browser, {viewport:{width:1100,height:800}});

@@ -46,7 +46,7 @@ let section = '';
 const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
 
 const SSE = 'data: ' + JSON.stringify({
-  candidates: [{ content: { role: 'model', parts: [{ text: 'Noted.' }] } }],
+  candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'Noted.' }] } }],
 }) + '\n\n';
 
 /* The hostile note. Every line of it is trying something different:
@@ -257,7 +257,7 @@ Recovery is usually complete within weeks.
        parsed — no id to correlate by, and no fragment reassembly, which is the
        difference that mattered when the other provider left. */
     const toolSSE = 'data: ' + JSON.stringify({
-      candidates: [{ content: { role: 'model', parts: [{ functionCall: {
+      candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ functionCall: {
         name: 'search_question_bank',
         args: { query: 'takotsubo apical ballooning' },
       } }] } }],
@@ -308,7 +308,7 @@ Recovery is usually complete within weeks.
       invalidateIndex();
     });
     captured.length = 0; queued.length = 0;
-    queued.push('data: '+JSON.stringify({candidates:[{content:{role:'model',parts:[{functionCall:{
+    queued.push('data: '+JSON.stringify({candidates:[{finishReason:'STOP',content:{role:'model',parts:[{functionCall:{
       name:'search_question_bank',args:{query:'omega',limit:3}}}]}}]})+'\n\n',SSE);
     await page.evaluate(() => fire('Compare the invented omega sources.'));
     await page.waitForFunction(() => !aiBusy, null, {timeout:30000});
@@ -431,7 +431,7 @@ Recovery is usually complete within weeks.
       requests++;
       const part = requests === 1 ? { functionCall: { name: 'get_performance', args: {} } } : { text: 'mock' };
       document.getElementById('stopApexSharing')?.click();
-      return new Response('data: ' + JSON.stringify({ candidates: [{ content: { role: 'model', parts: [part] } }] }) + '\n\n');
+      return new Response('data: ' + JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [part] } }] }) + '\n\n');
     };
     try {
       runTool = () => { actions++; return { result: 'invented response' }; };

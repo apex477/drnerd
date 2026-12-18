@@ -361,6 +361,18 @@ and transport tests do not establish live medical answer quality or a measured
 reduction in billing. Persistent caching remains future work; session reuse is described below.
 
 
+### Interrupted replies
+
+Apex requires an intact Gemini stream with an explicit `STOP` before a
+tool can run. A transport marker such as `[DONE]` cannot confirm that the
+model finished. Older streams can still show text, marked incomplete.
+Apex reports empty or damaged replies as errors. A reported output limit
+has its own warning. Stopping a request discards the arriving response.
+
+Incomplete replies are excluded from later chat requests and automatic
+summaries. A complete stream establishes that the model finished sending
+its response. Check its clinical claims against the cited sources.
+
 ### Session explanation reuse
 
 Completed Explain draft responses can be reused for fifteen minutes, with at

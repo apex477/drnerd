@@ -307,6 +307,41 @@ head('Gemini finish reasons become turn outcomes');
   ok('a prompt rejection is detected even before a candidate is issued',
     G.finish(blocked).outcome === 'stopped' && G.finish(blocked).calls.length === 0);
 }
+head('wire compatibility and confirmation are separate');
+{
+  const call = { functionCall: { name: 'remember', args: { text: 'marker' } } };
+  const stop = ev([{ text: 'ok' }], { finishReason: 'STOP' });
+  const tool = ev([call], { finishReason: 'STOP' });
+  const result = data => {
+    const reader = read(data, {}, 3);
+    reader.flush();
+    return G.finish(reader);
+  };
+  ok('STOP confirms a final unterminated line, including after a split multibyte word',
+    result(ev([{text:'café'}], {finishReason:'STOP'}).trimEnd()).completion === 'confirmed' &&
+    result(tool + 'data: [DONE]\n').completion === 'confirmed');
+  ok('older text and tool streams keep their shape without authorizing completion',
+    result(ev([call])).outcome === 'tool_calls' && result(ev([call])).completion === 'unconfirmed' &&
+    result(ev([{text:'partial'}]) + 'data: [DONE]\n').completion === 'unconfirmed');
+  ok('a final reason on a role-only frame still distinguishes an output limit from a stop',
+    ['MAX_TOKENS','SAFETY'].every(finishReason => {
+      const t = result(ev([{text:'partial'}]) + 'data: ' + J({candidates:[{finishReason,content:{role:'model'}}]}));
+      return t.completion === 'stopped' && t.outcome === (finishReason === 'MAX_TOKENS' ? 'output_limit' : 'stopped');
+    }));
+  ok('empty, thought-only and whitespace answers have no usable content',
+    ['', ev([{text:' '}], {finishReason:'STOP'}), ev([{thought:true,text:'hidden'}], {finishReason:'STOP'})]
+      .every(s => result(s).completion === 'empty'));
+  ok('a corrupt frame cannot be repaired by a later STOP or hidden in the final line',
+    ['data: {broken\n' + tool, stop + 'data: {', tool + 'data: []\n', tool + ev([{text:'late'}]),
+      ev([{text:'early'}], {finishReason:'SAFETY'}) + tool, 'data: [DONE]\n' + tool,
+      ev([call, null], {finishReason:'STOP'}), ev([{functionCall:{name:'remember',args:[]}}], {finishReason:'STOP'})]
+      .every(s => result(s).completion === 'invalid'));
+  const origin = {};
+  const saved = [{role:'user',content:'ask',apexOrigin:origin}, {role:'assistant',content:'partial',incomplete:true,apexOrigin:origin}];
+  ok('incomplete text remains local when preparing the next chat or summary',
+    same(W.history(saved,origin), saved.slice(0,1)) && saved.length === 2);
+}
+
 head('response parsing: the calls among the parts');
 {
   const raw = [{ text: 'a' }, { functionCall: { name: 'search', args: { q: 'x' } }, thoughtSignature: 'S' }, { text: 'b' }, { functionCall: { name: 'remember' } }];
@@ -648,6 +683,15 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
       ok('the painter is the page\'s, made once; one frame is queued however many parts arrive, and the last paint is not left to it',
          w.log.filter(x => x === 'painter').length === 1 && w.frames.length === 1 && w.log.includes('cancel 1'), J([w.frames.length, w.log]));
       ok('the reply is painted, all of it, with the tool strip, and the panel kept at the bottom', w.els.aiLive.innerHTML === '<p>Hello world → done</p>[tools]' && w.log.includes('stick aiBody'), w.els.aiLive.innerHTML); }
+    {
+      const w = world(), bytes = enc.encode(ev([{text:'split →'}], {finishReason:'STOP'}).trimEnd());
+      const st = await w.W.read(body(Array.from(bytes, b => Uint8Array.of(b))), G.reader, w.env);
+      const turn = G.finish(st);
+      ok('a real UTF-8 stream can finish on the last byte without a newline', turn.text === 'split →' && turn.completion === 'confirmed');
+      let rejected = false;
+      try { await w.W.read(body([bytes, Uint8Array.of(0xc3)]), G.reader, w.env); } catch (_) { rejected = true; }
+      ok('an incomplete UTF-8 sequence cannot be accepted as a replacement character', rejected);
+    }
     { const w = world(); await w.W.read(body([enc.encode('[call]')]), reader, w.env);
       ok('a call kept says so on the avatar', w.log.includes('state tool'), J(w.log)); }
     { const w = world(); let threw = '';

@@ -97,7 +97,7 @@ async function oneTurnGemini(env,q,wire,extra,explainOnly=false){
         const live=env.byId('aiLive');
         if(live)live.textContent='Gemini model unavailable. Trying '+replacement+'…';
         const result=await attempt(replacement,true);
-        if(unchanged() && (result.outcome==='answer'||result.outcome==='tool_calls'))
+        if(unchanged() && result.completion==='confirmed')
           env.rememberModels(models,selection);
         return result;
       }
@@ -107,8 +107,8 @@ async function oneTurnGemini(env,q,wire,extra,explainOnly=false){
     const stream=await readApexStream(r,ApexWire.gemini.reader);
     checkSharing();
     const turn=ApexWire.gemini.finish(stream), text=turn.text;
-    if(turn.outcome==='tool_calls') geminiToolModels.set(wire,model);
-    if(cacheKey&&turn.outcome==='answer'&&turn.finishReason==='STOP'&&text.length<=50000&&text.trim()&&!env.aiAbort.signal.aborted){
+    if(turn.completion==='confirmed'&&turn.outcome==='tool_calls') geminiToolModels.set(wire,model);
+    if(cacheKey&&turn.completion==='confirmed'&&turn.outcome==='answer'&&turn.finishReason==='STOP'&&text.length<=50000&&text.trim()&&!env.aiAbort.signal.aborted){
       apexExplanationCache.delete(cacheKey);
       while(apexExplanationCache.size>=8) apexExplanationCache.delete(apexExplanationCache.keys().next().value);
       apexExplanationCache.set(cacheKey,{text,at:env.now()});

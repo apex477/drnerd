@@ -159,6 +159,38 @@ head('3. a reply that stops short');
       limitedWithCall.hist.length === 2 && limitedWithCall.hist[1]?.incomplete === true, J(limitedWithCall.hist));
 }
 
+head('unconfirmed provider output stays local');
+{
+  const G = require('../src/core/apexwire.js').ApexWire.gemini;
+  const frame = (parts, finishReason) => 'data: ' + J({candidates:[{content:{parts},finishReason}]}) + '\n';
+  const tool = {functionCall:{name:'remember',args:{text:'marker'}}};
+  const check = async turn => {
+    const w = world();
+    let requests = 0;
+    w.page.oneTurn = async () => { requests++; return turn; };
+    await w.go();
+    return { saved:w.hist.slice(1), safe:requests === 1 && !w.kinds().includes('runTool') && !w.kinds().includes('exchange') && !w.st.busy };
+  };
+  const ask = data => {
+    const reader = G.reader(); reader.push(data); reader.flush();
+    return check(G.finish(reader));
+  };
+  for (const [label, input] of [['empty body',''], ['empty STOP',frame([], 'STOP')],
+    ['reasonless tool',frame([tool])], ['malformed final frame',frame([tool], 'STOP')+'data: {'],
+    ['corrupt answer','data: ?\n'+frame([{text:'unsafe'}], 'STOP')]]) {
+    const r = await ask(input);
+    ok(label + ' produces a notice and no actions or follow-up', r.safe && r.saved.length === 1 && r.saved[0].err === true);
+  }
+  const legacy = await ask(frame([{text:'partial'}, tool]));
+  ok('legacy words are visibly incomplete and their tool is suppressed',
+    legacy.safe && legacy.saved[0]?.content === 'partial' && legacy.saved[0]?.incomplete && legacy.saved[0]?.unconfirmed);
+  const c = require('../src/core/apexclaude.js').ApexClaude.reader({speaking(){},words(){},tool(){}});
+  c.push('data: '+J({type:'content_block_start',index:0,content_block:{type:'text',text:'partial'}})+'\n');
+  const cut = await check(c.finish());
+  ok('an interrupted Claude reply is also marked incomplete and cannot run a tool',
+    cut.safe && cut.saved[0]?.incomplete && cut.saved[0]?.unconfirmed && cut.saved[1]?.err);
+}
+
 head('4. a mock block opened while the reply was at the model');
 {
   const w = world({ awayAt: 1, replies: [{ text: 'Here is the plan', calls: calls(2, 'plan_session') }, { text: 'never asked' }] });

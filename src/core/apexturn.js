@@ -60,7 +60,7 @@ function state(){
      1. A reply that arrives as Stop is pressed is neither kept nor acted on: no words saved, no tool run.
      2. Explain-only mode runs no tool; a reply that calls one is an error, said in the thread.
      3. A reply cut off by the output limit is kept and marked incomplete. Other stops add a notice.
-        Only the tool_calls outcome can execute a tool or start another request.
+        Gemini also requires confirmed completion before a tool can run or a follow-up can start.
      4. A mock block opened while the reply was at the model: its words are kept, its calls are not run.
      5. A tool's answer is cut at 9,000 characters, except a grounded search, whose notes are already
         budgeted whole: a second cut could take off a qualification and leave its fence open.
@@ -82,7 +82,15 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       const turn=await d.oneTurn(q,wire,extra,explainOnly);
       // A response can finish as Stop is pressed. Never commit or execute it.
       if(st.abort.signal.aborted) break;
-      const outcome=turn.outcome, tools=outcome==='tool_calls', limited=outcome==='output_limit';
+      // A legacy Gemini tool frame is parseable even when the final event
+      // never arrived. Keep partial words for local reading only.
+      if(turn.completion==='invalid')throw new Error('The reply was damaged in transit. Try again.');
+      const uncertain=turn.completion==='unconfirmed';
+      if(turn.completion==='empty'||(turn.outcome==='answer'&&!turn.text.trim()))
+        throw new Error('The model returned no usable reply. Try again.');
+      if(uncertain&&!turn.text.trim())throw new Error('The reply ended before the tool call was confirmed. Try again.');
+      const outcome=turn.outcome, limited=outcome==='output_limit';
+      const tools=outcome==='tool_calls'&&(turn.completion===undefined||turn.completion==='confirmed');
       if(!['answer','tool_calls','output_limit','stopped'].includes(outcome))
         throw new Error('The model returned an unreadable reply. Try again.');
       if(explainOnly&&tools) throw new Error('Explain-only mode cannot run study tools. Use Send if you want Apex to take an action.');
@@ -90,7 +98,9 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       const refused=turn.finishReason==='refusal';
       const hasText=!refused&&!!turn.text.trim();
       if(hasText||tools){
-        if(hasText) hist.push({role:'assistant',content:turn.text,...(origin?{apexOrigin:origin}:{}),...(turn.reused?{reused:true}:{}),...(limited?{incomplete:true}:{})});
+        const partial=uncertain||outcome==='stopped';
+        if(hasText) hist.push({role:'assistant',content:turn.text,...(origin?{apexOrigin:origin}:{}),
+          ...(turn.reused?{reused:true}:{}),...(partial?{incomplete:true,unconfirmed:true}:limited?{incomplete:true}:{})});
         d.save();
       }
       if(outcome==='stopped'||(limited&&!hasText)){
