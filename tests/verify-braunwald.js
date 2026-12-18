@@ -90,6 +90,7 @@ specific haemodynamic finding.
       .catch(() => {}), 2500);
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   await page.waitForTimeout(800);

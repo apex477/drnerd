@@ -34,9 +34,11 @@ function pause(env,ms,signal){
 /* Retry only HTTP refusals before a stream starts. Never replay a partial answer
    or a network failure whose server-side outcome is unknown. */
 async function geminiFetch(env,url,init={},onRetry){
+  const {checkSharing,...request}=init;
   for(let attempt=0;;attempt++){
     if(init.signal&&init.signal.aborted) throw env.abortError();
-    const r=await env.fetch(url,init);
+    if(checkSharing)checkSharing();
+    const r=await env.fetch(url,checkSharing?request:init);
     if(attempt>=2||![429,500,502,503,504].includes(r.status)) return r;
     let j=null; try{ j=await r.clone().json(); }catch(_){}
     const detail=JSON.stringify(j||{});

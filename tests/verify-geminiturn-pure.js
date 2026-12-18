@@ -64,6 +64,7 @@ function world(o = {}) {
   w.cache = new Map();
   w.replies = (o.replies || [sse([{ text: 'An answer.' }])]).slice();
   w.env = {
+    APEX_SHARING: () => ({ guard: () => () => {} }),
     cur: () => w.connection,
     apexMessages: async (wire) => { if (o.duringMessages) o.duringMessages(w); return wire; },
     ApexWire, APEX_ASK: { why: 'Why did I miss this?' }, TOOLS: [{ name: 'get_misses', description: 'misses', input_schema: { type: 'object', properties: {} } }],
@@ -232,6 +233,7 @@ head('an explanation is kept, and reused for fifteen minutes');
 
 head('only a complete answer is kept');
 for (const [label, reply, extra] of [['an empty answer', sse([{ text: '   ' }])],
+                                     ['a STOP frame followed by corrupt data', sse([{ text: 'Apparently done.' }]) + 'data: {'],
                                      ['an answer cut at the output limit', sse([{ text: 'Half.' }], 'MAX_TOKENS')],
                                      ['an answer the model stopped', sse([{ text: 'No.' }], 'SAFETY')],
                                      ['an answer over 50,000 characters', sse([{ text: 'x'.repeat(50001) }])],

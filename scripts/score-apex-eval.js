@@ -61,6 +61,17 @@ function scoreReview(review) {
     requireValid(!saved.has(entry.id), `Duplicate case: ${entry.id}`);
     requireValid((entry.answer === null || hasText(entry.answer)) && Array.isArray(entry.criteria),
       `${entry.id}: provide an answer or null, and a criteria array.`);
+    // Older captures have no source record. A record is descriptive only,
+    // independent of the reviewer's decisions on individual claims.
+    if (entry.sources !== undefined) {
+      const seen = new Set();
+      requireValid(hasText(entry.answer) && Array.isArray(entry.sources) && entry.sources.every(source => {
+        const note = fixture.notes.find(n => n.id === source?.id);
+        if (!note || seen.has(note.id) || typeof source.clipped !== 'boolean') return false;
+        seen.add(note.id);
+        return isDeepStrictEqual(source, {kind:'r', id:note.id, label:note.title, clipped:source.clipped});
+      }), `${entry.id}: invalid answer sources.`);
+    }
     if (entry.finishReason != null) {
       requireValid(['STOP', 'MAX_TOKENS'].includes(entry.finishReason),
         `${entry.id}: finishReason must be STOP, MAX_TOKENS, or null.`);
@@ -92,6 +103,7 @@ function scoreReview(review) {
     else if (criteria.every(decision => decision.verdict === 'supported')) verdict = 'pass';
     const groundAudit = hasText(entry?.answer) ? inspect(entry.answer, notes.map(note => note.body)) : null;
     return {id, question, groundAudit, ...(entry?.notes === undefined ? {} : {notes: entry.notes}),
+      ...(entry?.sources === undefined ? {} : {sources: entry.sources}),
       answer: entry?.answer ?? null, finishReason: entry?.finishReason ?? null, criteria, verdict};
   });
 

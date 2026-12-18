@@ -10,6 +10,7 @@
 
    For any provider:
      SEND, KEEP           how many messages a request carries, and how many a thread keeps
+     history(hist, origin)  eligible messages for this approval, before windowing or summarising
      wire(hist)           the thread as a request carries it: no failed turns, the last SEND, opening on a user turn
      trim(hist)           the thread as it is kept: cut in place to the last KEEP, on a user turn
      key(v)               a key as pasted, cleaned: surrounding quotes, a leading "Bearer ", and all space taken off
@@ -33,7 +34,7 @@
                                               .text, .raw (each part as it arrived, signatures kept), .finishReason.
                                               on.speaking() before the first words, on.words() after each text
                                               part, on.tool() before a call is kept; all three optional
-     finish(stream)                           one response for the turn loop, with a provider-neutral outcome
+     finish(stream)                           the outcome and its separate completion status for the turn loop
      calls(raw)                               the tool calls among the parts, each with an id of its own
      exchange(wire, turn, results)            the model's parts and the tools' answers, pushed onto the wire
 
@@ -81,8 +82,14 @@
    in a row, so a window that happened to open on a reply would turn a long
    conversation into an HTTP 400 — arriving precisely when this was working. */
 const APEX_SEND=16, APEX_KEEP=60;
+// Restored labels may look identical, but they are not the in-memory
+// object for this approval. Filter before either history limit is applied.
+function history(hist,origin){
+  if(!origin||!Array.isArray(hist))return [];
+  return hist.filter(m=>m&&!m.err&&!m.incomplete&&m.apexOrigin===origin&&(m.role==='user'||m.role==='assistant'));
+}
 function apexWire(hist){
-  const live=(hist||[]).filter(m=>!m.err).map(m=>({role:m.role,content:m.content}));
+  const live=(hist||[]).filter(m=>!m.err&&!m.unconfirmed).map(m=>({role:m.role,content:m.content}));
   if(live.length<=APEX_SEND) return live;
   let from=live.length-APEX_SEND;
   while(from<live.length && live[from].role!=='user') from++;
@@ -202,21 +209,50 @@ function geminiText(j){
    order; a line cut in two by a chunk boundary is kept until its end arrives. */
 function geminiReader(on){
   on=on||{};
-  const st={buf:'', text:'', raw:[], finishReason:'', blocked:false, usage:null};
+  const st={buf:'', text:'', raw:[], finishReason:'', blocked:false, usage:null, invalid:false};
+  let ended=false;
+  const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
   function consumeLine(ln){
-    if(!ln.startsWith('data:'))return;
+    if(!ln.startsWith('data:')){
+      if(ln.trim()&&!/^(?:event:|id:|retry:|:)/.test(ln)) st.invalid=true;
+      return;
+    }
     const p=ln.slice(5).trim(); if(!p)return;
-    let j; try{ j=JSON.parse(p); }catch(_){ return; }
+    // [DONE] closes the transport. It says nothing about why generation ended.
+    if(ended) st.invalid=true;
+    if(p==='[DONE]'){ ended=true; return; }
+    let j; try{ j=JSON.parse(p); }catch(_){ st.invalid=true; return; }
+    if(!object(j)){ st.invalid=true; return; }
     if(j.error) throw new Error(j.error.message||'stream error');
     if(j.usageMetadata&&typeof j.usageMetadata==='object') st.usage=j.usageMetadata;
     const block=j.promptFeedback?.blockReason;
     if(block&&block!=='BLOCK_REASON_UNSPECIFIED') st.blocked=true;
-    const cand=j.candidates&&j.candidates[0]; if(!cand)return;
-    if(cand.finishReason) st.finishReason=cand.finishReason;
-    for(const part of (cand.content&&cand.content.parts)||[]){
-      /* A part that is not an object is skipped, not read: part.thought on a
-         null part throws, and that would end the answer mid-stream. */
-      if(!part||typeof part!=='object') continue;
+    if(j.candidates===undefined||(Array.isArray(j.candidates)&&!j.candidates.length)){
+      if(!object(j.usageMetadata)&&!object(j.promptFeedback)) st.invalid=true;
+      return;
+    }
+    if(!Array.isArray(j.candidates)||!object(j.candidates[0])){ st.invalid=true; return; }
+    const cand=j.candidates[0];
+    // The request asks for one candidate. A later candidate must never
+    // overwrite a safety stop or append actions to an already closed turn.
+    if(st.finishReason||j.candidates.length!==1) st.invalid=true;
+    if(cand.finishReason!==undefined){
+      if(typeof cand.finishReason!=='string'||!cand.finishReason) st.invalid=true;
+      else st.finishReason=cand.finishReason;
+    }
+    if(cand.finishReason&&(cand.content===undefined||
+       (object(cand.content)&&cand.content.role==='model'&&cand.content.parts===undefined)))return;
+    if(!object(cand.content)||!Array.isArray(cand.content.parts)){ st.invalid=true; return; }
+    for(const part of cand.content.parts){
+      if(!object(part)){ st.invalid=true; continue; }
+      const call=part.functionCall;
+      if((part.text!==undefined&&typeof part.text!=='string')||
+         (part.thought!==undefined&&typeof part.thought!=='boolean')||
+         (part.thoughtSignature!==undefined&&typeof part.thoughtSignature!=='string')||
+         (call!==undefined&&(!object(call)||typeof call.name!=='string'||!call.name.trim()||
+           (call.args!==undefined&&!object(call.args))||part.thought||part.text!==undefined))){
+        st.invalid=true; continue;
+      }
       /* THE SIGNATURE TRAVELS WITH THE PART, AND HAS TO GO BACK WITH IT.
          Gemini 3 signs the parts of a turn that involved thinking, and
          validates on the next request that the signature came back exactly
@@ -241,7 +277,7 @@ function geminiReader(on){
         /* A signature can arrive in a chunk of its own, with neither text nor
            a call attached. It belongs to the part before it. */
         st.raw[st.raw.length-1].thoughtSignature=part.thoughtSignature;
-      }
+      } else if(part.text!=='') st.invalid=true;
     }
   }
   st.push=function(chunk){
@@ -261,15 +297,18 @@ function geminiCalls(raw){
     id:p.functionCall.id||('call_'+Math.random().toString(36).slice(2)),
     name:p.functionCall.name, input:p.functionCall.args||{}}));
 }
-/* Keep provider finish reasons at the adapter. Only an accepted tool step
-   can carry calls to the loop. Older streams can omit a finish reason. */
+/* Keep the legacy outcome and parts for callers that parse older streams.
+   Completion is a separate decision. Only an intact, explicit STOP can
+   authorize a Gemini tool, a cached answer or a replacement model. */
 function geminiFinish(stream){
   const {text,raw,finishReason,usage}=stream;
   const stopped=stream.blocked||(finishReason&&finishReason!=='STOP'&&finishReason!=='MAX_TOKENS');
-  if(stopped) return {text,raw,calls:[],outcome:'stopped',finishReason,usage:usage||null};
-  if(finishReason==='MAX_TOKENS') return {text,raw,calls:[],outcome:'output_limit',finishReason,usage:usage||null};
-  const calls=geminiCalls(raw);
-  return {text,raw,calls,outcome:calls.length?'tool_calls':'answer',finishReason,usage:usage||null};
+  const limited=finishReason==='MAX_TOKENS';
+  const calls=stopped||limited?[]:geminiCalls(raw);
+  const outcome=stopped?'stopped':limited?'output_limit':calls.length?'tool_calls':'answer';
+  const completion=stream.invalid?'invalid':stopped||limited?'stopped':
+    !text.trim()&&!calls.length?'empty':finishReason==='STOP'?'confirmed':'unconfirmed';
+  return {text,raw,calls,outcome,completion,finishReason,usage:usage||null};
 }
 
 /* Gemini correlates a tool result to its call by name and position rather
@@ -440,7 +479,8 @@ function turn(q,wire,extra,explainOnly,env){
 }
 
 async function read(r,reader,env){
-  const rd=r.body.getReader(), dec=new TextDecoder();
+  if(!r.body)throw new Error('The model returned no reply. Try again.');
+  const rd=r.body.getReader(), dec=new TextDecoder('utf-8',{fatal:true});
   const live=document.getElementById('aiLive'), body=document.getElementById('aiBody');
   /* The stream is read by the reader above, which holds the text, the parts in
      the order they arrived and the reason the model stopped. What the panel does
@@ -506,13 +546,14 @@ async function error(r,provider,env){
 function switchProvider(p,env){
   if(env.AI().provider===p)return;
   if(env.aiAbort()) env.aiAbort().abort();
+  env.APEX_SHARING().revoke();
   env.AI().provider=p; env.saveJSON(env.AI_CFG(),env.AI());
   const inSettings=document.querySelector('#ai .ai-title')?.textContent==='Tutor settings';
   if(inSettings) env.aiSettings(); else env.buildAI();
 }
 function ready(env){ return !!(env.cur().key||env.apexHosted()); }
 
-root.ApexWire = { tier, SEND: APEX_SEND, KEEP: APEX_KEEP, wire: apexWire, trim: apexTrim, key: cleanKey, connection, hosted, noRelay,
+root.ApexWire = { tier, SEND: APEX_SEND, KEEP: APEX_KEEP, history, wire: apexWire, trim: apexTrim, key: cleanKey, connection, hosted, noRelay,
   turn, read, painter, viaRelay, relayAnswered, relayKnown, error, switchProvider, ready,
   gemini: { url: gemUrl, headers: gemHeaders, models: geminiModels, usable: geminiUsable, repair: geminiRepair, tiers: geminiTiers, pick: geminiPick, tools: toGeminiTools, parts: geminiParts, contents: toGeminiContents,
             request: geminiRequest, thinking: geminiThinking, plain: geminiPlain, text: geminiText, reader: geminiReader, finish: geminiFinish, calls: geminiCalls,

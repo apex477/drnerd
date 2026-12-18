@@ -218,6 +218,14 @@ head('the refused answer is let go before the wait');
   ok('and one with no body is retried all the same', r.state === 'value' && r.v.status === 200 && w2.asked.length === 2, r.state === 'threw' ? String(r.err) : r.state);
 }
 
+head('sharing permission can expire while waiting');
+{
+  const w = world([answer(503), answer(200)]);
+  const r = await settle(w.go({ checkSharing: () => { if (w.asked.length) throw new Error('revoked'); } }));
+  ok('revoking permission during backoff prevents a second network call',
+    r.state === 'threw' && r.err.message === 'revoked' && w.asked.length === 1 && w.waits.length === 1);
+}
+
 head('a stop is a stop');
 {
   const ac = new AbortController(); ac.abort();

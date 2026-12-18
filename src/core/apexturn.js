@@ -46,7 +46,7 @@ function state(){
      d.groundedBudget    the characters of notes grounded searches may add to this reply
      d.wire(hist)        the window of the thread the request carries (ApexWire.wire)
      d.oneTurn(q, wire, extra, explainOnly)   one request to the model → { text, raw, calls, outcome, reused }
-     d.runTool(name, input)                   one tool → { result, cite }
+     d.runTool(name, input)                   one tool → { result, cite } or { review }
      d.exchange(wire, turn, results)          the model's parts and the tools' answers, onto the wire
      d.grounded()        whether grounded mode is on, asked as each result is cut
      d.away()            whether a mock block has opened, asked after each step
@@ -60,7 +60,7 @@ function state(){
      1. A reply that arrives as Stop is pressed is neither kept nor acted on: no words saved, no tool run.
      2. Explain-only mode runs no tool; a reply that calls one is an error, said in the thread.
      3. A reply cut off by the output limit is kept and marked incomplete. Other stops add a notice.
-        Only the tool_calls outcome can execute a tool or start another request.
+        Gemini also requires confirmed completion before a tool can run or a follow-up can start.
      4. A mock block opened while the reply was at the model: its words are kept, its calls are not run.
      5. A tool's answer is cut at 9,000 characters, except a grounded search, whose notes are already
         budgeted whole: a second cut could take off a qualification and leave its fence open.
@@ -70,8 +70,25 @@ function state(){
 
    tests/verify-apexloop-pure.js holds it, with tests/verify-apex-cancel.js for rule 1. */
 async function run(st, d, q, hist, extra, explainOnly=false){
-  st.abort=new d.AbortController();
+  const controller=st.abort=new d.AbortController();
+  const seen=new Set();
   st.trace=[]; st.groundedLeft=d.groundedBudget;
+  // All replies in this tool loop belong to the original user turn.
+  const origin=hist[hist.length-1]?.apexOrigin;
+  // The six live chips are a navigation aid. Keep a separate local record
+  // for this reply, including initial hits that a later search displaces.
+  // Replace entries instead of editing objects already saved with a message.
+  const sources=new Map();
+  function record(hits){
+    for(const h of hits||[]){
+      if(!h||!['r','q'].includes(h.kind)||typeof h.id!=='string'||!h.id)continue;
+      const key=h.kind+':'+h.id;
+      const label=h.kind==='r'?h.title||'Untitled note':h.ch+' · '+h.n;
+      sources.set(key,{kind:h.kind,id:h.id,label:String(label).slice(0,160),
+        clipped:h.clipped===true||sources.get(key)?.clipped===true});
+    }
+  }
+  record(st.hits);
   const wire=d.wire(hist);
   let guard=0, truncated=false;
   try{
@@ -79,8 +96,16 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       d.setState('thinking');
       const turn=await d.oneTurn(q,wire,extra,explainOnly);
       // A response can finish as Stop is pressed. Never commit or execute it.
-      if(st.abort.signal.aborted) break;
-      const outcome=turn.outcome, tools=outcome==='tool_calls', limited=outcome==='output_limit';
+      if(st.abort!==controller||controller.signal.aborted) break;
+      // A legacy Gemini tool frame is parseable even when the final event
+      // never arrived. Keep partial words for local reading only.
+      if(turn.completion==='invalid')throw new Error('The reply was damaged in transit. Try again.');
+      const uncertain=turn.completion==='unconfirmed';
+      if(turn.completion==='empty'||(turn.outcome==='answer'&&!turn.text.trim()))
+        throw new Error('The model returned no usable reply. Try again.');
+      if(uncertain&&!turn.text.trim())throw new Error('The reply ended before the tool call was confirmed. Try again.');
+      const outcome=turn.outcome, limited=outcome==='output_limit';
+      const tools=outcome==='tool_calls'&&(turn.completion===undefined||turn.completion==='confirmed');
       if(!['answer','tool_calls','output_limit','stopped'].includes(outcome))
         throw new Error('The model returned an unreadable reply. Try again.');
       if(explainOnly&&tools) throw new Error('Explain-only mode cannot run study tools. Use Send if you want Apex to take an action.');
@@ -88,7 +113,9 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       const refused=turn.finishReason==='refusal';
       const hasText=!refused&&!!turn.text.trim();
       if(hasText||tools){
-        if(hasText) hist.push({role:'assistant',content:turn.text,...(turn.reused?{reused:true}:{}),...(limited?{incomplete:true}:{})});
+        const partial=uncertain||outcome==='stopped';
+        if(hasText) hist.push({role:'assistant',content:turn.text,...(origin?{apexOrigin:origin,sources:Array.from(sources.values())}:{}),
+          ...(turn.reused?{reused:true}:{}),...(partial?{incomplete:true,unconfirmed:true}:limited?{incomplete:true}:{})});
         d.save();
       }
       if(outcome==='stopped'||(limited&&!hasText)){
@@ -110,16 +137,30 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       /* A mock block opened while this turn was at the model: its words are kept, its calls are not run, and nothing more is asked. */
       if(!tools||d.away()) break;
       if(guard>=6){ truncated=true; break; } // do not execute side-effecting calls on an abandoned step
-      const results=turn.calls.map(c=>{
-        const out=d.runTool(c.name,c.input);
-        if(out.cite) st.hits=(st.hits||[]).concat(out.cite).slice(-6);
-        st.trace.push({kind:'call',name:c.name,input:c.input});
+      // Resolve proposals in order. Stop must settle the review without
+      // running another call or sending a follow-up to the provider.
+      const results=[];
+      for(const c of turn.calls){
+        const tool=d.runTool(c.name,c.input);
+        const out=tool.review?await tool.review({controller,origin,q,hist,seen,id:c.id}):tool;
+        if(st.abort!==controller||controller.signal.aborted||(tool.review&&d.away()))return;
+        st.trace.push({kind:'call',name:c.name,input:tool.review?{}:c.input});
         // Grounded search already budgets whole fenced notes. A second character
         // cut here could remove a qualification and leave its fence unclosed.
-        const content=String(out.result);
-        return {id:c.id, name:c.name, content:d.grounded()&&c.name==='search_question_bank'
-          ?content:content.slice(0,9000)};
-      });
+        const result=String(out.result);
+        const content=d.grounded()&&c.name==='search_question_bank'?result:result.slice(0,9000);
+        if(out.cite){
+          const delivered=[];
+          out.cite.forEach((hit,i)=>{
+            const span=out.ranges?.[i];
+            if(span&&span.start>=content.length)return;
+            delivered.push(span?{...hit,clipped:span.clipped||span.end>content.length}:hit);
+          });
+          record(delivered);
+          st.hits=(st.hits||[]).concat(delivered).slice(-6);
+        }
+        results.push({id:c.id,name:c.name,content});
+      }
       d.exchange(wire,turn,results);            // provider-shaped (src/core/apexwire.js)
       d.render();                               // show the tool chips as they run
     }
@@ -136,9 +177,11 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       d.save();
     }
   }finally{
-    st.busy=false; st.abort=null; d.render();
-    d.setState('idle');
-    try{ d.flush(); }catch(_){}
+    if(st.abort===controller){
+      st.busy=false; st.abort=null; d.render();
+      d.setState('idle');
+      try{ d.flush(); }catch(_){}
+    }
   }
 }
 

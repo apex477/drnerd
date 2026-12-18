@@ -103,6 +103,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
       body: JSON.stringify({ candidates: [{ content: { parts: [{ text: SUMMARY }] } }] }) });
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   await page.waitForTimeout(900);
@@ -220,22 +221,84 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
   await page.evaluate(() => { AI_GROUNDED = false; });
 
   head('the tools');
-  const tools = await page.evaluate(() => {
+  // Drive the real turn and local panel. Only the provider and its outbound
+  // exchange are replaced, so every proposal goes through the same review.
+  await page.evaluate(() => {
     Memory.clear();
+    window.changeProbe = { oneTurn, pushToolExchange };
+    oneTurn = async () => {
+      const p = window.changeProbe;
+      p.rounds++;
+      return p.rounds === 1 ? { outcome:'tool_calls', completion:'confirmed', text:'', calls:p.calls } :
+        { outcome:'answer', text:'Finished.' };
+    };
+    pushToolExchange = (wire,turn,results) => { window.changeProbe.results = results; };
+  });
+  async function propose(calls) {
+    await page.evaluate(calls => {
+      Object.assign(window.changeProbe, { calls, rounds:0, results:[] });
+      fire('Review the proposed change');
+    }, calls);
+    await page.waitForFunction(() => !aiBusy || document.getElementById('apexChange'));
+  }
+  async function choose(button) {
+    await page.evaluate(id => {
+      const el=document.getElementById(id);
+      if(el){ el.click(); el.click(); }
+    },button);
+    await page.waitForFunction(() => !aiBusy);
+    return page.evaluate(() => ({ count:Memory.count(), rounds:changeProbe.rounds,
+      result:changeProbe.results[0]?.content || '', id:Memory.all()[0]?.id }));
+  }
+  const remember = {name:'remember', input:{text:'Sits the boards in October.',kind:'fact'}};
+  await propose([remember]);
+  const preview = await page.evaluate(() => ({ text:document.getElementById('apexChange')?.textContent,
+    count:Memory.count(), rounds:changeProbe.rounds }));
+  ok('the local preview names the model and shows the unsaved memory before any follow-up',
+    preview.count === 0 && preview.rounds === 1 && /Apex · Gemini/.test(preview.text) && /boards in October/.test(preview.text));
+  const saved = await choose('approveApexChange');
+  await propose([{name:'forget',input:{id:saved.id}}]);
+  ok('the deletion preview shows the exact memory still in the store', await page.evaluate(() =>
+    Memory.count()===1 && /boards in October/.test(document.getElementById('apexChange')?.textContent)));
+  const forgotten = await choose('approveApexChange');
+  const note = {name:'save_reference_note', input:{title:'Zygomarker',body:'<b>Invented draft</b>',tags:'synthetic'}};
+  await propose([note]);
+  const hidden = () => page.evaluate(() => !REF.some(r=>r.title==='Zygomarker') &&
+    !groundedContext('Zygomarker',null).text.includes('Invented draft'));
+  ok('an unsaved note is literal text and absent from grounded retrieval', await hidden() && await page.evaluate(() =>
+    document.querySelector('#apexChange div')?.textContent.includes('<b>Invented draft</b>') && !document.querySelector('#apexChange b')));
+  const rejected = await choose('rejectApexChange');
+  ok('rejection keeps the draft out of search and tells the model no change was made',
+    await hidden() && /No change/.test(rejected.result) && rejected.rounds === 2);
+  await propose([note,remember]);
+  const stopped = await choose('aiSend');
+  ok('Stop cancels the review, the next tool and the follow-up', await hidden() && stopped.count === 0 &&
+    stopped.rounds === 1 && !stopped.result && await page.evaluate(() => !document.getElementById('apexChange')));
+  await propose([note]);
+  await page.evaluate(() => { if(document.getElementById('apexChange')) toggleAI(); });
+  await page.waitForFunction(() => !aiBusy);
+  ok('closing the panel cancels the waiting turn', await hidden() && await page.evaluate(() => changeProbe.rounds === 1));
+  await page.evaluate(() => {
+    if(!document.getElementById('shell').classList.contains('ai-open'))toggleAI();
+  });
+  await propose([note,note]);
+  const accepted = await choose('approveApexChange');
+  ok('approval indexes one note even after a repeated click and tool replay', accepted.rounds === 2 &&
+    await page.evaluate(() => REF.filter(r=>r.title==='Zygomarker').length===1 &&
+      groundedContext('Zygomarker',null).text.includes('Invented draft') &&
+      /No change/.test(changeProbe.results[1]?.content)));
+  const tools = await page.evaluate(({saved,deleted}) => {
+    ({oneTurn,pushToolExchange} = window.changeProbe);
+    delete window.changeProbe;
     const declared = TOOLS.filter(t => t.name === 'remember' || t.name === 'forget').map(t => t.name);
-    const r = runTool('remember', { text: 'Sits the boards in October.', kind: 'fact' });
-    const afterRemember = Memory.count();
-    const id = Memory.all()[0].id;
-    const f = runTool('forget', { id });
-    const afterForget = Memory.count();
     const fMissing = runTool('forget', { id: 'nope' });
     const rEmpty = runTool('remember', { text: '   ' });
-    return { declared, saved: /Kept as \[/.test(r.result), count: afterRemember,
-             forgot: /Forgotten/.test(f.result), gone: afterForget,
+    return { declared, saved: /Kept as \[/.test(saved.result), count: saved.count,
+             forgot: /Forgotten/.test(deleted.result), gone: deleted.count,
              missingHandled: /No memory has that id/.test(fMissing.result),
              emptyHandled: /Nothing to remember/.test(rEmpty.result),
              labels: [TOOL_LABEL.remember, TOOL_LABEL.forget, TOOL_LABEL.start_review_session] };
-  });
+  }, {saved,deleted:forgotten});
   ok('both tools are declared to the model', tools.declared.length === 2, tools.declared.join(', '));
   ok('remember stores, and reports the id back so forget can name it', tools.saved && tools.count === 1);
   ok('forget removes', tools.forgot && tools.gone === 0);
@@ -280,6 +343,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
   await page.evaluate(() => {
     Memory.clear();
     AI.provider = 'gemini'; AI_GROUNDED = false;
+    APEX_SHARING.request();
     S.sessionCorrect = 14; S.sessionTotal = 20;
     sessionSummarised = false;
   });
@@ -402,6 +466,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
     Memory.clear();
     AI.provider = 'gemini';
     AI.gemini = { key: '', model: 'gemini-9.9-flash' };
+    APEX_SHARING.request();
     const listed = await geminiModels('');
     S.sessionCorrect = 14; S.sessionTotal = 20; sessionSummarised = false;
     await summariseSession();

@@ -54,6 +54,18 @@ const clone = v => JSON.parse(JSON.stringify(v));
 const thread = n => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'm' + i }));
 const NOTE = '[Earlier messages in this thread are not included — it is longer than one request carries. Ask me to recap if you need something from before this.]\n\n';
 
+head('history belongs to one approval');
+{
+  const origin = { provider: 'gemini', route: 'direct', grounded: false };
+  const live = thread(2).map(m => ({ ...m, apexOrigin: origin }));
+  const hist = [...thread(2), ...clone(live), ...live, { ...live[1], err: true }];
+  const before = J(hist);
+  ok('only original turns from this approval ride, with no metadata or error notices',
+    same(safely(() => W.wire(W.history(hist, origin))), thread(2)) && J(hist) === before);
+  ok('missing approval and a reconstructed approval admit nothing',
+    same(safely(() => W.history(hist, null)), []) && same(safely(() => W.history(hist, clone(origin))), []));
+}
+
 head('the window: which messages ride on a request');
 {
   ok('the window is 16 messages and a thread keeps 60', W.SEND === 16 && W.KEEP === 60, `${W.SEND} and ${W.KEEP}`);
@@ -295,6 +307,41 @@ head('Gemini finish reasons become turn outcomes');
   ok('a prompt rejection is detected even before a candidate is issued',
     G.finish(blocked).outcome === 'stopped' && G.finish(blocked).calls.length === 0);
 }
+head('wire compatibility and confirmation are separate');
+{
+  const call = { functionCall: { name: 'remember', args: { text: 'marker' } } };
+  const stop = ev([{ text: 'ok' }], { finishReason: 'STOP' });
+  const tool = ev([call], { finishReason: 'STOP' });
+  const result = data => {
+    const reader = read(data, {}, 3);
+    reader.flush();
+    return G.finish(reader);
+  };
+  ok('STOP confirms a final unterminated line, including after a split multibyte word',
+    result(ev([{text:'café'}], {finishReason:'STOP'}).trimEnd()).completion === 'confirmed' &&
+    result(tool + 'data: [DONE]\n').completion === 'confirmed');
+  ok('older text and tool streams keep their shape without authorizing completion',
+    result(ev([call])).outcome === 'tool_calls' && result(ev([call])).completion === 'unconfirmed' &&
+    result(ev([{text:'partial'}]) + 'data: [DONE]\n').completion === 'unconfirmed');
+  ok('a final reason on a role-only frame still distinguishes an output limit from a stop',
+    ['MAX_TOKENS','SAFETY'].every(finishReason => {
+      const t = result(ev([{text:'partial'}]) + 'data: ' + J({candidates:[{finishReason,content:{role:'model'}}]}));
+      return t.completion === 'stopped' && t.outcome === (finishReason === 'MAX_TOKENS' ? 'output_limit' : 'stopped');
+    }));
+  ok('empty, thought-only and whitespace answers have no usable content',
+    ['', ev([{text:' '}], {finishReason:'STOP'}), ev([{thought:true,text:'hidden'}], {finishReason:'STOP'})]
+      .every(s => result(s).completion === 'empty'));
+  ok('a corrupt frame cannot be repaired by a later STOP or hidden in the final line',
+    ['data: {broken\n' + tool, stop + 'data: {', tool + 'data: []\n', tool + ev([{text:'late'}]),
+      ev([{text:'early'}], {finishReason:'SAFETY'}) + tool, 'data: [DONE]\n' + tool,
+      ev([call, null], {finishReason:'STOP'}), ev([{functionCall:{name:'remember',args:[]}}], {finishReason:'STOP'})]
+      .every(s => result(s).completion === 'invalid'));
+  const origin = {};
+  const saved = [{role:'user',content:'ask',apexOrigin:origin}, {role:'assistant',content:'partial',incomplete:true,apexOrigin:origin}];
+  ok('incomplete text remains local when preparing the next chat or summary',
+    same(W.history(saved,origin), saved.slice(0,1)) && saved.length === 2);
+}
+
 head('response parsing: the calls among the parts');
 {
   const raw = [{ text: 'a' }, { functionCall: { name: 'search', args: { q: 'x' } }, thoughtSignature: 'S' }, { text: 'b' }, { functionCall: { name: 'remember' } }];
@@ -636,6 +683,15 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
       ok('the painter is the page\'s, made once; one frame is queued however many parts arrive, and the last paint is not left to it',
          w.log.filter(x => x === 'painter').length === 1 && w.frames.length === 1 && w.log.includes('cancel 1'), J([w.frames.length, w.log]));
       ok('the reply is painted, all of it, with the tool strip, and the panel kept at the bottom', w.els.aiLive.innerHTML === '<p>Hello world → done</p>[tools]' && w.log.includes('stick aiBody'), w.els.aiLive.innerHTML); }
+    {
+      const w = world(), bytes = enc.encode(ev([{text:'split →'}], {finishReason:'STOP'}).trimEnd());
+      const st = await w.W.read(body(Array.from(bytes, b => Uint8Array.of(b))), G.reader, w.env);
+      const turn = G.finish(st);
+      ok('a real UTF-8 stream can finish on the last byte without a newline', turn.text === 'split →' && turn.completion === 'confirmed');
+      let rejected = false;
+      try { await w.W.read(body([bytes, Uint8Array.of(0xc3)]), G.reader, w.env); } catch (_) { rejected = true; }
+      ok('an incomplete UTF-8 sequence cannot be accepted as a replacement character', rejected);
+    }
     { const w = world(); await w.W.read(body([enc.encode('[call]')]), reader, w.env);
       ok('a call kept says so on the avatar', w.log.includes('state tool'), J(w.log)); }
     { const w = world(); let threw = '';
@@ -699,7 +755,7 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
     { const w = world(), asked = [];
       const adapter = { systemBlocks: (p, c) => ['blocks', p, c], reader: 'READER',
         request: async (check, op, model, req, signal) => { asked.push({ check: check('r'), op, model, sys: req.system, tools: req.tools, max: req.max_tokens, n: req.messages.length, signal }); return { ok: true, status: 200 }; } };
-      const env = { cur: () => ({ models: { small: 'claude-haiku-x', tutor: 'claude-sonnet-x', deep: 'claude-opus-x' } }), aiAbort: () => ({ signal: 'SIG' }), loadClaude: async () => adapter,
+      const env = { APEX_SHARING: () => ({ guard: () => () => {} }), cur: () => ({ models: { small: 'claude-haiku-x', tutor: 'claude-sonnet-x', deep: 'claude-opus-x' } }), aiAbort: () => ({ signal: 'SIG' }), loadClaude: async () => adapter,
         apexMessages: async (wire, q) => wire.concat([{ role: 'user', content: 'Explain preload' }]), APEX_ASK: () => ({ why: 'WHY' }), apexHosted: () => true,
         checkClaudeSession: r => 'checked ' + r, apexInstruction: (q, x, o, f) => f('PREFIX' + (o ? ' explain' : ''), 'CTX ' + q + x), TOOLS: () => ['T'],
         relayAnswered: r => asked.push('relayed ' + r.status), readApexStream: async (r, rd) => { asked.push('read ' + rd); return { finish: () => ({ text: 'Done.', outcome: 'answer' }) }; } };
@@ -754,7 +810,7 @@ head('moved from the page in E1, part 7p: a turn asked, its stream read and pain
         const c = { document: { querySelector: sel => (sel === '#ai .ai-title' && title ? { textContent: title } : null) }, TextDecoder, URL };
         c.window = c; vm.createContext(c); vm.runInContext(WSRC, c);
         const AI = { provider: 'gemini' };
-        const env = { AI: () => AI, aiAbort: () => (over.noTurn ? null : { abort: () => log.push('abort') }), AI_CFG: () => 'cfg', saveJSON: (k, v) => log.push('save ' + k + ' ' + v.provider),
+        const env = { APEX_SHARING: () => ({ revoke() {} }), AI: () => AI, aiAbort: () => (over.noTurn ? null : { abort: () => log.push('abort') }), AI_CFG: () => 'cfg', saveJSON: (k, v) => log.push('save ' + k + ' ' + v.provider),
           aiSettings: () => log.push('settings'), buildAI: () => log.push('buildAI'), cur: () => ({ key: over.key || '' }), apexHosted: () => !!over.hosted };
         return { W: c.ApexWire, env, log, AI }; };
       const a = mk(); a.W.switchProvider('claude', a.env);

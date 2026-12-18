@@ -88,6 +88,14 @@ app calls the bank; `by`, optional, is who wrote its commentary. The app
 shows `name` and `by`, so both are short plain text: no markup, quotes or
 control characters. `BankPack.validate()` refuses a block that breaks this.
 
+To keep a bank on the device, set `"aiPolicy": "local-only"` inside
+`bank` in the manifest, or in the source `bank.json` for a study-file build.
+This disables Apex study requests and automatic summaries while leaving
+offline practice available. Unknown policy values also disable sharing.
+Omitting the field or setting it to `"ask"` requires a decision in the app.
+No value grants permission. These checks require a build that supports the
+field. They cannot restrict an older app or a modified copy of the package.
+
 Every word the app says about its bank comes from this block (`BANK` in
 `app/systole.html`): the tutor is told the question is from `name`, under
 the heading OFFICIAL `by` COMMENTARY, and the screens speak of the `by`

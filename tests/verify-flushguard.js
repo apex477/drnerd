@@ -67,8 +67,9 @@ const part = p => 'data: ' + JSON.stringify({ candidates: [{ content: { role: 'm
    no animation frame can have run in between. */
 const ERR_SSE = part({ text: 'The gradient is severe. ' }) + part({ text: TAIL })
   + 'data: ' + JSON.stringify({ error: { message: 'the stream failed mid-answer' } }) + '\n\n';
-const OK_SSE = part({ text: 'The gradient is severe. ' }) + part({ text: TAIL }) + 'data: [DONE]\n\n';
-const CALL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) + 'data: [DONE]\n\n';
+const STOP = 'data: {"candidates":[{"finishReason":"STOP"}]}\n\ndata: [DONE]\n\n';
+const OK_SSE = part({ text: 'The gradient is severe. ' }) + part({ text: TAIL }) + STOP;
+const CALL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) + STOP;
 
 (async () => {
   const browser = await launch();
@@ -98,6 +99,7 @@ const CALL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
                     body: queued.shift() || OK_SSE });
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   /* Driver-side. An evaluate whose whole body is a timer holds an execution

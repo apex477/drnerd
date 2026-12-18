@@ -35,9 +35,9 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
 /* One complete Gemini streamGenerateContent SSE reply: a text part, then a
    functionCall part, so a single stub covers both the plain-answer path and
    the tool-calling path without needing two different fixtures. */
-const sseText = 'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"The ECG shows atrial flutter."}]}}]}\n\n';
-const sseCall = 'data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"get_performance","args":{}}}]}}]}\n\n';
-const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"You are weakest in Pericardial Disease."}]}}]}\n\n';
+const sseText = 'data: {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"The ECG shows atrial flutter."}]}}]}\n\n';
+const sseCall = 'data: {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"functionCall":{"name":"get_performance","args":{}}}]}}]}\n\n';
+const sseFollowup = 'data: {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"You are weakest in Pericardial Disease."}]}}]}\n\n';
 
 (async () => {
   const browser = await launch();
@@ -117,6 +117,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: sse });
   });
 
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   await page.waitForTimeout(1200);
@@ -403,8 +404,8 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await page.route('**/v1beta/models/**:streamGenerateContent*', route => {
       sigReqs.push(JSON.parse(route.request().postData() || '{}'));
       sigRound++;
-      const ev = parts => parts.map(p =>
-        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] } }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
+      const ev = parts => parts.map((p,i) =>
+        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] }, finishReason:i===parts.length-1?'STOP':undefined }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
       if (sigRound === 1) {
         return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
           body: ev([{ text: 'Saving that. ' },
@@ -426,9 +427,13 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     const signed = await page.evaluate(async () => {
       CHATS['_general'] = []; S.screen = 'home';
       fire('save this');
+      for(let i=0;i<90 && aiBusy && !document.getElementById('apexChange');i++) await new Promise(r=>setTimeout(r,120));
+      document.getElementById('approveApexChange')?.click();
       for (let i = 0; i < 90 && aiBusy; i++) await new Promise(r => setTimeout(r, 120));
       return CHATS['_general'].map(m => ({ err: !!m.err, text: String(m.content) }));
     });
+    ok('the approved note retains the model as its source', await page.evaluate(() =>
+      REF.filter(r=>r.title==='T' && r.body==='B' && r.source==='Apex · Gemini').length===1));
     const back = (sigReqs[1] && (sigReqs[1].contents || []).filter(c => c.role === 'model').pop()) || null;
     const call = back && (back.parts || []).find(p => p.functionCall);
     ok('the signature is carried on the functionCall part it arrived with',
@@ -444,8 +449,8 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await page.route('**/v1beta/models/**:streamGenerateContent*', route => {
       sigReqs.push(JSON.parse(route.request().postData() || '{}'));
       sigRound++;
-      const ev = parts => parts.map(p =>
-        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] } }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
+      const ev = parts => parts.map((p,i) =>
+        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] }, finishReason:i===parts.length-1?'STOP':undefined }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
       if (sigRound === 1) return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
         body: ev([{ functionCall: { name: 'get_performance', args: {} } }]) });
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
@@ -467,8 +472,8 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await page.route('**/v1beta/models/**:streamGenerateContent*', route => {
       sigReqs.push(JSON.parse(route.request().postData() || '{}'));
       sigRound++;
-      const ev = parts => parts.map(p =>
-        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] } }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
+      const ev = parts => parts.map((p,i) =>
+        'data: ' + JSON.stringify({ candidates: [{ content: { parts: [p] }, finishReason:i===parts.length-1?'STOP':undefined }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
       if (sigRound === 1) return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
         body: ev([{ functionCall: { name: 'get_performance', args: {} } }, { thoughtSignature: 'LATE-SIG' }]) });
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' },
@@ -619,7 +624,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     CHATS._general=[];buildAI();
     window.fetch=async(url,init)=>{
       requests.push(JSON.parse(init.body));
-      return new Response('data: '+JSON.stringify({candidates:[{content:{parts:[{text:'The fictional protocol uses amber.'}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
+      return new Response('data: '+JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:'The fictional protocol uses amber.'}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
     };
     document.getElementById('aiIn').value='Explain omega protocol';
       const button=document.querySelector('[data-chip="explain"]');
@@ -632,7 +637,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
       runTool=()=>{window.explainProbe.actions++;return {result:'unexpected'};};
       window.fetch=async(url,init)=>{
         requests.push(JSON.parse(init.body));
-        return new Response('data: '+JSON.stringify({candidates:[{content:{parts:[{functionCall:{name:'get_performance',args:{}}}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
+        return new Response('data: '+JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{functionCall:{name:'get_performance',args:{}}}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
       };
       fire('Explain omega again',true);
   });
@@ -753,11 +758,11 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     window.fetch=async()=>new Response('data: '+JSON.stringify({candidates:[{finishReason:reason,content:{parts:[{text:'Synthetic explanation fragment'}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
     try{
       S.screen='home';
-      const hist=[{role:'user',content:'Explain the invented marker'}];CHATS._general=hist;aiBusy=true;
+      const hist=[{role:'user',content:'Explain the invented marker',apexOrigin:APEX_SHARING.origin()}];CHATS._general=hist;aiBusy=true;
       await streamReply(null,hist,'',true);
       const warned=hist.some(m=>m.incomplete===true)&&/output limit/.test(document.getElementById('ai').textContent);
       const kept=hist.some(m=>!m.err&&m.role==='assistant'&&m.content==='Synthetic explanation fragment');
-      reason='STOP';const whole=[{role:'user',content:'A different invented marker'}];CHATS._general=whole;aiBusy=true;
+      reason='STOP';const whole=[{role:'user',content:'A different invented marker',apexOrigin:APEX_SHARING.origin()}];CHATS._general=whole;aiBusy=true;
       await streamReply(null,whole,'',true);
       return {warned,kept,clean:!whole.some(m=>m.err)};
     }finally{window.fetch=saved;}
@@ -780,7 +785,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
             {text:'Invented fragment'},{functionCall:{name:'remember',args:{}}}
           ]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
         };
-        const hist=[{role:'user',content:'An invented question'}];CHATS._general=hist;aiBusy=true;
+        const hist=[{role:'user',content:'An invented question',apexOrigin:APEX_SHARING.origin()}];CHATS._general=hist;aiBusy=true;
         await streamReply(null,hist,'');
         outcomes.push({requests,tools,notice:hist.some(m=>m.err),incomplete:hist.some(m=>m.incomplete)});
       }
@@ -790,6 +795,50 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
   ok('Gemini refusals and output-limited replies cannot dispatch a tool',
     stops.length===2 && stops.every(s=>s.requests===1&&s.tools===0) &&
       stops[0].notice && stops[1].incomplete, JSON.stringify(stops));
+
+  head('only a confirmed completion can authorize a tool or a reusable answer');
+  const confirmation = await page.evaluate(async () => {
+    const savedFetch = window.fetch, savedTool = runTool;
+    const frame = (parts, finishReason) => 'data: ' + JSON.stringify({candidates:[{content:{parts},finishReason}]});
+    const tool = {functionCall:{name:'remember',args:{text:'local test'}}};
+    const sent = [];
+    let actions = 0, data;
+    const hist = [];
+    const ask = async (event, explain = false) => {
+      data = event;
+      hist.push({role:'user',content:'Synthetic question ' + hist.length,apexOrigin:APEX_SHARING.origin()});
+      aiBusy = true;
+      await streamReply(null,hist,'',explain);
+      return hist[hist.length-1];
+    };
+    try {
+      CHATS._general = hist; S.screen = 'home'; apexExplanationCache.clear();
+      runTool = () => { actions++; return {result:'unexpected'}; };
+      window.fetch = async (_,init) => {
+        sent.push(init.body);
+        const body = data;
+        data = frame([{text:'unexpected follow-up'}],'STOP');
+        return new Response(body,{headers:{'content-type':'text/event-stream'}});
+      };
+      const blank = await ask('');
+      const bad = await ask(frame([{text:'corruptMarker'}],'STOP')+'\n\ndata: {',true);
+      const legacy = await ask(frame([{text:'partialMarker'},tool])+'\n\ndata: [DONE]\n');
+      const panel = document.getElementById('aiBody').textContent;
+      const toolOnly = await ask(frame([tool]));
+      const done = await ask(frame([{text:'completeMarker'}],'STOP'));
+      return {
+        failure:blank.err && bad.err && !apexExplanationCache.size && !panel.includes('corruptMarker'),
+        marked:legacy.incomplete && panel.includes('partialMarker') && /completion was not confirmed/i.test(panel) && !/output limit/i.test(panel),
+        safe:toolOnly.err && actions===0 && sent.length===5,
+        replay:done.content==='completeMarker' && !done.incomplete && sent.length===5 &&
+          sent.slice(2).every(body=>!/corruptMarker|partialMarker/.test(body))
+      };
+    } finally { window.fetch=savedFetch; runTool=savedTool; }
+  });
+  ok('empty and broken replies leave notices and no reusable explanation', confirmation.failure);
+  ok('an ambiguous reply is visible with its own warning', confirmation.marked);
+  ok('an unconfirmed call with or without text cannot run or continue', confirmation.safe);
+  ok('the next request omits unconfirmed text and a final STOP without newline succeeds', confirmation.replay);
 
   head('hosted Claude discovery, routing and tool exchange');
   const hosted = await routablePage(browser, {viewport:{width:1100,height:800}});
@@ -825,6 +874,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     stop='end_turn';
     return route.fulfill({contentType:'text/event-stream',body:events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join('')});
   });
+  await require('./_apex-sharing').approveMockSharing(hosted);
   await hosted.goto(site,{waitUntil:'load',timeout:200000});
   await booted(hosted);
   await hosted.evaluate(()=>openSettings('apex'));
@@ -836,13 +886,13 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await hosted.waitForFunction(()=>AI.provider==='claude');
     ok('Connect loads every model page and offers no personal Claude key field',calls.length===2 &&
       calls[1].url.searchParams.get('pageToken')==='next' && await hosted.locator('#aiKey').count()===0);
-    await hosted.evaluate(()=>closeSettings());
+    await hosted.evaluate(()=>{ closeSettings(); APEX_SHARING.request(); });
     const ask=(note)=>hosted.evaluate(async(note)=>{
       const buildMemory=Memory.build;
       Memory.build=()=> 'Synthetic memory for '+note;
       try {
         refFenceRoll();
-        const hist=[{role:'user',content:'Discuss an invented study topic.'}];
+        const hist=[{role:'user',content:'Discuss an invented study topic.',apexOrigin:APEX_SHARING.origin()}];
         aiBusy=true; await streamReply(null,hist,refBlock('NOTE','Synthetic note:',note));
         return {error:hist.some(m=>m.err),text:hist[hist.length-1].content,tools:toolTrace.length};
       } finally { Memory.build=buildMemory; }
@@ -888,8 +938,8 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await hosted.locator('#aiSave').click();
     await hosted.waitForFunction(()=>AI.provider==='gemini');
     await hosted.evaluate(async()=>{
-      closeSettings();
-      const hist=[{role:'user',content:'Explain step by step.'}];
+      closeSettings(); APEX_SHARING.request();
+      const hist=[{role:'user',content:'Explain step by step.',apexOrigin:APEX_SHARING.origin()}];
       aiBusy=true; await streamReply(null,hist,'');
       await oneShot('Synthetic summary',40);
     });
@@ -898,7 +948,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
       gemCalls[2].searchParams.get('model')==='gemini-fixture-flash-lite');
     gemTool=true;
     await hosted.evaluate(async()=>{
-      const hist=[{role:'user',content:'Show my study performance.'}];
+      const hist=[{role:'user',content:'Show my study performance.',apexOrigin:APEX_SHARING.origin()}];
       aiBusy=true; await streamReply(null,hist,'');
     });
     ok('a hosted Gemini tool continuation keeps the model that issued its signature',

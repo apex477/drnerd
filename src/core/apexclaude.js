@@ -116,13 +116,18 @@ async function connect(checkSession){
    model chosen by the tier of what is asked, the stream read by the page's readApexStream (the page's oneTurnClaude). */
 async function turn(q,wire,extra,explainOnly,env){
   const models=env.cur().models, signal=env.aiAbort().signal;
-  const adapter=await env.loadClaude(), messages=await env.apexMessages(wire,q);
+  const checkSharing=env.APEX_SHARING().guard('claude','hosted',wire,['chat','media','tools']);
+  const adapter=await env.loadClaude();
+  checkSharing();
+  const messages=await env.apexMessages(wire,q);
+  checkSharing();
   const model=models[ApexWire.tier(messages,env.APEX_ASK().why)];
   if(!model||!env.apexHosted()) throw new Error('Connect Claude in Apex settings first.');
   const r=await adapter.request(env.checkClaudeSession,'stream',model,{messages,
     system:env.apexInstruction(q,extra,explainOnly,adapter.systemBlocks),tools:explainOnly?undefined:env.TOOLS(),max_tokens:2000},signal);
   env.relayAnswered(r);
   const stream=await env.readApexStream(r,adapter.reader);
+  checkSharing();
   return {...stream.finish(),provider:'claude'};
 }
 root.ApexClaude={pick,systemBlocks,exchange,reader,outcome,connect,request,failure,turn};

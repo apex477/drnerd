@@ -115,10 +115,33 @@ function panelHtml(head, q, hist, kit){
         ?`Apex is still answering in ${e(where)}. The reply is kept there.`
         :`Apex’s reply is ready in ${e(where)}.`}</span>${
         busy.key!=='_general'?`<button type="button" class="ai-elsewhere-go" data-jump-back="${e(busy.key)}">Go back</button>`:''}</div>`:'';
+  // Use fixed labels even for metadata from an imported backup.
+  const label=m=>{
+    const o=m.apexOrigin;
+    if(!o)return '';
+    const name=o.provider==='gemini'?'Gemini':o.provider==='claude'?'Claude':'';
+    if(!name||typeof o.grounded!=='boolean')return '';
+    return '<small>'+name+' · '+(o.grounded?'Grounded':'Open')+'</small><br>';
+  };
+  // Saved labels are untrusted text, including after a backup restore.
+  // Never guess a historic answer's sources from the current library.
+  function sources(m){
+    if(m.err||!Array.isArray(m.sources))return '';
+    if(!m.sources.length)return '<small data-answer-sources>No retrieved sources for this reply.</small>';
+    const rows=m.sources.filter(h=>h&&['q','r'].includes(h.kind)&&typeof h.id==='string'&&
+      typeof h.label==='string'&&typeof h.clipped==='boolean');
+    if(rows.length!==m.sources.length)return '<small data-answer-sources>Source details unavailable.</small>';
+    const title=m.reused?'Matching sources':'Sources supplied';
+    const warning=rows.some(h=>h.clipped)?' · Clipped text':'';
+    return `<details data-answer-sources><summary>${title} (${rows.length})${warning}</summary>
+      <small>Check claims against the originals. Retrieval alone cannot verify them.</small>
+      <ul>${rows.map(h=>`<li>${h.kind==='q'?'Item':'Note'} · ${e(h.label)} · ${e(h.id)}${h.clipped?' · Clipped':''}</li>`).join('')}</ul>
+    </details>`;
+  }
   const msgs=hist.length
     ? hist.map(m=>m.role==='user'
-        ? `<div class="msg user">${e(m.content)}</div>`
-        : `<div class="msg bot">${m.reused?'<p class="src-lbl">Reused explanation · matching context</p>':''}${m.err?icon('alert','icon-sm')+' '+e(m.content):md(m.content)}${m.incomplete?'<p class="src-lbl">Response reached its output limit and may be incomplete. Ask Apex to continue.</p>':''}</div>`).join('')
+        ? `<div class="msg user">${label(m)}${e(m.content)}</div>`
+        : `<div class="msg bot">${m.reused?'<p class="src-lbl">Reused explanation · matching context</p>':''}${m.err?icon('alert','icon-sm')+' '+e(m.content):md(m.content)}${m.unconfirmed?'<p class="src-lbl">Incomplete reply. Completion was not confirmed. Check the sources or ask again.</p>':m.incomplete?'<p class="src-lbl">Response reached its output limit and may be incomplete. Ask Apex to continue.</p>':''}${sources(m)}</div>`).join('')
     : (elsewhere?'':`<div class="msg bot ai-hello"><p>${q?'Ask about this question, or anything in cardiology.':'Ask anything in cardiology.'}</p></div>`);
   /* Only the notes retrieved for THIS conversation — see lastHitsKey. */
   const hits=(lastHitsKey===(q?q.id:'_general'))?lastHits:[];
@@ -260,6 +283,20 @@ function bindChat(q,env){
 let busyThread=null;
 function fire(text,explainOnly,env){
   text=(text||'').trim(); if(!text||env.aiBusy||env.apexAway())return;
+  const input=document.getElementById('aiIn'), draft=input&&input.value;
+  const screen=env.S().screen;
+  const itemId=()=>env.S().screen==='quiz'?env.S().questions[env.S().qIdx]?.id:null;
+  const item=itemId();
+  if(!env.APEX_SHARING().request(()=>{
+    if(env.aiBusy||env.apexAway()||input!==document.getElementById('aiIn')||(input&&input.value!==draft)||
+       env.S().screen!==screen||itemId()!==item)return;
+    sendApproved(text,explainOnly,env);
+  })){
+    env.toast('Study data stayed on this device. You can continue studying without Apex.');
+    return;
+  }
+}
+function sendApproved(text,explainOnly,env){
   /* Empty the composer BEFORE buildAI(). buildAI() reads the panel through
      apexPanelState() and writes it back through apexPanelRestore(), so a draft
      survives a rebuild that happens mid-typing — which is right, and is also
@@ -271,7 +308,7 @@ function fire(text,explainOnly,env){
   if(ta && ta.value.trim()===text){ ta.value=''; ta.style.height='auto'; }
   const q=(env.S().screen==='quiz'&&env.S().questions.length)?env.S().questions[env.S().qIdx]:null;
   const hist=env.apexTrim(env.chatFor(q));
-  hist.push({role:'user',content:text});
+  hist.push({role:'user',content:text,apexOrigin:env.APEX_SHARING().origin()});
   env.saveJSON(env.AI_CHAT(),env.CHATS());
   env.refFenceRoll();
   let extra={text:'',hits:[]};
@@ -295,6 +332,8 @@ function askMisses(env){ return env.askApex(env.APEX_ASK().misses); }
 
 function toggleGrounded(env){
   if(!env.AI_GROUNDED && !env.REF().length){ env.toast('Import your reference notes first — grounded mode has nothing to read yet.'); return; }
+  if(env.aiAbort())env.aiAbort().abort();
+  env.APEX_SHARING().revoke();
   env.AI_GROUNDED=!env.AI_GROUNDED;
   try{localStorage.setItem('accsap12.grounded',env.AI_GROUNDED?'1':'0');}catch(_){}
   env.buildAI();
@@ -470,7 +509,83 @@ function toggle(env){
   env.syncHomeMotion();
 }
 
-root.ApexPanel = { headHtml, setupPanelHtml, panelHtml, STICK, atBottom, stick, keepPlace, localHtml, toolStripHtml,
+// Keep the draft and the local controls available while the reader decides.
+function reviewSharing(message,decide){
+  const body=document.getElementById('aiBody');
+  if(!body)return false;
+  document.getElementById('apexSharingNotice')?.remove();
+  const notice=document.createElement('section');
+  notice.id='apexSharingNotice'; notice.className='msg'; notice.tabIndex=-1;
+  notice.setAttribute('aria-labelledby','apexSharingTitle');
+  notice.innerHTML='<h3 id="apexSharingTitle"></h3><p></p><p></p>'+
+    '<button type="button" class="btn" id="cancelApexSharing">Cancel</button> '+
+    '<button type="button" class="btn" id="allowApexSharing">Allow for this session</button>';
+  const lines=message.split('\n\n');
+  notice.querySelectorAll('h3,p').forEach((el,i)=>{el.textContent=lines[i];});
+  function finish(allowed){
+    if(!notice.isConnected)return;
+    notice.remove();
+    decide(allowed);
+    document.getElementById('aiIn')?.focus();
+  }
+  notice.querySelector('#cancelApexSharing').onclick=()=>finish(false);
+  notice.querySelector('#allowApexSharing').onclick=()=>finish(true);
+  body.appendChild(notice);
+  notice.focus(); notice.scrollIntoView({block:'start'});
+  return true;
+}
+
+/* Keep the proposal out of chat, Markdown rendering and the reference index.
+   A redraw that removes this exact card or hides the panel cancels the turn. */
+function reviewChange(draft,source,controller){
+  const shell=document.getElementById('shell'), body=document.getElementById('aiBody');
+  const open=()=>shell&&shell.classList.contains('ai-open');
+  if(!body||!open()||controller.signal.aborted){ controller.abort(); return false; }
+  return new Promise(resolve=>{
+    const card=document.createElement('section');
+    card.id='apexChange'; card.className='msg'; card.tabIndex=-1;
+    card.setAttribute('aria-labelledby','apexChangeTitle');
+    card.innerHTML='<h3 id="apexChangeTitle"></h3><p></p><div></div><p></p>'+
+      '<button class="btn" type="button" id="rejectApexChange">Reject</button> '+
+      '<button class="btn" type="button" id="approveApexChange"></button>';
+    const note=draft.name==='save_reference_note', remove=draft.name==='forget';
+    const action=note?'Save reference note':remove?'Delete memory':'Save memory';
+    card.querySelector('h3').textContent=action+'?';
+    card.querySelector('p').textContent=source+' proposes this change on your device.';
+    const preview=card.querySelector('div');
+    preview.style.whiteSpace='pre-wrap';
+    preview.textContent=note?draft.title+'\n\n'+draft.body+(draft.tags?'\n\nTags: '+draft.tags:''):draft.text;
+    card.querySelectorAll('p')[1].textContent=note?'Check the content before making it searchable for future answers.':
+      remove?'This removes the memory from future conversations.':
+      'Category: '+draft.kind+(draft.said?' · Apex says you stated this.':' · Inferred by Apex.');
+    const approve=card.querySelector('#approveApexChange');
+    approve.textContent=action;
+    let done=false;
+    const cancel=()=>controller.abort();
+    const aborted=()=>finish(false);
+    const observer=new MutationObserver(()=>{ if(!card.isConnected||!open())cancel(); });
+    function finish(allowed){
+      if(done)return;
+      done=true;
+      observer.disconnect();
+      controller.signal.removeEventListener('abort',aborted);
+      window.removeEventListener('pagehide',cancel);
+      const active=card.isConnected&&open();
+      card.remove();
+      if(!active)cancel();
+      resolve(active&&allowed);
+    }
+    card.querySelector('#rejectApexChange').onclick=()=>finish(false);
+    approve.onclick=()=>finish(true);
+    body.appendChild(card);
+    observer.observe(shell,{attributes:true,attributeFilter:['class'],childList:true,subtree:true});
+    controller.signal.addEventListener('abort',aborted);
+    window.addEventListener('pagehide',cancel);
+    card.focus(); card.scrollIntoView({block:'start'});
+  });
+}
+
+root.ApexPanel = { reviewChange, reviewSharing, headHtml, setupPanelHtml, panelHtml, STICK, atBottom, stick, keepPlace, localHtml, toolStripHtml,
   chatFor, bindChat, fire, ask, askWhy, askMisses, toggleGrounded,
   panelState, panelRestore, localAction, build, putPanel, figsFor, mountAvatar, setState, pulse, mountFab, isFull, toggleFull, openHome, toggle };
 })(typeof window !== 'undefined' ? window : this);

@@ -970,19 +970,19 @@ const TOOLS=[
   input_schema:{type:'object',properties:{
     question_id:{type:'string',description:'e.g. "HEA_14"'}},required:['question_id']}},
  {name:'save_reference_note',
-  description:"Save a durable note into the fellow's personal reference library. Use when you have taught something worth keeping, or when they ask you to write it down. Write it in tight, board-focused prose — this becomes searchable study material.",
+  description:"Propose a reference note for local review. Only report it saved if the tool confirms. Use when you have taught something worth keeping, or when they ask you to write it down. Write it in tight, board-focused prose — this becomes searchable study material.",
   input_schema:{type:'object',properties:{
     title:{type:'string'},body:{type:'string'},
     tags:{type:'string',description:'comma separated'}},required:['title','body']}},
  {name:'remember',
-  description:"Keep one durable fact about this fellow, so you still know it in a month. Use it for things that outlive the current question: their exam date and training year, a confusion they keep repeating across topics, how they like to be taught. Do NOT use it for facts about the item in front of you — the transcript already carries those — and do not ask permission first, just keep it. If something you were told stops being true, call forget and keep the corrected version.",
+  description:"Keep one durable fact about this fellow, so you still know it in a month. Use it for things that outlive the current question: their exam date and training year, a confusion they keep repeating across topics, how they like to be taught. Do NOT use it for facts about the item in front of you — the transcript already carries those — and let the fellow review each proposed change in the app. Only report a change if the tool confirms it. If something you were told stops being true, call forget and keep the corrected version.",
   input_schema:{type:'object',properties:{
     text:{type:'string',description:'One sentence, written about them in the third person, e.g. "Sitting the boards in October 2026."'},
     kind:{type:'string',enum:['fact','gap','preference'],description:'fact = true about them; gap = a confusion worth pressing on, naming the two things it mixes up as "X as Y" or "X vs Y", which review then asks side by side; preference = how they want to be taught'},
     said:{type:'boolean',description:'true only if the fellow ACTUALLY SAID this, in their own words, in this conversation. false if you concluded it from how they were answering. Leave it out when unsure — an unmarked memory is stored as your inference, which is the safe reading, and you can set it to true later if they confirm.'}},
    required:['text']}},
  {name:'forget',
-  description:'Delete one memory that has stopped being true. Use the id printed in square brackets beside it in what you know about this fellow.',
+  description:'Propose deleting a stale memory for local review. Only report deletion if confirmed. Use the id printed in square brackets beside it in what you know about this fellow.',
   input_schema:{type:'object',properties:{
     id:{type:'string',description:'The bracketed id, e.g. m1a2b3c'}},required:['id']}},
  {name:'get_misses',
@@ -1018,7 +1018,10 @@ const APEX_TOOLS_ENV={away:()=>apexAway(),state:()=>S,grounded:()=>AI_GROUNDED,b
   groundedContext:(q,x,n,budget)=>groundedContext(q,x,n,budget),search:(q,o)=>search(q,o),
   fence:()=>typeof refBlock==='function'?refBlock:null,refSafe:t=>refSafe(t),clip:(t,n)=>clip(t,n),due:()=>dueQuestions(),
   standing:()=>apexStandingLines(),recentPerDay:()=>recentPerDay(),plan:m=>planNow(m),reviewQueue:n=>reviewQueue(n),
-  flagged:()=>flaggedQs(),refAdd:(t,b,tags)=>refAdd(t,b,tags),signals:()=>ApexSignals,studyPlan:()=>StudyPlan,
+  flagged:()=>flaggedQs(),refAdd:(t,b,tags,source)=>refAdd(t,b,tags,source),
+  current:(q,hist,origin)=>APEX_SHARING.origin()===origin&&CHATS[q?q.id:'_general']===hist&&
+    (S.screen==='quiz'&&S.questions.length?S.questions[S.qIdx]:null)===q,
+  review:(draft,source,controller)=>ApexPanel.reviewChange(draft,source,controller),signals:()=>ApexSignals,studyPlan:()=>StudyPlan,
   memory:()=>typeof Memory==='undefined'?undefined:Memory,now:()=>Date.now()};
 function runTool(name,input){ return ApexTools.run(name,input,APEX_TOOLS_ENV); }
 function flushNav(){ ApexTurn.flushNav(APEX_CHAT_ENV); }
@@ -1526,6 +1529,9 @@ const APEX_API='/api/apex/gemini';
 /* Whether Apex goes through the hosted Worker is ApexWire.hosted; the page keeps the name, which suites replace. */
 function apexHosted(){ return ApexWire.hosted(AI,location); }
 @@SLOT[src:src/core/apexwire.js]@@
+@@SLOT[src:src/core/apexsharing.js]@@
+const APEX_SHARING=ApexSharing.create(()=>({bank:BANK,provider:AI.provider,
+  route:AI.provider==='claude'||apexHosted()?'hosted':'direct',grounded:AI_GROUNDED}),(message,decide)=>ApexPanel.reviewSharing(message,decide));
 @@SLOT[src:src/core/apexclaude.js]@@
 @@SLOT[src:src/core/providererror.js]@@
 /* BYOK → Google directly, exactly as before. Hosted → the Worker, which
@@ -1733,7 +1739,7 @@ const DISCOVER={
 };
 /* The setup panel's controls are src/app/apexsetup.js; the page keeps the settings, the providers and their calls. */
 @@SLOT[src:src/app/apexsetup.js]@@
-const APEX_SETUP_ENV={AI:()=>AI,PROVIDERS:()=>PROVIDERS,KEY_PREFIX:()=>KEY_PREFIX,MODELS:()=>MODELS,DISCOVER:()=>DISCOVER,aiAbort:()=>aiAbort,
+const APEX_SETUP_ENV={APEX_SHARING:()=>APEX_SHARING,AI:()=>AI,PROVIDERS:()=>PROVIDERS,KEY_PREFIX:()=>KEY_PREFIX,MODELS:()=>MODELS,DISCOVER:()=>DISCOVER,aiAbort:()=>aiAbort,
   APEX_LAPSED:()=>APEX_LAPSED,AI_CFG:()=>AI_CFG,ApexWire:()=>ApexWire,gemUrl:(w,m,k)=>gemUrl(w,m,k),gemHeaders:(k,j)=>gemHeaders(k,j),
   apexSessionLapsed:r=>apexSessionLapsed(r),apiError:(r,p)=>apiError(r,p),e:s=>e(s),loadClaude:()=>loadClaude(),checkClaudeSession,
   saveJSON:(k,v)=>saveJSON(k,v),cleanKey:k=>cleanKey(k),validateKey:(p,k,m)=>validateKey(p,k,m),networkErrorMsg:(err,n)=>networkErrorMsg(err,n),
@@ -1795,7 +1801,7 @@ function askApexMisses(){ return ApexPanel.askMisses(APEX_CHAT_ENV); }
    lastHitsKey and pendingNav (views of APEX_TURN), AI_GROUNDED, apexChipsOpen and apexFigsOpen by getter and setter, which
    browser suites read from inside the page; and an arrow into each page name called, so verify-quiznav's replacement of fire
    is still the one reached. Above the boot, which binds an open panel's chat. */
-const APEX_CHAT_ENV={AI:()=>AI,AI_CFG:()=>AI_CFG,AI_CHAT:()=>AI_CHAT,ALL_Q:()=>ALL_Q,APEX_ASK:()=>APEX_ASK,CHATS:()=>CHATS,CHIPS:()=>CHIPS,REF:()=>REF,S:()=>S,
+const APEX_CHAT_ENV={APEX_SHARING:()=>APEX_SHARING,AI:()=>AI,AI_CFG:()=>AI_CFG,AI_CHAT:()=>AI_CHAT,ALL_Q:()=>ALL_Q,APEX_ASK:()=>APEX_ASK,CHATS:()=>CHATS,CHIPS:()=>CHIPS,REF:()=>REF,S:()=>S,
   aiAbort:()=>aiAbort,get aiBusy(){ return aiBusy; },set aiBusy(v){ aiBusy=v; },get lastHits(){ return lastHits; },set lastHits(v){ lastHits=v; },
   get lastHitsKey(){ return lastHitsKey; },set lastHitsKey(v){ lastHitsKey=v; },get pendingNav(){ return pendingNav; },set pendingNav(v){ pendingNav=v; },
   get AI_GROUNDED(){ return AI_GROUNDED; },set AI_GROUNDED(v){ AI_GROUNDED=v; },get apexChipsOpen(){ return apexChipsOpen; },set apexChipsOpen(v){ apexChipsOpen=v; },
@@ -1815,7 +1821,7 @@ function streamReply(q,hist,extra,explainOnly=false){
      looked up when the loop calls it, as the loop looked them up when it stood here. Not async: the
      caller gets run()'s own promise, settling when the loop's did. */
   return ApexTurn.run(APEX_TURN,{AbortController,groundedBudget:CTX_BUDGET*6,
-    wire:h=>apexWire(h), oneTurn:(a,b,c,x)=>oneTurn(a,b,c,x), runTool:(n,i)=>runTool(n,i),
+    wire:h=>apexWire(ApexWire.history(h,APEX_SHARING.origin())), oneTurn:(a,b,c,x)=>oneTurn(a,b,c,x), runTool:(n,i)=>runTool(n,i),
     exchange:(w,t,r)=>t.provider==='claude'?ApexClaude.exchange(w,t,r):pushToolExchange(w,t,r), grounded:()=>AI_GROUNDED, away:()=>apexAway(),
     save:()=>saveJSON(AI_CHAT,CHATS), render:()=>buildAI(), setState:s=>apexSetState(s), flush:()=>flushNav()},
     q,hist,extra,explainOnly);
@@ -1840,7 +1846,7 @@ function makeStreamPainter(live,body,getText){ return ApexWire.painter(live,body
 
 /* One non-streaming completion, no tools, no question context: src/core/oneshot.js. It never throws. */
 @@SLOT[src:src/core/oneshot.js]@@
-const ONE_SHOT_ENV={provider:()=>AI.provider,cur:()=>cur(),hosted:()=>apexHosted(),claude:()=>loadClaude(),checkSession:r=>checkClaudeSession(r),
+const ONE_SHOT_ENV={APEX_SHARING:()=>APEX_SHARING,provider:()=>AI.provider,cur:()=>cur(),hosted:()=>apexHosted(),claude:()=>loadClaude(),checkSession:r=>checkClaudeSession(r),
   fetch:(u,i)=>geminiFetch(u,i),url:(...a)=>gemUrl(...a),headers:(k,j)=>gemHeaders(k,j),lapsed:r=>apexSessionLapsed(r),relayAnswered:r=>relayAnswered(r),wire:()=>ApexWire};
 async function oneShot(prompt,maxTokens){ return OneShot.ask(ONE_SHOT_ENV,prompt,maxTokens); }
 
@@ -1852,7 +1858,7 @@ let sessionSummarised=false;
 @@SLOT[src:src/core/apexsummary.js]@@
 const APEX_SUMMARY_ENV={summarised:()=>sessionSummarised,setSummarised:v=>{ sessionSummarised=v; },
   memory:()=>typeof Memory==='undefined'?undefined:Memory,key:()=>cur().key,hosted:()=>apexHosted(),relayKnown:()=>relayKnown(),
-  state:()=>S,chats:()=>CHATS,profile:()=>typeof Profile==='undefined'?undefined:Profile,oneShot:(p,n)=>oneShot(p,n)};
+  state:()=>S,chats:()=>Object.values(CHATS).map(h=>ApexWire.history(h,APEX_SHARING.origin())),profile:()=>typeof Profile==='undefined'?undefined:Profile,oneShot:(p,n)=>oneShot(p,n)};
 function summariseSession(){ return ApexSummary.run(APEX_SUMMARY_ENV); }
 // Session-only: never persist additional private content or credentials.
 const apexExplanationCache=new Map();
@@ -1869,7 +1875,7 @@ function apexInstruction(q,extra,explainOnly,format){ return ApexContext.instruc
 async function oneTurnClaude(q,wire,extra,explainOnly){ return ApexClaude.turn(q,wire,extra,explainOnly,APEX_WIRE_ENV); }
 /* One turn with Gemini, asked and read: src/core/geminiturn.js. */
 @@SLOT[src:src/core/geminiturn.js]@@
-const GEMINI_TURN_ENV={
+const GEMINI_TURN_ENV={APEX_SHARING:()=>APEX_SHARING,
   refreshModels:(key,signal)=>GeminiModels.list({...GEMINI_MODELS_ENV,fetch:(url,init)=>fetch(url,{...init,signal})},key),
   rememberModels:(models,selection)=>{
     Object.assign(AI.gemini,selection);
@@ -1896,16 +1902,16 @@ async function apiError(r,provider){ return ApexWire.error(r,provider,APEX_WIRE_
 /* Apex's wire is src/core/apexwire.js's, src/core/apexclaude.js's and src/core/refassets.js's (E1, part 7p), handed APEX_WIRE_ENV:
    the page's names, each asked for when used, and an arrow into each page name called, so verify-flushguard's replacement of
    makeStreamPainter and verify-chat's of refFiguresForHits are still the ones reached. Above the boot, which draws an open panel. */
-const APEX_WIRE_ENV={AI:()=>AI,AI_GROUNDED:()=>AI_GROUNDED,APEX_API:()=>APEX_API,APEX_ASK:()=>APEX_ASK,RELAY_OK_KEY:()=>RELAY_OK_KEY,REF:()=>REF,TOOLS:()=>TOOLS,
+const APEX_WIRE_ENV={APEX_SHARING:()=>APEX_SHARING,AI:()=>AI,AI_GROUNDED:()=>AI_GROUNDED,APEX_API:()=>APEX_API,APEX_ASK:()=>APEX_ASK,RELAY_OK_KEY:()=>RELAY_OK_KEY,REF:()=>REF,TOOLS:()=>TOOLS,
   aiAbort:()=>aiAbort,cur:()=>cur(),apexHosted:()=>apexHosted(),loadClaude:()=>loadClaude(),checkClaudeSession:r=>checkClaudeSession(r),
   apexMessages:(w,q)=>apexMessages(w,q),apexInstruction:(q,x,o,f)=>apexInstruction(q,x,o,f),oneTurnClaude:(q,w,x,o)=>oneTurnClaude(q,w,x,o),
   oneTurnGemini:(q,w,x,o)=>oneTurnGemini(q,w,x,o),readApexStream:(r,rd)=>readApexStream(r,rd),relayAnswered:r=>relayAnswered(r),viaRelay:r=>viaRelay(r),
   makeStreamPainter:(l,b,g)=>makeStreamPainter(l,b,g),apexSetState:s=>apexSetState(s),apexPulse:()=>apexPulse(),md:t=>md(t),toolStrip:()=>toolStrip(),
   apexStick:b=>apexStick(b),e:s=>e(s),extractRefImages:b=>extractRefImages(b),refImgSrc:k=>refImgSrc(k),refFiguresForHits:(h,c)=>refFiguresForHits(h,c)};
 const TOOL_LABEL={search_question_bank:'searching your bank',get_performance:'reading your scores',
-  start_quiz:'building a quiz',open_question:'opening a question',save_reference_note:'saving a note',
+  start_quiz:'building a quiz',open_question:'opening a question',save_reference_note:'note proposal',
   start_review_session:'opening your review queue',get_misses:'looking at your misses',plan_session:'planning your session',
-  remember:'remembering that',forget:'forgetting that'};
+  remember:'memory proposal',forget:'deletion proposal'};
 function toolStrip(){ return ApexPanel.toolStripHtml(toolTrace,TOOL_LABEL,{icon,e}); }
 
 /* very small markdown → HTML (escaped first) */
@@ -2151,7 +2157,7 @@ function refreshSettingsThemes(){ SettingsScreen.refreshSettingsThemes(SETTINGS_
    asked for when it is used, and an arrow into each page name it calls, the twenty moved among them, so a suite that
    replaces one inside the page is still the one reached. Where the sheet's focus returns, and which provider it shows,
    are the module's. */
-const SETTINGS_ENV={READ_WIDTHS:()=>READ_WIDTHS,READ_SIZES:()=>READ_SIZES,DISPLAY_KEY:()=>DISPLAY_KEY,READ_KEY:()=>READ_KEY,WIDTH_DEFAULT:()=>WIDTH_DEFAULT,
+const SETTINGS_ENV={APEX_SHARING:()=>APEX_SHARING,READ_WIDTHS:()=>READ_WIDTHS,READ_SIZES:()=>READ_SIZES,DISPLAY_KEY:()=>DISPLAY_KEY,READ_KEY:()=>READ_KEY,WIDTH_DEFAULT:()=>WIDTH_DEFAULT,
   AI_GROUNDED:()=>AI_GROUNDED,atlasPaused:()=>atlasPaused,Wallpaper:()=>Wallpaper,BANK:()=>BANK,TOTAL_Q:()=>TOTAL_Q,CHAPTERS:()=>CHAPTERS,THEMES:()=>THEMES,
   AI:()=>AI,AI_CFG:()=>AI_CFG,S:()=>S,APEX_OPENS:()=>APEX_OPENS,icon,e:s=>e(s),
   readWidth:()=>readWidth(),readSize:()=>readSize(),setReadWidth:n=>setReadWidth(n),setReadSize:n=>setReadSize(n),readingAnchor:()=>readingAnchor(),

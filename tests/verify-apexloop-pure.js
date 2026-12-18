@@ -159,6 +159,38 @@ head('3. a reply that stops short');
       limitedWithCall.hist.length === 2 && limitedWithCall.hist[1]?.incomplete === true, J(limitedWithCall.hist));
 }
 
+head('unconfirmed provider output stays local');
+{
+  const G = require('../src/core/apexwire.js').ApexWire.gemini;
+  const frame = (parts, finishReason) => 'data: ' + J({candidates:[{content:{parts},finishReason}]}) + '\n';
+  const tool = {functionCall:{name:'remember',args:{text:'marker'}}};
+  const check = async turn => {
+    const w = world();
+    let requests = 0;
+    w.page.oneTurn = async () => { requests++; return turn; };
+    await w.go();
+    return { saved:w.hist.slice(1), safe:requests === 1 && !w.kinds().includes('runTool') && !w.kinds().includes('exchange') && !w.st.busy };
+  };
+  const ask = data => {
+    const reader = G.reader(); reader.push(data); reader.flush();
+    return check(G.finish(reader));
+  };
+  for (const [label, input] of [['empty body',''], ['empty STOP',frame([], 'STOP')],
+    ['reasonless tool',frame([tool])], ['malformed final frame',frame([tool], 'STOP')+'data: {'],
+    ['corrupt answer','data: ?\n'+frame([{text:'unsafe'}], 'STOP')]]) {
+    const r = await ask(input);
+    ok(label + ' produces a notice and no actions or follow-up', r.safe && r.saved.length === 1 && r.saved[0].err === true);
+  }
+  const legacy = await ask(frame([{text:'partial'}, tool]));
+  ok('legacy words are visibly incomplete and their tool is suppressed',
+    legacy.safe && legacy.saved[0]?.content === 'partial' && legacy.saved[0]?.incomplete && legacy.saved[0]?.unconfirmed);
+  const c = require('../src/core/apexclaude.js').ApexClaude.reader({speaking(){},words(){},tool(){}});
+  c.push('data: '+J({type:'content_block_start',index:0,content_block:{type:'text',text:'partial'}})+'\n');
+  const cut = await check(c.finish());
+  ok('an interrupted Claude reply is also marked incomplete and cannot run a tool',
+    cut.safe && cut.saved[0]?.incomplete && cut.saved[0]?.unconfirmed && cut.saved[1]?.err);
+}
+
 head('4. a mock block opened while the reply was at the model');
 {
   const w = world({ awayAt: 1, replies: [{ text: 'Here is the plan', calls: calls(2, 'plan_session') }, { text: 'never asked' }] });
@@ -213,6 +245,24 @@ head('5. what a tool says, and what it cites');
   ok('a tool that throws ends the turn with its error in the thread', broke.hist[1] && broke.hist[1]?.err === true && broke.hist[1]?.content === 'tool broke' && broke.st.busy === false, J(broke.hist));
 }
 
+head('each answer keeps only the sources available when it was written');
+{
+  const hist=[{role:'user',content:'ask',apexOrigin:{provider:'gemini'}}];
+  const hits=Array.from({length:6},(_,i)=>({kind:'r',id:'r'+i,title:'Memo '+i,body:'do not copy'}));
+  const later={kind:'q',id:'q7',ch:'Invented',n:7,ci:1,ex:'do not copy'};
+  const w=world({hist,hits,replies:[{text:'Looking',calls:calls(1,'search_question_bank')},{text:'Done'}],
+    tools:{search_question_bank:()=>({result:'X'.repeat(9700),cite:[hits[0],later,{kind:'r',id:'omitted'}],
+      ranges:[{start:0,end:200},{start:207,end:9100},{start:9107,end:9700}]})}});
+  await w.go();
+  hits[0].title='changed';
+  const before=w.hist[1]?.sources, after=w.hist[2]?.sources;
+  ok('a later search never rewrites the earlier snapshot', before?.length===6 && before[0].label==='Memo 0' &&
+    before.every(h=>h.kind==='r'&&!h.clipped));
+  ok('the answer retains earlier sources beyond the six chips, deduplicates repeats and respects the final wire cut',
+     after?.length===7 && after.map(h=>h.id).join(',')==='r0,r1,r2,r3,r4,r5,q7' &&
+     after[6].clipped && after[6].label==='Invented · 7' && !J(after).includes('do not copy') && !J(after).includes('"ci"'));
+}
+
 head('6. six steps at most');
 {
   const many = world({ replies: Array.from({ length: 9 }, (_, i) => ({ text: 'step ' + (i + 1), calls: calls(1) })) });
@@ -246,6 +296,7 @@ head('the page\'s streamReply() hands run() its own state and parts');
     ctx.window = ctx;
     let asked = 0;
     Object.assign(ctx, {
+      ApexWire: require('../src/core/apexwire.js').ApexWire, APEX_SHARING: { origin: () => null },
       apexWire: h => { used.push('apexWire'); return h.slice(); },
       oneTurn: async (q, wire, extra, explainOnly) => { asked++; used.push('oneTurn:' + explainOnly); if (ctx.duringTurn && asked === 1) ctx.duringTurn();
         return asked === 1 ? { text: '', outcome: 'tool_calls', calls: [{ id: 'c1', name: 'search_question_bank', input: {} }] } : { text: 'ok', calls: [], outcome: 'answer' }; },

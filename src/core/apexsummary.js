@@ -29,11 +29,12 @@ async function run(env){
        every sitting would otherwise send, and the browser log. */
     if(!env.key() && !(env.hosted() && env.relayKnown())) return;
     const answered=env.state().sessionTotal||0;
-    const turns=Object.values(env.chats()||{}).reduce((n,t)=>n+(t?t.length:0),0);
+    const threads=Object.values(env.chats()||{});
+    const turns=threads.reduce((n,t)=>n+(t?t.length:0),0);
     if(answered<5 && turns<4) return;
     const weak=(env.profile()?env.profile().weakChapters(3,3):[])
       .map(w=>`${w.ch} ${w.pct}%`).join(', ');
-    const talk=Object.values(env.chats()||{}).flat().slice(-14)
+    const talk=threads.flat().slice(-14)
       .map(m=>`${m.role==='user'?'FELLOW':'YOU'}: ${String(m.content||'').slice(0,320)}`).join('\n');
     const known=env.memory().all().slice(0,20).map(m=>'- '+m.text).join('\n');
     const out=await env.oneShot(

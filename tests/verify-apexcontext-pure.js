@@ -68,6 +68,8 @@ head('grounded: the notes alone');
   ok('each note is in the fence, its title, source and tags made safe', r.text.includes('[[NOTE|title: S(Stenosis)\n    source: S(my reading)\n    tags: S(valves)'));
   ok('a note over 4000 characters is clipped there and said to be an excerpt', /excerpt: truncated/.test(r.text) && !r.text.includes('a'.repeat(4001)) && r.text.includes('a'.repeat(3900)));
   ok('the notes are said to be the only material, and each is cited', /ONLY material you may teach from/.test(r.text) && r.hits.map(h => h.id).join(' ') === 'r1 r2' && r.full === false && r.used > 0);
+  ok('each grounded result tracks clipping',
+    r.hits[0].clipped===true && r.hits[1].clipped===false);
   const tight = C.grounded('x', null, 6, 200, page({ env: { grounded: () => true } }).env);
   ok('a budget too small for the first note keeps none and says it was full', tight.hits.length === 0 && tight.full === true && tight.used === 0);
   const one = page({ env: { grounded: () => true } });
@@ -114,6 +116,10 @@ head('open: the fellow\'s words lead, their notes first');
   const empty = C.retrieved('why', Q, page({ answers: [[]], env: { refs: () => [] } }).env);
   ok('nothing found is nothing handed', empty.text === '' && empty.hits.length === 0);
   /* The first item's own size, then a budget ten characters over it: the second item, short as it is, no longer fits. */
+  const ranked = [{meta:{kind:'r',id:'r1'}},{meta:{kind:'q',id:'q1'}},{meta:{kind:'q',id:'q2'}}];
+  const supplied = C.retrieved('why', null, page({answers:[ranked]}).env);
+  ok('open retrieval tracks both clipped fields and leaves the shared index unchanged',
+     JSON.stringify(supplied.hits.map(h=>h.clipped))==='[true,true,false]' && ranked.every(h=>!('clipped' in h.meta)));
   const two = [[{ meta: { kind: 'q', id: 'q1' } }, { meta: { kind: 'q', id: 'q2' } }]];
   const alone = C.retrieved('why', Q, page({ answers: [[{ meta: { kind: 'q', id: 'q1' } }]], env: { refs: () => [] } }).env);
   const firstLen = alone.text.length - C.retrieved('why', Q, page({ answers: [[{ meta: { kind: 'q', id: 'q2' } }]], env: { refs: () => [] } }).env).text.length

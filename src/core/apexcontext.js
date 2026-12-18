@@ -27,11 +27,12 @@ function grounded(userText,q,limit,budget,env){
   const parts=[]; const kept=[]; let used=0, full=false;
   for(const h of hits){
     const r=env.refs().find(x=>x.id===h.meta.id); if(!r) continue;
+    const clipped=String(r.body||'').length>4000;
     const block=env.fence('NOTE',
-      `title: ${env.safe(r.title||'Untitled')}${r.source?'\n    source: '+env.safe(r.source):''}${r.tags?'\n    tags: '+env.safe(r.tags):''}${String(r.body||'').length>4000?'\n    excerpt: truncated; additional text is not supplied':''}`,
+      `title: ${env.safe(r.title||'Untitled')}${r.source?'\n    source: '+env.safe(r.source):''}${r.tags?'\n    tags: '+env.safe(r.tags):''}${clipped?'\n    excerpt: truncated; additional text is not supplied':''}`,
       env.clip(r.body,4000));
     if(used+block.length>budget){ full=true; break; }
-    used+=block.length; parts.push(block); kept.push(h.meta);
+    used+=block.length; parts.push(block); kept.push({...h.meta,clipped});
   }
   return {used,full,
     text:`\n\nTHE FELLOW'S REFERENCE LIBRARY — these notes are the ONLY material you may teach from in this reply. Cite each by title.\n\n`+parts.join('\n\n'),
@@ -57,18 +58,20 @@ function retrieved(userText,q,env){
   const byId=Object.create(null); env.bank().forEach(x=>byId[x.id]=x);
   let used=0; const parts=[]; const kept=[];
   for(const h of hits){
-    let block='';
+    let block='', clipped=false;
     if(h.meta.kind==='r'){
       const r=env.refs().find(x=>x.id===h.meta.id); if(!r) continue;
+      clipped=String(r.body||'').length>1500;
       block=env.fence('NOTE',
         `title: ${env.safe(r.title||'Untitled')}${r.tags?'\n    tags: '+env.safe(r.tags):''}`,
         env.clip(r.body,1500));
     } else {
       const o=byId[h.meta.id]; if(!o||o.bad) continue;
+      clipped=String(o.s||'').length>320||String(o.ex||'').length>900;
       block=`--- RELATED ITEM ${o.ch}, question ${o.n}\nAsked: ${env.clip(o.s,320)}\nCorrect answer: ${o.o[o.ci].t}\n${env.bankBy()?env.bankBy()+'commentary':'Commentary'}: ${env.clip(o.ex,900)}`;
     }
     if(used+block.length>env.ctxBudget()) break;
-    used+=block.length; parts.push(block); kept.push(h.meta);
+    used+=block.length; parts.push(block); kept.push({...h.meta,clipped});
   }
   if(!parts.length) return {text:'',hits:[]};
   return {

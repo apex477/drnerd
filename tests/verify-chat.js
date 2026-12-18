@@ -41,7 +41,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
    turn ended empty and the second queued reply was never requested. The
    composer checks passed on the two rebuilds that happen anyway, without the
    mid-reply one they are named for. Same shape as verify-flushguard. */
-const part = p => 'data: ' + JSON.stringify({ candidates: [{ content: { role: 'model', parts: [p] } }] }) + '\n\n';
+const part = p => 'data: ' + JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [p] } }] }) + '\n\n';
 const sse = text => part({ text }) + 'data: [DONE]\n\n';
 
 /* A tool round, so the panel rebuilds mid-reply — which is exactly when the
@@ -80,6 +80,7 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
   });
 
   await watchTransitions(page);
+  await require('./_apex-sharing').approveMockSharing(page);
   await page.goto(URL, { waitUntil: 'load', timeout: 200000 });
   await booted(page);
   /* Was a fixed 800 ms: the first render's entrances over, whatever they take on this machine (REVIEW-2026-12-14, 17). */
@@ -177,9 +178,10 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
       /* Comfortably past APEX_KEEP: a fixture that sits exactly at the ceiling
          measures nothing, because trimming and not trimming give the same
          answer. */
+      const apexOrigin = APEX_SHARING.origin();
       for (let i = 0; i < 60; i++) {
-        h.push({ role: 'user', content: 'turn ' + i });
-        h.push({ role: 'assistant', content: 'reply ' + i });
+        h.push({ role: 'user', content: 'turn ' + i, apexOrigin });
+        h.push({ role: 'assistant', content: 'reply ' + i, apexOrigin });
       }
       return { total: h.length };
     }, qid);

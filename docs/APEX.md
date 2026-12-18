@@ -16,6 +16,27 @@ suites additionally inspect provider requests with mocked responses.
 These checks establish what evidence Apex receives. They do not establish that
 every model answer follows its instructions or is clinically correct.
 
+### Sources on each answer
+
+Expand **Sources supplied** under an answer to see which notes and related
+items reached Apex for that reply. A **Clipped** label means some text was
+omitted. Check the original for missing qualifications. An empty search is
+shown explicitly. The list covers retrieval for this turn. It excludes the
+open question, conversation history, personal memory and general knowledge.
+A reused explanation shows **Matching sources** for the current context.
+
+The local chat stores source IDs, kinds, short labels and clipping flags
+with the answer. An earlier reply keeps its own list even after a later
+search, a change to the library or a reload. Older messages without this
+record remain unlabeled. The recent source chips still provide shortcuts.
+This record adds no note bodies, question text or answer keys to chat and
+does not travel with the conversation to a provider.
+
+A listed source may never have been cited by the model. A citation still
+needs review against the original passage to establish clinical support.
+
+### Measuring answer quality
+
 Further quality work should evaluate actual answers against invented reference
 sets: citations supporting each claim, insufficient evidence, conflicting notes,
 qualifying clauses in long passages, and separation of library evidence from
@@ -182,7 +203,10 @@ Generate an editable review from the captured requests. This checks the question
 notes and rubrics against the current fixtures and fills in each criterion.
 New templates and runner reviews save the synthetic source notes with the case.
 The scorer rejects changed notes when they are present in the review and
-accepts older reviews that lack them.
+accepts older reviews that lack them. When available, the runner also records
+the answer's source list. The scorer checks these IDs and labels against the
+fixture and keeps clipping flags separate from each reviewer's verdicts.
+Recording a source leaves ungraded claims unmeasured.
 
 ```sh
 node scripts/score-apex-eval.js --template build/apex-eval/requests.json build/apex-eval/review.json
@@ -288,8 +312,59 @@ blocked during generation and mock exams, preserving the current interaction.
 Search uses the library already on the device; this change does not download
 missing reader assets or introduce semantic embeddings.
 
-These are explicit buttons, not inferred commands: an ordinary message still
-uses the selected cloud model. No credentials or chat storage formats change.
+### Sharing study data
+
+Before the first message in a tab, review the provider, personal key or
+hosted connection, answer mode and data categories. Cancel to keep the draft
+and study locally. Only approve materials you have permission to share.
+Never enter patient information. A provider key or a paid plan does not
+establish permission to transmit licensed content.
+
+Approval covers chat, figures, tool follow-ups and automatic session summaries.
+It lives in memory for this bank and connection. A summary cannot open the
+permission prompt. Changing providers, reconnecting, changing answer mode or
+removing the saved key ends approval. **Settings → Apex → Stop sharing with
+Apex** or reloading also ends it. Already transmitted information cannot be
+recalled.
+
+Each approval starts a fresh conversation with the provider. Earlier turns
+remain readable on the device, subject to the existing thread length limit.
+New questions show their provider and answer mode. Only turns from the
+current approval can appear in follow-ups or automatic summaries. Returning
+to an earlier mode or provider starts fresh too. Switching modes during a
+reply cancels the active request.
+
+Saved labels show where a message came from. Reloading or restoring a
+backup cannot renew permission or carry those messages into another request.
+Saved memories and notes are separate from chat history. Apex can still
+draw on them and the current question after approval.
+
+The [bank manifest](CONTENT-SCHEMA.md) can specify `aiPolicy` as `local-only`.
+The app then blocks study requests even when a provider is connected.
+Connecting or testing a provider can still make a model-list request or send
+a fixed test prompt. Neither action authorizes sharing study data.
+
+### Review a proposed change
+
+Permission to send a message leaves you in control of what gets saved.
+When Apex proposes a memory, a deletion or a searchable note, the panel
+shows the provider and the exact text for review. Check medical claims
+against your sources before accepting a note. The library records the
+provider as its source. A saved memory keeps the distinction between
+something Apex inferred and something it says you told it.
+
+Each proposal needs its own decision. **Reject** skips that change and lets
+the conversation continue. **Stop** or closing the panel during review
+cancels the pending proposal and the rest of that reply. A change you
+already approved stays in place. Drafts stay out of the library, memory
+and search. The same proposal cannot be applied twice within one turn.
+
+Searching, local edits and the separate automatic session summaries keep
+their existing behavior. The review applies to tool calls from either
+provider.
+
+### Local actions
+
 The actions sit inside the conversation's scroll area so they do not reduce
 its allocated height. They are also offered beside setup in standalone builds
 without a configured key.
@@ -328,6 +403,18 @@ no language heuristic silently changes the user's intended operation. Prompt
 and transport tests do not establish live medical answer quality or a measured
 reduction in billing. Persistent caching remains future work; session reuse is described below.
 
+
+### Interrupted replies
+
+Apex requires an intact Gemini stream with an explicit `STOP` before a
+tool can run. A transport marker such as `[DONE]` cannot confirm that the
+model finished. Older streams can still show text, marked incomplete.
+Apex reports empty or damaged replies as errors. A reported output limit
+has its own warning. Stopping a request discards the arriving response.
+
+Incomplete replies are excluded from later chat requests and automatic
+summaries. A complete stream establishes that the model finished sending
+its response. Check its clinical claims against the cited sources.
 
 ### Session explanation reuse
 

@@ -33,9 +33,12 @@ async function ask(env, prompt, maxTokens){
     try{
       const model=env.cur().models.small;
       if(!model||!env.hosted()) return '';
+      const checkSharing=env.APEX_SHARING().guard('claude','hosted',null,['summary']);
       const adapter=await env.claude();
+      checkSharing();
       const r=await adapter.request(env.checkSession,'generate',model,{messages:[{role:'user',content:prompt}],max_tokens:maxTokens});
       const data=await r.json(), turn=adapter.outcome(data.stop_reason,data.content);
+      checkSharing();
       return turn.outcome==='answer'?turn.text:'';
     }catch(_){return '';}
   }
@@ -45,13 +48,15 @@ async function ask(env, prompt, maxTokens){
      condition buildAI opens the panel on. */
   if(!k && !(p==='gemini' && env.hosted())) return '';
   try{
+    const checkSharing=env.APEX_SHARING().guard(p,k?'direct':'hosted',null,['summary']);
     const W=env.wire();
     const r=await env.fetch(env.url('generate',model,k),{method:'POST',
-      headers:env.headers(k,true),
+      checkSharing,headers:env.headers(k,true),
       body:W.gemini.plain(prompt,maxTokens)});
     if(!r.ok || env.lapsed(r)) return '';
     env.relayAnswered(r);
     const j=await r.json();
+    checkSharing();
     return W.gemini.text(j);
   }catch(_){ return ''; }
 }
