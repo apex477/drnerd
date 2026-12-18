@@ -78,23 +78,37 @@ function run(name, input, env) {
       const hits=env.search(query,{limit:n}).filter(h=>h.meta.kind==='r'||Object.prototype.hasOwnProperty.call(byId,h.meta.id));
       if(!hits.length) return {result:'No matching items in the bank.'};
       const REF=env.refs(), clip=env.clip, fence=env.fence();
-      const rows=hits.map(h=>{
+      // Record offsets alongside the text. Only the turn knows how much
+      // of the joined result will fit on the wire.
+      const cite=[], ranges=[];
+      let result='';
+      for(const h of hits){
+        let row, clipped;
         if(h.meta.kind==='r'){
           const r=REF.find(x=>x.id===h.meta.id);
-          if(!r) return '';
+          if(!r) continue;
           /* Same fence, same nonce, same sanitiser as the notes already in the
              prompt — fire() rolls it before the turn is assembled, so a note
              that arrives through a tool call is indistinguishable in kind from
              one that arrived through retrieval. The fence is null for the
              single-file build being driven without the app's own scope. */
-          return fence
+          clipped=String(r.body||'').length>900;
+          row=fence
             ? fence('NOTE','the fellow\'s own note: '+env.refSafe(r.title),clip(r.body,900))
             : `[OWN NOTE] ${r.title}\n${clip(r.body,900)}`;
+        }else{
+          const q=byId[h.meta.id];
+          clipped=String(q.s||'').length>300||String(q.ex||'').length>800;
+          row=`[${q.id}] ${q.ch} item ${q.n}\nStem: ${clip(q.s,300)}\nCorrect: ${q.o[q.ci].t}\nCommentary: ${clip(q.ex,800)}`;
         }
-        const q=byId[h.meta.id];
-        return `[${q.id}] ${q.ch} item ${q.n}\nStem: ${clip(q.s,300)}\nCorrect: ${q.o[q.ci].t}\nCommentary: ${clip(q.ex,800)}`;
-      }).filter(Boolean);
-      return {result:rows.join('\n\n---\n\n'),cite:hits.map(h=>h.meta)};
+        if(!row)continue;
+        if(result)result+='\n\n---\n\n';
+        const start=result.length;
+        result+=row;
+        cite.push(h.meta);
+        ranges.push({start,end:result.length,clipped});
+      }
+      return {result,cite,ranges};
     }
     if(name==='get_performance'){
       const st=S.chStats||{};

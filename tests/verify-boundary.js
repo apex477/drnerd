@@ -540,6 +540,66 @@ Recovery is usually complete within weeks.
     ok(r.kind + ' changing mode and pressing Stop abort pending tool replies', r.cancel);
   }
 
+  head('the sources supplied for each answer survive a local reload');
+  const observed = await page.evaluate(async () => {
+    const old = {fetch:window.fetch, streamReply};
+    let pending;
+    const calls=[];
+    try {
+      AI.provider='gemini'; AI.gemini={key:'marker',model:'gemini-2.5-flash'};
+      S.screen='home'; AI_GROUNDED=true;
+      CHATS._general=[];
+      if(!document.getElementById('shell').classList.contains('ai-open'))toggleAI();
+      buildAI();
+      streamReply=(...args)=>(pending=old.streamReply(...args));
+      window.fetch=async (url,init)=>{
+        calls.push(init.body);
+        const content={role:'model',parts:[{text:'Invented reply '+calls.length}]};
+        return new Response('data: '+JSON.stringify({candidates:[{finishReason:'STOP',content}]})+'\n\n',
+          {headers:{'content-type':'text/event-stream'}});
+      };
+      for(const notes of [
+        [{id:'local-amber',title:'Amber <b>memo</b>',body:'Invented zygotest evidence. '+'Padding '.repeat(620)}],
+        [{id:'local-green',title:'Green memo',body:'Invented zygotest evidence.'}], []
+      ]){
+        REF.splice(0,REF.length,...notes);
+        invalidateIndex();
+        pending=null;
+        fire('zygotest');
+        document.getElementById('allowApexSharing')?.click();
+        await pending;
+      }
+      await Store.flush();
+      return {requests:calls.length, first:calls[0]?.includes('excerpt: truncated'),
+        second:calls[1]?.includes('Green memo') && !calls[1].includes('Amber'),
+        local:calls.every(c=>!c.includes('local-amber')&&!c.includes('local-green')),
+        answers:CHATS._general.filter(m=>m.role==='assistant').map(m=>m.sources)};
+    } finally {window.fetch=old.fetch;streamReply=old.streamReply;}
+  });
+  ok('the clipped and intact labels match the two actual requests and local ids stay off the wire',
+    observed.requests===3 && observed.first && observed.second && observed.local &&
+    observed.answers[0]?.[0]?.id==='local-amber' && observed.answers[0][0].clipped===true &&
+    observed.answers[1]?.[0]?.id==='local-green' && observed.answers[1][0].clipped===false);
+  ok('no retrieved text is copied into the answer metadata and an empty result stays empty',
+    observed.answers[2]?.length===0 && !JSON.stringify(observed.answers).includes('zygotest'));
+  await page.reload({waitUntil:'load',timeout:200000});
+  await booted(page);
+  const stored = await page.evaluate(async () => {
+    await Store.ready();
+    AI.provider='gemini'; AI.gemini={key:'marker',model:'gemini-2.5-flash'}; S.screen='home';
+    buildAI();
+    return [...document.querySelectorAll('#aiBody .msg.bot')].map(el=>{
+      const source=el.querySelector('[data-answer-sources]');
+      return {label:source?.textContent, markup:!!source?.querySelector('b')};
+    });
+  });
+  ok('after reload, the first answer retains its escaped title, ID and excerpt warning',
+    stored.length===3 && !stored[0].markup && /Amber <b>memo<\/b>/.test(stored[0].label) &&
+    /local-amber/.test(stored[0].label) && /clipped/i.test(stored[0].label) && !/Green/.test(stored[0].label));
+  ok('the second has only its own label, the third explicitly reports absent sources',
+    /Green memo/.test(stored[1]?.label) && !/Amber|clipped/i.test(stored[1].label) &&
+    /No retrieved sources/.test(stored[2]?.label));
+
   ok('no console or page errors across the run', errors.length === 0, errors.slice(0, 2).join(' | '));
 
   await browser.close();

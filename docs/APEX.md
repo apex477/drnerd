@@ -16,6 +16,27 @@ suites additionally inspect provider requests with mocked responses.
 These checks establish what evidence Apex receives. They do not establish that
 every model answer follows its instructions or is clinically correct.
 
+### Sources on each answer
+
+Expand **Sources supplied** under an answer to see which notes and related
+items reached Apex for that reply. A **Clipped** label means some text was
+omitted. Check the original for missing qualifications. An empty search is
+shown explicitly. The list covers retrieval for this turn. It excludes the
+open question, conversation history, personal memory and general knowledge.
+A reused explanation shows **Matching sources** for the current context.
+
+The local chat stores source IDs, kinds, short labels and clipping flags
+with the answer. An earlier reply keeps its own list even after a later
+search, a change to the library or a reload. Older messages without this
+record remain unlabeled. The recent source chips still provide shortcuts.
+This record adds no note bodies, question text or answer keys to chat and
+does not travel with the conversation to a provider.
+
+A listed source may never have been cited by the model. A citation still
+needs review against the original passage to establish clinical support.
+
+### Measuring answer quality
+
 Further quality work should evaluate actual answers against invented reference
 sets: citations supporting each claim, insufficient evidence, conflicting notes,
 qualifying clauses in long passages, and separation of library evidence from
@@ -182,7 +203,10 @@ Generate an editable review from the captured requests. This checks the question
 notes and rubrics against the current fixtures and fills in each criterion.
 New templates and runner reviews save the synthetic source notes with the case.
 The scorer rejects changed notes when they are present in the review and
-accepts older reviews that lack them.
+accepts older reviews that lack them. When available, the runner also records
+the answer's source list. The scorer checks these IDs and labels against the
+fixture and keeps clipping flags separate from each reviewer's verdicts.
+Recording a source leaves ungraded claims unmeasured.
 
 ```sh
 node scripts/score-apex-eval.js --template build/apex-eval/requests.json build/apex-eval/review.json

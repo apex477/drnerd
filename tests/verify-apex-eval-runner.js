@@ -51,6 +51,8 @@ async function verifyRetrieval(build, dir) {
       }, 'synthetic', provider);
       assert.equal(exchanges, 2, provider + ' ' + fixture.id + ': search reached its follow-up');
       const [saved] = JSON.parse(fs.readFileSync(output, 'utf8')).cases;
+      assert.deepEqual(saved.sources?.map(s=>[s.id,s.clipped]).sort(),
+        fixture.notes.map(n=>[n.id,false]).sort(), provider+' '+fixture.id+' answer source IDs and excerpt status');
       assert.deepEqual(saved.notes, fixture.notes, provider + ' ' + fixture.id + ': source notes saved for scoring');
     }
   }

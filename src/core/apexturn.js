@@ -75,6 +75,20 @@ async function run(st, d, q, hist, extra, explainOnly=false){
   st.trace=[]; st.groundedLeft=d.groundedBudget;
   // All replies in this tool loop belong to the original user turn.
   const origin=hist[hist.length-1]?.apexOrigin;
+  // The six live chips are a navigation aid. Keep a separate local record
+  // for this reply, including initial hits that a later search displaces.
+  // Replace entries instead of editing objects already saved with a message.
+  const sources=new Map();
+  function record(hits){
+    for(const h of hits||[]){
+      if(!h||!['r','q'].includes(h.kind)||typeof h.id!=='string'||!h.id)continue;
+      const key=h.kind+':'+h.id;
+      const label=h.kind==='r'?h.title||'Untitled note':h.ch+' · '+h.n;
+      sources.set(key,{kind:h.kind,id:h.id,label:String(label).slice(0,160),
+        clipped:h.clipped===true||sources.get(key)?.clipped===true});
+    }
+  }
+  record(st.hits);
   const wire=d.wire(hist);
   let guard=0, truncated=false;
   try{
@@ -100,7 +114,7 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       const hasText=!refused&&!!turn.text.trim();
       if(hasText||tools){
         const partial=uncertain||outcome==='stopped';
-        if(hasText) hist.push({role:'assistant',content:turn.text,...(origin?{apexOrigin:origin}:{}),
+        if(hasText) hist.push({role:'assistant',content:turn.text,...(origin?{apexOrigin:origin,sources:Array.from(sources.values())}:{}),
           ...(turn.reused?{reused:true}:{}),...(partial?{incomplete:true,unconfirmed:true}:limited?{incomplete:true}:{})});
         d.save();
       }
@@ -130,13 +144,22 @@ async function run(st, d, q, hist, extra, explainOnly=false){
         const tool=d.runTool(c.name,c.input);
         const out=tool.review?await tool.review({controller,origin,q,hist,seen,id:c.id}):tool;
         if(st.abort!==controller||controller.signal.aborted||(tool.review&&d.away()))return;
-        if(out.cite) st.hits=(st.hits||[]).concat(out.cite).slice(-6);
         st.trace.push({kind:'call',name:c.name,input:tool.review?{}:c.input});
         // Grounded search already budgets whole fenced notes. A second character
         // cut here could remove a qualification and leave its fence unclosed.
-        const content=String(out.result);
-        results.push({id:c.id, name:c.name, content:d.grounded()&&c.name==='search_question_bank'
-          ?content:content.slice(0,9000)});
+        const result=String(out.result);
+        const content=d.grounded()&&c.name==='search_question_bank'?result:result.slice(0,9000);
+        if(out.cite){
+          const delivered=[];
+          out.cite.forEach((hit,i)=>{
+            const span=out.ranges?.[i];
+            if(span&&span.start>=content.length)return;
+            delivered.push(span?{...hit,clipped:span.clipped||span.end>content.length}:hit);
+          });
+          record(delivered);
+          st.hits=(st.hits||[]).concat(delivered).slice(-6);
+        }
+        results.push({id:c.id,name:c.name,content});
       }
       d.exchange(wire,turn,results);            // provider-shaped (src/core/apexwire.js)
       d.render();                               // show the tool chips as they run

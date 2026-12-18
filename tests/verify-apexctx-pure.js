@@ -284,6 +284,8 @@ head('grounded tool evidence preserves source details and long-note qualificatio
     body: 'Omega evidence. ' + 'Extended explanation. '.repeat(300) });
   w.invalidateIndex();
   const long = w.runTool('search_question_bank', { query: 'omega', limit: 1 });
+  ok('grounded tools carry per-source clipping into the turn',
+    result.cite?.[0]?.clipped===false && long.cite?.[0]?.clipped===true);
   ok('grounded tool explicitly marks a clipped note as incomplete evidence',
     long.result.includes('excerpt: truncated; additional text is not supplied') && long.result.length < 5000);
 }

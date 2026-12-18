@@ -88,6 +88,11 @@ head('searching, in open mode');
      !mixed.result.includes('[qbad]') && mixed.result.includes('[qa]') && mixed.cite.map(h => h.id).join() === 'qa');
   const bare = page({ fence: () => null }).run('search_question_bank', { query: 'x' }).result;
   ok('without the page\'s fence, a note is marked as the fellow\'s own', bare.includes('[OWN NOTE] My note\nNote body'));
+  const stale = page({refs:()=>[]}).run('search_question_bank', {query:'x'});
+  ok('an unresolvable note cannot enter the supplied source list', stale.cite.length===1 && stale.cite[0].id==='qa');
+  ok('open search maps each clipped row to its actual span in the tool result',
+    r.ranges?.length===2 && r.ranges.every(x=>x.clipped) && r.ranges[0].start===0 &&
+    r.result.slice(r.ranges[1].start,r.ranges[1].end).startsWith('<<NOTE') && r.ranges[1].end===r.result.length);
   const gone = page({ refs: () => [] }).run('search_question_bank', { query: 'x' }).result;
   ok('a note deleted since it was indexed is left out', !gone.includes('NOTE') && gone.includes('[qa]'));
   ok('nothing found is said', page({ search: () => [] }).run('search_question_bank', { query: 'x' }).result === 'No matching items in the bank.');

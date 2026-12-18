@@ -178,6 +178,7 @@ async function runCase(args, send, answerSource, provider = 'gemini') {
       throw new Error('Provider returned no final answer. See the exchanges in the review.');
     }
     entry.answer = last.content;
+    entry.sources = last.sources;
     entry.finishReason = reason;
     review.status = 'answered';
   } catch (error) {
