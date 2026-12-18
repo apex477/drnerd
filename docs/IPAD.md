@@ -24,7 +24,10 @@ Under **Progress → Your data**, choose **Export encrypted backup** to protect
 your backup with a passphrase. Save the file and keep its passphrase somewhere
 safe. Systole cannot recover the passphrase for you. To restore, choose
 **Import backup**, select the file, and enter the passphrase. You can also use
-**Export everything** to save a plain JSON backup.
+**Export everything** to save a plain JSON backup. For either format, review
+the sections and incoming counts before confirming. A listed empty section
+replaces its local data. Omitted sections stay on the device. Cancel to leave
+your records and images untouched.
 
 Build the thing you host:
 
@@ -118,6 +121,38 @@ Free, Access is free for up to 50 users, and the whole thing can be done from
 the iPad: the dashboard's direct upload takes a **zip**, not just a folder, so
 the zipped `dist/` can be picked straight out of Files.
 
+### Check every host before a private release
+
+**Keep the licensed origin owner-only.** The Worker checks the signed Access
+identity for Apex. Ordinary asset GET and HEAD requests go to Pages through
+`env.ASSETS.fetch` without that check (`src/worker/apex.js`). Access must
+cover the entire host. A guest quota of zero still leaves asset access up to
+that policy. Direct other learners to the [public app](PUBLIC-APP.md#check-the-public-target)
+with their own materials.
+
+Start a new project with an empty site or a synthetic build. Inventory the
+project's addresses and policies in the dashboard. For each route below use
+a fresh browser without a service worker, then a separate authorized session.
+Use invented assets on a synthetic deployment only. Never fetch a licensed
+file as a test. Check deployed policy coverage for existing private hosts
+without opening their content.
+
+| Target | Evidence required before release |
+|---|---|
+| Private production (`study.example.invalid`) | Signed-out and expired sessions meet Access sign-in or denial for GET and HEAD on the root, shell, service worker, synthetic bank and synthetic figure paths. Confirm that an owner can load the expected synthetic assets. A login page returned as HTML is a failed asset load. |
+| Every branch preview, immutable deployment URL, default Pages address, custom domain and alias | Repeat the asset checks or verify the address is disabled. Include older reachable deployments. Verify the Access application and path coverage for each host. Preview and production audiences can differ. |
+| Identity and relay on each private host | In local Worker tests, missing, expired and wrong-audience assertions cannot obtain identity or reach a provider. Verify the expected team and audience for each enabled environment. With a valid synthetic owner, check `/api/apex/identity` and a mocked model list. Keep responses private and uncached. |
+| Hosted settings and bindings | Keep `APEX_ALLOW_UNAUTHENTICATED` unset on production and previews. Verify which provider secrets and model restrictions are present without recording values. Confirm the intended `APEX_DB` binding where shared limits are required. Isolate preview counters from production. |
+| Local development | Keep any authentication override on loopback with synthetic content and stubbed providers. Do not copy it into a hosted configuration. |
+| Public project | Use the [public target checklist](PUBLIC-APP.md#check-the-public-target). Check for a distinct project and origin, no private aliases, no hosted relay and no private material. |
+
+Record the date, revision, host class, policy scope, binding status and outcome
+for each check. Omit identities, tokens, response bodies and private addresses.
+**Hold the release** for an uncovered host, unknown binding, unclear rights or
+missing evidence. An authorized device should still launch its synthetic
+copy offline. Expiring Access cannot erase local caches or IndexedDB. Handle
+device removal separately, preserving personal backups.
+
 ### Making that zip, which is not as obvious as it looks
 
 Two things have to be true, and the obvious Windows command gets the second
@@ -178,7 +213,9 @@ rather than left to be rediscovered.
 ### Deploying it
 
 1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** →
-   **Upload assets**. Give it a name, then choose the zip.
+   **Upload assets**. Give it a name. For initial setup use only an empty or
+   synthetic build. Complete the [host checks](#check-every-host-before-a-private-release)
+   before selecting any private zip for a subsequent release.
 2. **Settings → Access** on the new project → require your email address.
    Cloudflare's Pages docs say this switch covers the preview addresses; their
    "Enable Access on your `*.pages.dev` domain" steps put the `*.pages.dev`
@@ -221,12 +258,12 @@ breakpoint. Cache eligibility depends on the model's minimum prefix length.
 Use reported read and write counts to measure usage.
 [Apex measurement guide](APEX.md)
 
-What bounds the cost: Access means only your signed-in address can reach the
-endpoint, and the Worker checks that itself instead of assuming it. It reads
+With the owner-only policy, Access limits the endpoint to your signed-in
+address. The Worker separately checks the signed identity. It reads
 the token Access signs on each request (`Cf-Access-Jwt-Assertion`) and checks
 it against your team's published keys, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`.
 It does not trust a header that only names you, because anyone can type that
-header. With no Access in front, it refuses rather than serves. Beyond that,
+header. Without verified Access, the hosted relay refuses requests when the development override is unset. Beyond that,
 the Worker caps the output budget for both providers (4096 tokens by default;
 Gemini's thinking counts against it), refuses Google's billed hosted tools such
 as search grounding and code execution, caps incoming bodies at 6 MB and checks
@@ -286,7 +323,7 @@ list, or when a default below differs from the Worker's.
 | `APEX_OWNER_DAILY` | 300 | The owner's model requests a UTC day. |
 | `APEX_GUEST_RPM` | 5 | Each other signed-in person's requests a minute. |
 | `APEX_GUEST_DAILY` | 50 | Each other signed-in person's model requests a UTC day. |
-| `APEX_DAILY_LIMIT` | unset | One daily cap for everyone, with or without roles; with roles, the lower of the two applies. Requires `APEX_DB`. |
+| `APEX_DAILY_LIMIT` | unset | The same daily cap applies separately to each identity. With roles, the lower cap applies. This does not bound total site spend. Requires `APEX_DB`. |
 
 How the quotas behave:
 

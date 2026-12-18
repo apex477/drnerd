@@ -190,5 +190,21 @@ const negative=process.env.NEGATIVE_CHECK||'';
    try{await button.onclick();return {present:true,calls,request,message:document.querySelector('#aiTestResult').textContent,key:AI.gemini.key};}finally{window.fetch=saved;}
  });
  ok('saved connection test sends one isolated prompt and confirms generated text',health.present&&health.calls===1&&health.request.body.contents[0].parts[0].text==='Reply with OK.'&&/Generation succeeded/.test(health.message)&&health.key==='AIza-synthetic-health');
+ // Exercise a refused write in the real store, then retry and boot from the saved config.
+ const refused=await page.evaluate(()=>{
+   saveJSON(AI_CFG,AI);
+   const before=localStorage.getItem(AI_CFG),set=Storage.prototype.setItem;
+   Storage.prototype.setItem=function(k,v){if(k===AI_CFG)throw Error('blocked');return set.call(this,k,v);};
+   try{
+     document.getElementById('removeApexKey').click();
+     document.getElementById('confirmRemoveApexKey').click();
+     return !!AI.gemini.key&&AI.gemini.key===JSON.parse(before).gemini.key&&localStorage.getItem(AI_CFG)===before&&
+       /could not confirm/i.test(document.getElementById('apexKeyStatus')?.textContent||'');
+   }finally{Storage.prototype.setItem=set;}
+ });
+ ok('refused key removal leaves the saved connection active and reports the failure',refused);
+ if(refused)await page.locator('#confirmRemoveApexKey').click({noWaitAfter:true});
+ await page.reload();await booted(page);
+ ok('a successful retry removes the key across reload',await page.evaluate(()=>AI.gemini.key===''&&JSON.parse(localStorage.getItem(AI_CFG)).gemini.key===''));
  console.log(`${passed} passed, ${failed} failed`);await browser.close();process.exitCode=failed?1:0;
 })().finally(async()=>{if(browser)await browser.close();}).catch(die);

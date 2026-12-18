@@ -144,7 +144,7 @@ function settingsApex(env,p=env.AI().provider){
     box.innerHTML=env.setupHtml(p)+'<button type="button" class="btn" data-action="settingsMemory">Apex memory</button>';
     env.bindSetup(box,()=>settingsProvider,env.settingsApex,()=>env.settingsApex(env.AI().provider),true); return;
   }
-  box.innerHTML=env.setupHtml(p)+`<p role="status">${env.AI()[p].key?'A personal key is saved on this device.':p==='gemini'&&env.apexHosted()?'Using the site connection.':'No personal key saved.'}</p>
+  box.innerHTML=env.setupHtml(p)+`<p role="status" id="apexKeyStatus">${env.AI()[p].key?'A personal key is saved on this device.':p==='gemini'&&env.apexHosted()?'Using the site connection.':'No personal key saved.'}</p>
     <button type="button" class="btn" id="removeApexKey">Remove saved key</button>
     <div id="removeApexConfirm" hidden><p>Remove this provider's saved key from this device?</p>
       <button type="button" class="btn" id="confirmRemoveApexKey">Remove key</button>
@@ -156,7 +156,17 @@ function settingsApex(env,p=env.AI().provider){
   remove.onclick=()=>{confirmation.hidden=false;cancel.focus();};
   cancel.onclick=()=>{confirmation.hidden=true;remove.focus();};
   box.querySelector('#confirmRemoveApexKey').onclick=()=>{
-    env.AI()[p].key='';env.saveJSON(env.AI_CFG(),env.AI());env.settingsApex(p);
+    // Keep the active connection until the device confirms the new setting.
+    const ai=env.AI(),cfg=env.AI_CFG(),next={...ai,[p]:{...ai[p],key:''}};
+    let removed=false;
+    try{
+      removed=env.saveJSON(cfg,next)&&JSON.parse(localStorage.getItem(cfg))?.[p]?.key==='';
+    }catch(_){}
+    if(!removed){
+      box.querySelector('#apexKeyStatus').textContent='Could not confirm key removal. Your connection is unchanged for this session. Check device storage and try again.';
+      return;
+    }
+    ai[p].key='';env.settingsApex(p);
     document.getElementById('removeApexKey')?.focus();
   };
 }

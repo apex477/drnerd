@@ -69,7 +69,7 @@ async function selectFile(page, text) {
 
 async function submitPassphrase(page, phrase) {
   await dialog(page).getByLabel('Passphrase').fill(phrase);
-  await dialog(page).getByRole('button', { name: 'Unlock and restore' }).click();
+  await dialog(page).getByRole('button', { name: 'Unlock and review' }).click();
 }
 async function unlock(page, phrase) {
   await submitPassphrase(page, phrase);
@@ -169,6 +169,12 @@ async function missingData(page, key) {
     section = 'encrypted restore';
     const targetPage = await open(browser, 'restore');
     const before = await snapshot(targetPage);
+    const prompts = [];
+    let approve = false;
+    targetPage.on('dialog', d => {
+      prompts.push(d.message());
+      return approve && d.type() === 'confirm' && d.message().startsWith('Restore this backup?') ? d.accept() : d.dismiss();
+    });
     await selectFile(targetPage, first.text);
     await dialog(targetPage).getByRole('button', { name: 'Cancel' }).click();
     await targetPage.waitForFunction(() => !backupBusy);
@@ -190,6 +196,13 @@ async function missingData(page, key) {
     await selectFile(targetPage, JSON.stringify(unusable));
     ok('an authenticated but invalid payload is refused before restoring',
       await unlock(targetPage, passphrase) === 'That file could not be read.' && await snapshot(targetPage) === before);
+
+    await selectFile(targetPage, first.text);
+    await unlock(targetPage, passphrase);
+    ok('only a validated backup asks for confirmation and declining keeps all records and images intact',
+      prompts.length === 1 && prompts[0].includes('Images (1)') && !prompts[0].includes('Invented') &&
+      await snapshot(targetPage) === before);
+    approve = true;
 
     await selectFile(targetPage, first.text);
     await targetPage.evaluate(() => {

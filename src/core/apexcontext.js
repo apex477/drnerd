@@ -22,7 +22,7 @@
 function grounded(userText,q,limit,budget,env){
   const hits=env.search((userText+' ').repeat(3)+(q?env.clip(q.s,160):''),{kind:'r',limit});
   if(!hits.length){
-    return {text:'\n\nTHE FELLOW\u2019S REFERENCE LIBRARY RETURNED NOTHING for this question. Tell them their notes do not cover it — do not answer from your own knowledge.\n', hits:[]};
+    return {text:'\n\nTHE FELLOW\u2019S REFERENCE LIBRARY RETURNED NOTHING for this question. Tell them their notes do not cover it — do not answer from your own knowledge.\n', hits:[], used:0, full:false};
   }
   const parts=[]; const kept=[]; let used=0, full=false;
   for(const h of hits){

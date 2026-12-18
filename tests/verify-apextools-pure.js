@@ -111,6 +111,45 @@ head('searching, in grounded mode: the notes alone, out of the reply\'s budget')
   ok('no matching note is said, naming that the bank is left out', /No matching notes.*leaves the question bank out/.test(none.result));
 }
 
+head('a real grounded miss followed by repeated hits');
+{
+  const { ApexContext } = require('../src/core/apexcontext.js');
+  const { blankComments } = require('./_source.js');
+  const app = blankComments(fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8'));
+  const base = Number(app.match(/const CTX_BUDGET=(\d+)/)[1]);
+  const allowance = base * Number(app.match(/groundedBudget:CTX_BUDGET\*(\d+)/)[1]);
+  const refs = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, title: 'Marker', body: 'x'.repeat(3900) }));
+  const library = {
+    search: q => q.startsWith('miss') ? [] : refs.map(r => ({ meta: { kind: 'r', id: r.id } })),
+    refs: () => refs, clip: (s, n) => s.slice(0, n), safe: s => s,
+    fence: (tag, label, body) => '<note>' + body + '</note>'
+  };
+  const p = page({ grounded: () => true, ctxBudget: () => base,
+    groundedContext: (...args) => ApexContext.grounded(...args, library) });
+  p.turn.groundedLeft = allowance;
+  const search = query => p.run('search_question_bank', { query, limit: 6 });
+  const miss = search('miss');
+  ok('a real miss spends zero characters', !miss.cite.length && p.turn.groundedLeft === allowance);
+  let total = 0, bounded = true;
+  const ids = [];
+  for (let i = 0; i < 4; i++) {
+    const { result, cite } = search('hit');
+    const blocks = result.match(/<note>x{3900}<\/note>/g) || [];
+    const size = blocks.join('').length;
+    total += size;
+    bounded = bounded && size <= base * 3 && blocks.length === cite.length &&
+      Number.isSafeInteger(p.turn.groundedLeft) && p.turn.groundedLeft >= 0 && total + p.turn.groundedLeft <= allowance;
+    ids.push(cite.map(c => c.id));
+  }
+  ok('complete note blocks respect both limits after a miss', bounded && total > 0 && p.turn.groundedLeft === 0);
+  ok('only the included notes are cited, in order', JSON.stringify(ids) === '[[1,2,3],[1,2,3],[1],[]]');
+  for (const used of [undefined, NaN, -1, 0, 0.5, 301]) {
+    const bad = page({ grounded: () => true, groundedContext: () => ({ used, hits: [{ id: 1 }], text: 'marker' }) });
+    const reply = bad.run('search_question_bank', {});
+    ok('invalid usage with a hit closes the budget (' + used + ')', bad.turn.groundedLeft === 0 && !reply.cite.length && !reply.result.includes('marker'));
+  }
+}
+
 head('performance and misses');
 {
   const r = page().run('get_performance').result;

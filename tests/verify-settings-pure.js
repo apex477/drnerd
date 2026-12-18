@@ -81,6 +81,33 @@ function envFor(over = {}) {
   return Object.assign(env, over);
 }
 
+head('removing a personal key needs a confirmed write');
+for (const failure of ['refused', 'stale', 'unreadable']) {
+  const ai = { provider: 'gemini', gemini: { key: 'marker', model: 'chosen' } };
+  const extra = {};
+  const w = world({ CFG: J(ai) }, extra);
+  const box = w.els.settingsApex = el('settingsApex');
+  box.q = Object.fromEntries(['removeApexKey', 'removeApexConfirm', 'cancelRemoveApexKey', 'confirmRemoveApexKey', 'apexKeyStatus'].map(k => ['#' + k, el(k)]));
+  let retry = false, redraws = 0;
+  const env = envFor({ AI: () => ai, settingsApex: () => { redraws++; }, saveJSON: (k, value) => {
+    if (!retry && failure === 'refused') return false;
+    if (retry || failure !== 'stale') w.store[k] = J(value);
+    extra.throws = !retry && failure === 'unreadable';
+    return true;
+  } });
+  w.M.settingsApex(env);
+  const remove = box.q['#confirmRemoveApexKey'].onclick;
+  remove();
+  const status = box.q['#apexKeyStatus'].textContent || '';
+  ok(failure + ' storage leaves the connection unchanged and reports unconfirmed removal',
+    !redraws && ai.gemini.key === 'marker' && ai.provider === 'gemini' && /could not confirm/i.test(status) && !status.includes('marker'));
+  retry = true;
+  extra.throws = false;
+  remove();
+  ok(failure + ' storage can be retried without losing model or provider',
+    redraws === 1 && ai.gemini.key === '' && ai.gemini.model === 'chosen' && ai.provider === 'gemini' && w.store.CFG === J(ai));
+}
+
 head('the text-size and reading-width rows');
 {
   const w = world();
