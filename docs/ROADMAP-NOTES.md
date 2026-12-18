@@ -48,7 +48,7 @@ findings, ranked. Since 9 December:
   refreshed once (#703).
 - **Backup:** it confirms before it writes and detects an interrupted restore
   (#702).
-- **Shell budget:** raised to 340 KiB (#681).
+- **Shell budget:** raised to 340 KiB (#681), then to 360 KiB on 18 December 2026.
 
 The review's two high findings are fixed in the PR that adds it. CI skipped
 the public-browser job for `app/` and `assets/` changes that the job reads, and

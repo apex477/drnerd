@@ -83,7 +83,7 @@ PR 2 (H2), branch codex/heart-lod, after PR 1 merges: hero and Inspect levels of
   inlined, so measure the single-file size and say so; in the split build the large one is its own file under content/.
 - Record the per-level byte and pixel budgets as constants in scripts/medical-asset.js and assert them in
   verify-heartasset-pure. Measure, then set each budget to the measured value plus at most 5%, and write the measured
-  values in the PR; if the shell budget in tests/verify-pwa.js (340 KiB, the owner's) would be exceeded, stop and report.
+  values in the PR; if the shell budget in tests/verify-pwa.js (360 KiB, the owner's) would be exceeded, stop and report.
 - Checks, each seen to fail: hero GLB colour is 1024x1024; Inspect's is 2048x2048; a browser check (extend the suite
   that already opens Inspect, found by searching tests/ for "Inspect") that the hero page made no request for and holds
   no inline copy of the large asset before Inspect opens, and did after.
@@ -154,11 +154,11 @@ docs/PUBLIC-APP.md, listing what remains for the owner.
 
 ```text
 Repository: drfahadkhan477-lab/drnerd, branch codex/public-budget from master. Read AGENTS.md first and follow it
-exactly; read tasks/lessons.md, docs/PUBLIC-APP.md step 7, tests/verify-pwa.js (the 340 KiB shell budget and the long
+exactly; read tasks/lessons.md, docs/PUBLIC-APP.md step 7, tests/verify-pwa.js (the 360 KiB shell budget and the long
 comment above it on why the budget is measured the way it is), scripts/build-public.js (read only) and
 scripts/test-public.js. Open a draft PR early; alias "codex-cx3".
 
-Problem: verify-pwa holds the split build's shell to the owner's 340 KiB, measured the way that comment explains. The
+Problem: verify-pwa holds the split build's shell to the owner's 360 KiB, measured the way that comment explains. The
 code-only build that `npm run build:public` makes is larger (it also carries the zip reader, the bank store and the
 importer), and nothing checks it against any budget.
 
@@ -167,7 +167,7 @@ Do:
    docs/BUILD.md "Reusing a pass") `npm run build:public` into its own temporary folder, then measures the code-only
    shell exactly as verify-pwa measures its shell (same file, same unit, same compression setting; import or share
    the measuring function rather than copying it, so the two cannot drift).
-2. The budget: measure on current master first. If the code-only shell is at or under 340 KiB, the budget is 340 KiB
+2. The budget: measure on current master first. If the code-only shell is at or under 360 KiB, the budget is 360 KiB
    (the owner's existing allowance) and the suite asserts it. If it is over, do not invent a raise: the suite prints the
    measured size, the PR states it, and the budget stays a named constant set to null with a comment saying it awaits
    the owner's number; the suite then fails only on a null-free regression you can define (e.g. the build failing to

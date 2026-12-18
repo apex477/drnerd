@@ -50,7 +50,8 @@ clock. Drive the heart from it:
 
 New heart logic belongs in the viewer module, which loads on demand: the shell had 16,801 bytes left under its
 320 KiB (gzip level 6, synthetic build, one merge behind `faacbdd`). The owner raised the budget to
-340 KiB on 9 December 2026, with master at 325,470 bytes.
+340 KiB on 9 December 2026, with master at 325,470 bytes, and to 360 KiB on 18 December 2026, when
+the private build reached 348,745 bytes.
 
 *Done (December 2026), B1 and B2:* `MedicalHeart.cycle()` puts the heart on Physio's cycle from the hero's R waves:
 the pump is the share of the stroke ejected (still through isovolumetric contraction, the whole stroke at aortic
