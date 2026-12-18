@@ -531,9 +531,9 @@ const BACKUP_ENV={progressEnv:()=>PROGRESS_ENV,backup:()=>BACKUP_STATE,state:()=
   schemaKeys:()=>SCHEMA_KEYS,wait:()=>STORE_WAIT_MS,now:()=>Date.now(),today:()=>todayISO(),later:(f,ms)=>setTimeout(f,ms),
   blob:(parts,o)=>new Blob(parts,o),url:()=>URL,reader:()=>new FileReader(),
   doc:()=>document,inert:(el,on)=>setInert(el,on),noteReviews:()=>NoteReviews,fsrs:()=>FSRS,fromBackup:st=>progressFromBackup(st),
-  bankSeal:()=>{ const v=BankSeal.read(localStorage); return BankSeal.valid(v)?v:undefined; },
+  bankSeal:()=>{ try{ const v=BankSeal.read(localStorage); return BankSeal.valid(v)?v:undefined; }catch(_){ return undefined; } },
   bankOrigin:d=>d.bank==null?{kind:'legacy'}:BankSeal.verdict(d.bank,BANK,ALL_Q),
-  markLegacy:()=>BankSeal.write(localStorage,BankSeal.of(BANK,ALL_Q,'legacy',Date.now()))};
+  markLegacy:()=>{ try{ BankSeal.write(localStorage,BankSeal.of(BANK,ALL_Q,'legacy',Date.now())); }catch(_){} }};
 function exportMarkup(encrypted=false,trigger=document.activeElement){ return StatsScreen.exportBackup(encrypted,trigger,document,BACKUP_ENV); }
 function validateAnnotationBackup(d){ return StatsScreen.validate(d,BACKUP_ENV); }
 function importMarkup(trigger=document.activeElement){ StatsScreen.importBackup(trigger,document,BACKUP_ENV); }

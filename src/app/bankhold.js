@@ -54,7 +54,10 @@ const BankSeal = () => root.BankSeal;
 const readJSON = (storage, key) => { try { const t = storage.getItem(key); return t == null ? null : JSON.parse(t); } catch (_) { return null; } };
 
 function check(env) {
-  const storage = env.storage(), bank = env.bank(), qs = env.questions();
+  /* No storage at all (refused, as a locked-down browser can): no records here to protect, and nothing to hold on. */
+  let storage;
+  try { storage = env.storage(); storage.getItem(JOURNAL_KEY); } catch (_) { return { kind: 'unavailable' }; }
+  const bank = env.bank(), qs = env.questions();
   const journal = readJSON(storage, JOURNAL_KEY);
   if (journal && journal.v === 1 && journal.to) return { kind: 'resume', journal };
   const seal = BankSeal().read(storage);

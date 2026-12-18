@@ -84,6 +84,10 @@ const memStorage = () => {
     ok('another bank: held', BankHold.held(c1) && c1.kind === 'mismatch' && c1.seal.origin === 'legacy');
     old.setItem(BankHold.JOURNAL_KEY, JSON.stringify({ v: 1, to: BankSeal.of(info, B), bring: null, prefs: {} }));
     ok('a switch left unfinished: held, to finish it', BankHold.check(env(old, B)).kind === 'resume');
+    /* localStorage that throws on access, as with storage refused: the launch goes on, unheld. */
+    const refused = { storage: () => { throw new Error('SecurityError'); }, bank: () => info, questions: () => A, now: () => 7 };
+    let c5; try { c5 = BankHold.check(refused); } catch (_) { c5 = 'threw'; }
+    ok('storage refused: the check neither throws nor holds', c5 !== 'threw' && !BankHold.held(c5), String(c5 && c5.kind || c5));
   }
 
   head('the set-aside store');
