@@ -754,11 +754,11 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     window.fetch=async()=>new Response('data: '+JSON.stringify({candidates:[{finishReason:reason,content:{parts:[{text:'Synthetic explanation fragment'}]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
     try{
       S.screen='home';
-      const hist=[{role:'user',content:'Explain the invented marker'}];CHATS._general=hist;aiBusy=true;
+      const hist=[{role:'user',content:'Explain the invented marker',apexOrigin:APEX_SHARING.origin()}];CHATS._general=hist;aiBusy=true;
       await streamReply(null,hist,'',true);
       const warned=hist.some(m=>m.incomplete===true)&&/output limit/.test(document.getElementById('ai').textContent);
       const kept=hist.some(m=>!m.err&&m.role==='assistant'&&m.content==='Synthetic explanation fragment');
-      reason='STOP';const whole=[{role:'user',content:'A different invented marker'}];CHATS._general=whole;aiBusy=true;
+      reason='STOP';const whole=[{role:'user',content:'A different invented marker',apexOrigin:APEX_SHARING.origin()}];CHATS._general=whole;aiBusy=true;
       await streamReply(null,whole,'',true);
       return {warned,kept,clean:!whole.some(m=>m.err)};
     }finally{window.fetch=saved;}
@@ -781,7 +781,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
             {text:'Invented fragment'},{functionCall:{name:'remember',args:{}}}
           ]}}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});
         };
-        const hist=[{role:'user',content:'An invented question'}];CHATS._general=hist;aiBusy=true;
+        const hist=[{role:'user',content:'An invented question',apexOrigin:APEX_SHARING.origin()}];CHATS._general=hist;aiBusy=true;
         await streamReply(null,hist,'');
         outcomes.push({requests,tools,notice:hist.some(m=>m.err),incomplete:hist.some(m=>m.incomplete)});
       }
@@ -844,7 +844,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
       Memory.build=()=> 'Synthetic memory for '+note;
       try {
         refFenceRoll();
-        const hist=[{role:'user',content:'Discuss an invented study topic.'}];
+        const hist=[{role:'user',content:'Discuss an invented study topic.',apexOrigin:APEX_SHARING.origin()}];
         aiBusy=true; await streamReply(null,hist,refBlock('NOTE','Synthetic note:',note));
         return {error:hist.some(m=>m.err),text:hist[hist.length-1].content,tools:toolTrace.length};
       } finally { Memory.build=buildMemory; }
@@ -891,7 +891,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
     await hosted.waitForFunction(()=>AI.provider==='gemini');
     await hosted.evaluate(async()=>{
       closeSettings(); APEX_SHARING.request();
-      const hist=[{role:'user',content:'Explain step by step.'}];
+      const hist=[{role:'user',content:'Explain step by step.',apexOrigin:APEX_SHARING.origin()}];
       aiBusy=true; await streamReply(null,hist,'');
       await oneShot('Synthetic summary',40);
     });
@@ -900,7 +900,7 @@ const sseFollowup = 'data: {"candidates":[{"content":{"role":"model","parts":[{"
       gemCalls[2].searchParams.get('model')==='gemini-fixture-flash-lite');
     gemTool=true;
     await hosted.evaluate(async()=>{
-      const hist=[{role:'user',content:'Show my study performance.'}];
+      const hist=[{role:'user',content:'Show my study performance.',apexOrigin:APEX_SHARING.origin()}];
       aiBusy=true; await streamReply(null,hist,'');
     });
     ok('a hosted Gemini tool continuation keeps the model that issued its signature',

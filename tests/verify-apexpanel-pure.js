@@ -383,7 +383,7 @@ head('the conversation, moved from the page in E1, part 7q: the thread, the box 
       localStorage: { setItem: (k, v) => log.push('store ' + k + '=' + v) } };
     c.window = c; vm.createContext(c); vm.runInContext(SRC, c);
     const CHATS = over.CHATS || {};
-    const env = { APEX_SHARING: () => ({ request: send => { send(); return true; }, revoke() {} }), aiBusy: !!over.busy, AI_GROUNDED: !!over.grounded, apexChipsOpen: false, apexFigsOpen: false, lastHits: null, lastHitsKey: null,
+    const env = { APEX_SHARING: () => ({ request: send => { send(); return true; }, origin: () => ({ provider: "gemini", route: "direct", grounded: false }), revoke() {} }), aiBusy: !!over.busy, AI_GROUNDED: !!over.grounded, apexChipsOpen: false, apexFigsOpen: false, lastHits: null, lastHitsKey: null,
       CHATS: () => CHATS, AI_CHAT: () => 'chat-key', CHIPS: () => [['A', 'first prompt'], ['B', 'second prompt']], REF: () => over.REF || [{ id: 'r1' }], APEX_ASK: () => ({ why: 'WHY?', misses: 'MISSES?' }),
       S: () => over.S || { screen: 'quiz', questions: [{ id: 'Q1' }, { id: 'Q2' }], qIdx: 1 },
       aiAbort: () => (over.noAbort ? null : { abort: () => log.push('abort') }), apexSetState: st => log.push('state ' + st), apexAway: () => !!over.away,
@@ -423,7 +423,7 @@ head('the conversation, moved from the page in E1, part 7q: the thread, the box 
   { const w = world({ CHATS: { Q2: [{ role: 'user', content: 'before' }] } }); w.els.aiIn.value = ' Why B? '; w.els.aiIn.style.height = '80px';
     w.P.fire(' Why B? ', true, w.env);
     ok('a message sent: the box emptied, the thread trimmed and saved with it, the fence rolled, the library searched, the panel drawn busy, and the reply asked for, in that order',
-       J(w.log) === J(['trim 1', 'save chat-key {"Q2":[{"role":"user","content":"before"},{"role":"user","content":"Why B?"}]}', 'roll', 'search Why B? Q2', 'buildAI busy=true', 'reply Q2 2 +ctx true'])
+       J(w.log) === J(['trim 1', 'save chat-key {"Q2":[{"role":"user","content":"before"},{"role":"user","content":"Why B?","apexOrigin":{"provider":"gemini","route":"direct","grounded":false}}]}', 'roll', 'search Why B? Q2', 'buildAI busy=true', 'reply Q2 2 +ctx true'])
        && w.els.aiIn.value === '' && w.els.aiIn.style.height === 'auto' && J(w.env.lastHits) === J(['h1']) && w.env.lastHitsKey === 'Q2' && w.env.aiBusy === true, J(w.log)); }
   { const w = world({ S: { screen: 'home', questions: [], qIdx: 0 }, searchThrows: true }); w.els.aiIn.value = 'a half-typed draft';
     let threw = ''; try { w.P.fire('A chip\'s prompt', false, w.env); } catch (err) { threw = err.message; }
@@ -442,8 +442,8 @@ head('the conversation, moved from the page in E1, part 7q: the thread, the box 
   { const no = world({ REF: [] }); no.P.toggleGrounded(no.env);
     ok('grounded mode is refused while there are no notes: nothing changed, said why', no.env.AI_GROUNDED === false && J(no.log) === J(['toast Import your reference notes first — grounded mode has nothing to read yet.']), J(no.log));
     const w = world(); w.P.toggleGrounded(w.env); const on = w.log.slice(); w.log.length = 0; w.P.toggleGrounded(w.env);
-    ok('on: kept on the device, the panel drawn, said; and off again', J(on) === J(['store accsap12.grounded=1', 'buildAI busy=false', 'toast Grounded: Apex will answer only from your reference library.'])
-       && J(w.log) === J(['store accsap12.grounded=0', 'buildAI busy=false', 'toast Open mode: Apex will use its own knowledge again.']) && w.env.AI_GROUNDED === false, J([on, w.log]));
+    ok('on: kept on the device, the panel drawn, said; and off again', J(on) === J(['abort', 'store accsap12.grounded=1', 'buildAI busy=false', 'toast Grounded: Apex will answer only from your reference library.'])
+       && J(w.log) === J(['abort', 'store accsap12.grounded=0', 'buildAI busy=false', 'toast Open mode: Apex will use its own knowledge again.']) && w.env.AI_GROUNDED === false, J([on, w.log]));
     const off = world({ REF: [], grounded: true }); off.P.toggleGrounded(off.env);
     ok('and turned off even when the notes are gone', off.env.AI_GROUNDED === false, J(off.log)); }
 

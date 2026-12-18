@@ -1818,7 +1818,7 @@ function streamReply(q,hist,extra,explainOnly=false){
      looked up when the loop calls it, as the loop looked them up when it stood here. Not async: the
      caller gets run()'s own promise, settling when the loop's did. */
   return ApexTurn.run(APEX_TURN,{AbortController,groundedBudget:CTX_BUDGET*6,
-    wire:h=>apexWire(h), oneTurn:(a,b,c,x)=>oneTurn(a,b,c,x), runTool:(n,i)=>runTool(n,i),
+    wire:h=>apexWire(ApexWire.history(h,APEX_SHARING.origin())), oneTurn:(a,b,c,x)=>oneTurn(a,b,c,x), runTool:(n,i)=>runTool(n,i),
     exchange:(w,t,r)=>t.provider==='claude'?ApexClaude.exchange(w,t,r):pushToolExchange(w,t,r), grounded:()=>AI_GROUNDED, away:()=>apexAway(),
     save:()=>saveJSON(AI_CHAT,CHATS), render:()=>buildAI(), setState:s=>apexSetState(s), flush:()=>flushNav()},
     q,hist,extra,explainOnly);
@@ -1855,7 +1855,7 @@ let sessionSummarised=false;
 @@SLOT[src:src/core/apexsummary.js]@@
 const APEX_SUMMARY_ENV={summarised:()=>sessionSummarised,setSummarised:v=>{ sessionSummarised=v; },
   memory:()=>typeof Memory==='undefined'?undefined:Memory,key:()=>cur().key,hosted:()=>apexHosted(),relayKnown:()=>relayKnown(),
-  state:()=>S,chats:()=>CHATS,profile:()=>typeof Profile==='undefined'?undefined:Profile,oneShot:(p,n)=>oneShot(p,n)};
+  state:()=>S,chats:()=>Object.values(CHATS).map(h=>ApexWire.history(h,APEX_SHARING.origin())),profile:()=>typeof Profile==='undefined'?undefined:Profile,oneShot:(p,n)=>oneShot(p,n)};
 function summariseSession(){ return ApexSummary.run(APEX_SUMMARY_ENV); }
 // Session-only: never persist additional private content or credentials.
 const apexExplanationCache=new Map();

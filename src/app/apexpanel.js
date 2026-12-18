@@ -115,9 +115,17 @@ function panelHtml(head, q, hist, kit){
         ?`Apex is still answering in ${e(where)}. The reply is kept there.`
         :`Apex’s reply is ready in ${e(where)}.`}</span>${
         busy.key!=='_general'?`<button type="button" class="ai-elsewhere-go" data-jump-back="${e(busy.key)}">Go back</button>`:''}</div>`:'';
+  // Use fixed labels even for metadata from an imported backup.
+  const label=m=>{
+    const o=m.apexOrigin;
+    if(!o)return '';
+    const name=o.provider==='gemini'?'Gemini':o.provider==='claude'?'Claude':'';
+    if(!name||typeof o.grounded!=='boolean')return '';
+    return '<small>'+name+' · '+(o.grounded?'Grounded':'Open')+'</small><br>';
+  };
   const msgs=hist.length
     ? hist.map(m=>m.role==='user'
-        ? `<div class="msg user">${e(m.content)}</div>`
+        ? `<div class="msg user">${label(m)}${e(m.content)}</div>`
         : `<div class="msg bot">${m.reused?'<p class="src-lbl">Reused explanation · matching context</p>':''}${m.err?icon('alert','icon-sm')+' '+e(m.content):md(m.content)}${m.incomplete?'<p class="src-lbl">Response reached its output limit and may be incomplete. Ask Apex to continue.</p>':''}</div>`).join('')
     : (elsewhere?'':`<div class="msg bot ai-hello"><p>${q?'Ask about this question, or anything in cardiology.':'Ask anything in cardiology.'}</p></div>`);
   /* Only the notes retrieved for THIS conversation — see lastHitsKey. */
@@ -285,7 +293,7 @@ function sendApproved(text,explainOnly,env){
   if(ta && ta.value.trim()===text){ ta.value=''; ta.style.height='auto'; }
   const q=(env.S().screen==='quiz'&&env.S().questions.length)?env.S().questions[env.S().qIdx]:null;
   const hist=env.apexTrim(env.chatFor(q));
-  hist.push({role:'user',content:text});
+  hist.push({role:'user',content:text,apexOrigin:env.APEX_SHARING().origin()});
   env.saveJSON(env.AI_CHAT(),env.CHATS());
   env.refFenceRoll();
   let extra={text:'',hits:[]};
@@ -309,6 +317,7 @@ function askMisses(env){ return env.askApex(env.APEX_ASK().misses); }
 
 function toggleGrounded(env){
   if(!env.AI_GROUNDED && !env.REF().length){ env.toast('Import your reference notes first — grounded mode has nothing to read yet.'); return; }
+  if(env.aiAbort())env.aiAbort().abort();
   env.APEX_SHARING().revoke();
   env.AI_GROUNDED=!env.AI_GROUNDED;
   try{localStorage.setItem('accsap12.grounded',env.AI_GROUNDED?'1':'0');}catch(_){}

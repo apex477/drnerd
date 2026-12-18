@@ -301,8 +301,19 @@ It lives in memory for this bank and connection. A summary cannot open the
 permission prompt. Changing providers, reconnecting, changing answer mode or
 removing the saved key ends approval. **Settings → Apex → Stop sharing with
 Apex** or reloading also ends it. Already transmitted information cannot be
-recalled. Changing the answer mode does not remove earlier messages from
-the thread. Earlier messages can contain answer keys or commentary.
+recalled.
+
+Each approval starts a fresh conversation with the provider. Earlier turns
+remain readable on the device, subject to the existing thread length limit.
+New questions show their provider and answer mode. Only turns from the
+current approval can appear in follow-ups or automatic summaries. Returning
+to an earlier mode or provider starts fresh too. Switching modes during a
+reply cancels the active request.
+
+Saved labels show where a message came from. Reloading or restoring a
+backup cannot renew permission or carry those messages into another request.
+Saved memories and notes are separate from chat history. Apex can still
+draw on them and the current question after approval.
 
 The [bank manifest](CONTENT-SCHEMA.md) can specify `aiPolicy` as `local-only`.
 The app then blocks study requests even when a provider is connected.

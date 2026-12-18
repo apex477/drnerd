@@ -19,6 +19,9 @@ function create(current,review){
     return !!(s&&grant&&grant.bank===s.bank&&grant.id===s.id&&grant.provider===s.provider&&
       grant.route===s.route&&grant.grounded===s.grounded);
   }
+  // The label can be saved with the chat. Only this live object identifies
+  // the approval. Never put the grant itself (which holds the bank) on a turn.
+  function origin(){ return matches(scope())?grant.origin:null; }
   function revoke(){ grant=null; pending=null; }
   function request(send=()=>{}){
     const s=scope();
@@ -27,17 +30,18 @@ function create(current,review){
     if(!s)return false;
     const name=s.provider==='claude'?'Claude':'Gemini';
     const via=s.route==='direct'?'directly with your personal key':'through this site’s relay';
-    const mode=s.grounded?'Grounded mode uses your notes. Earlier chats may include answers.':
+    const mode=s.grounded?'Grounded mode uses your notes.':
       'Open mode can also send answer keys, commentary and related questions.';
     pending=s;
     return review('Share study data with '+name+' '+via+'?\n\n'+
-      'This session can send '+categories.chat+', including '+categories.media+'. '+
+      'Previous conversations stay on this device. During this session, Apex can send '+categories.chat+', including '+categories.media+'. '+
       'This includes '+categories.tools+' and '+categories.summary+'. '+mode+'\n\n'+
       'Continue only if you have permission to share this material. Never share patient information. '+
       'Stop sharing in Settings → Apex or reload. Cancel to keep studying locally.',allowed=>{
       if(pending!==s)return;
       pending=null;
       if(!allowed)return;
+      s.origin=Object.freeze({provider:s.provider,route:s.route,grounded:s.grounded});
       grant=s;
       if(!matches(scope())){ revoke(); return; }
       send();
@@ -62,7 +66,7 @@ function create(current,review){
     }
     return check;
   }
-  return {request,guard,revoke};
+  return {request,guard,revoke,origin};
 }
 root.ApexSharing={create};
 })(typeof window!=='undefined'?window:this);

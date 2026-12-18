@@ -72,6 +72,8 @@ function state(){
 async function run(st, d, q, hist, extra, explainOnly=false){
   st.abort=new d.AbortController();
   st.trace=[]; st.groundedLeft=d.groundedBudget;
+  // All replies in this tool loop belong to the original user turn.
+  const origin=hist[hist.length-1]?.apexOrigin;
   const wire=d.wire(hist);
   let guard=0, truncated=false;
   try{
@@ -88,7 +90,7 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       const refused=turn.finishReason==='refusal';
       const hasText=!refused&&!!turn.text.trim();
       if(hasText||tools){
-        if(hasText) hist.push({role:'assistant',content:turn.text,...(turn.reused?{reused:true}:{}),...(limited?{incomplete:true}:{})});
+        if(hasText) hist.push({role:'assistant',content:turn.text,...(origin?{apexOrigin:origin}:{}),...(turn.reused?{reused:true}:{}),...(limited?{incomplete:true}:{})});
         d.save();
       }
       if(outcome==='stopped'||(limited&&!hasText)){

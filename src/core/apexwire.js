@@ -10,6 +10,7 @@
 
    For any provider:
      SEND, KEEP           how many messages a request carries, and how many a thread keeps
+     history(hist, origin)  eligible messages for this approval, before windowing or summarising
      wire(hist)           the thread as a request carries it: no failed turns, the last SEND, opening on a user turn
      trim(hist)           the thread as it is kept: cut in place to the last KEEP, on a user turn
      key(v)               a key as pasted, cleaned: surrounding quotes, a leading "Bearer ", and all space taken off
@@ -81,6 +82,12 @@
    in a row, so a window that happened to open on a reply would turn a long
    conversation into an HTTP 400 — arriving precisely when this was working. */
 const APEX_SEND=16, APEX_KEEP=60;
+// Restored labels may look identical, but they are not the in-memory
+// object for this approval. Filter before either history limit is applied.
+function history(hist,origin){
+  if(!origin||!Array.isArray(hist))return [];
+  return hist.filter(m=>m&&!m.err&&m.apexOrigin===origin&&(m.role==='user'||m.role==='assistant'));
+}
 function apexWire(hist){
   const live=(hist||[]).filter(m=>!m.err).map(m=>({role:m.role,content:m.content}));
   if(live.length<=APEX_SEND) return live;
@@ -513,7 +520,7 @@ function switchProvider(p,env){
 }
 function ready(env){ return !!(env.cur().key||env.apexHosted()); }
 
-root.ApexWire = { tier, SEND: APEX_SEND, KEEP: APEX_KEEP, wire: apexWire, trim: apexTrim, key: cleanKey, connection, hosted, noRelay,
+root.ApexWire = { tier, SEND: APEX_SEND, KEEP: APEX_KEEP, history, wire: apexWire, trim: apexTrim, key: cleanKey, connection, hosted, noRelay,
   turn, read, painter, viaRelay, relayAnswered, relayKnown, error, switchProvider, ready,
   gemini: { url: gemUrl, headers: gemHeaders, models: geminiModels, usable: geminiUsable, repair: geminiRepair, tiers: geminiTiers, pick: geminiPick, tools: toGeminiTools, parts: geminiParts, contents: toGeminiContents,
             request: geminiRequest, thinking: geminiThinking, plain: geminiPlain, text: geminiText, reader: geminiReader, finish: geminiFinish, calls: geminiCalls,

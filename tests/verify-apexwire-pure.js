@@ -54,6 +54,18 @@ const clone = v => JSON.parse(JSON.stringify(v));
 const thread = n => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'm' + i }));
 const NOTE = '[Earlier messages in this thread are not included — it is longer than one request carries. Ask me to recap if you need something from before this.]\n\n';
 
+head('history belongs to one approval');
+{
+  const origin = { provider: 'gemini', route: 'direct', grounded: false };
+  const live = thread(2).map(m => ({ ...m, apexOrigin: origin }));
+  const hist = [...thread(2), ...clone(live), ...live, { ...live[1], err: true }];
+  const before = J(hist);
+  ok('only original turns from this approval ride, with no metadata or error notices',
+    same(safely(() => W.wire(W.history(hist, origin))), thread(2)) && J(hist) === before);
+  ok('missing approval and a reconstructed approval admit nothing',
+    same(safely(() => W.history(hist, null)), []) && same(safely(() => W.history(hist, clone(origin))), []));
+}
+
 head('the window: which messages ride on a request');
 {
   ok('the window is 16 messages and a thread keeps 60', W.SEND === 16 && W.KEEP === 60, `${W.SEND} and ${W.KEEP}`);

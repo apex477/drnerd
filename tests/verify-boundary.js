@@ -439,11 +439,106 @@ Recovery is usually complete within weeks.
       if (typeof APEX_SHARING !== 'undefined') APEX_SHARING.request();
       document.getElementById('allowApexSharing')?.click();
       aiBusy = true;
-      await streamReply(null, [{ role: 'user', content: 'mock tool request' }], '');
+      await streamReply(null, [{ role: 'user', content: 'mock tool request', apexOrigin: APEX_SHARING.origin() }], '');
       return requests === 1 && actions === 0 && !aiBusy;
     } finally { closeSettings(); window.fetch = original; runTool = tool; }
   });
   ok('stopping sharing during a request blocks the returning tool call and follow-up', revoked);
+
+  head('only the current conversation context may leave the device');
+  const isolation = await page.evaluate(async () => {
+    const original = { fetch: window.fetch, streamReply, runTool, apexHosted };
+    const calls = [], results = [];
+    let reply, action, pending, ran = 0, aborted = false;
+    const frames = events => new Response(events.map(ev => 'data: ' + JSON.stringify(ev) + '\n\n').join(''),
+      { headers: { 'content-type': 'text/event-stream' } });
+    streamReply = (...args) => (pending = original.streamReply(...args));
+    runTool = () => { ran++; return { result: 'safeToolResult' }; };
+    apexHosted = () => AI.provider === 'claude';
+    AI.claude = { models: { small: 'fixture', tutor: 'fixture', deep: 'fixture' } };
+    window.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push(init.body);
+      if (body.messages) return frames([
+        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: reply } },
+        { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+        { type: 'message_stop' }
+      ]);
+      if (String(url).includes(':generateContent')) return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'NOTHING' }] } }]
+      }));
+      const step = action;
+      action = null;
+      if (step === 'switch') { toggleGrounded(); aborted = init.signal.aborted; }
+      if (step === 'stop') document.getElementById('aiSend').click();
+      const part = step ? { functionCall: { name: 'get_performance', args: {} } } : { text: reply };
+      return frames([{ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [part] } }] }]);
+    };
+    const ask = async (message, answer, step) => {
+      const before = calls.length;
+      reply = answer; action = step; pending = null;
+      fire(message);
+      document.getElementById('allowApexSharing')?.click();
+      await pending;
+      return calls.slice(before);
+    };
+    try {
+      for (const kind of ['item', 'general']) {
+        if (kind === 'general') S.screen = 'home';
+        const key = kind === 'item' ? S.questions[S.qIdx].id : '_general';
+        CHATS[key] = [{ role: 'user', content: 'legacyMarker' }];
+        buildAI();
+        const first = await ask('openQuestion', 'openAnswer');
+        const same = await ask('sameQuestion', 'sameAnswer');
+        toggleGrounded();
+        const grounded = await ask('groundedQuestion', 'groundedAnswer', 'tool');
+        S.sessionTotal = 5; sessionSummarised = false;
+        const n = calls.length;
+        await summariseSession();
+        const summary = calls.slice(n);
+        toggleGrounded();
+        const again = await ask('backQuestion', 'backAnswer');
+        switchProvider('claude');
+        const provider = await ask('otherQuestion', 'otherAnswer');
+        const view = document.getElementById('aiBody').textContent;
+        const restored = JSON.parse(JSON.stringify(CHATS[key]));
+        CHATS[key] = restored;
+        const after = await ask('freshQuestion', 'freshAnswer');
+        switchProvider('gemini');
+        const prior = ran;
+        const switched = await ask('midSwitch', 'discardMe', 'switch');
+        const stopped = await ask('midStop', 'discardMe', 'stop');
+        results.push({ kind,
+          first: first.length === 1 && first[0].includes('openQuestion') && !first[0].includes('legacyMarker'),
+          continuity: same.length === 1 && ['openQuestion', 'openAnswer', 'sameQuestion'].every(x => same[0].includes(x)),
+          grounded: grounded.length === 2 && grounded[1].includes('safeToolResult') &&
+            grounded.every(b => b.includes('groundedQuestion') && !/legacyMarker|openQuestion|openAnswer|sameAnswer|apexOrigin/.test(b)),
+          summary: summary.length === 1 && summary[0].includes('groundedAnswer') && !/openQuestion|openAnswer|legacyMarker|sameAnswer|otherAnswer/.test(summary[0]),
+          again: again.length === 1 && again[0].includes('backQuestion') && !/groundedAnswer|openAnswer|sameAnswer/.test(again[0]),
+          provider: provider.length === 1 && provider[0].includes('otherQuestion') && !/backQuestion|backAnswer|openAnswer|groundedQuestion/.test(provider[0]),
+          local: ['legacyMarker', 'openAnswer', 'groundedAnswer', 'backAnswer', 'otherAnswer', 'Gemini · Open', 'Claude · Open'].every(x => view.includes(x)),
+          restored: after.length === 1 && after[0].includes('freshQuestion') && !/otherAnswer|otherQuestion/.test(after[0]),
+          cancel: aborted && ran === prior && switched.length === 1 && stopped.length === 1 && !aiBusy
+        });
+        toggleGrounded();
+      }
+      return results;
+    } finally {
+      window.fetch = original.fetch; streamReply = original.streamReply;
+      runTool = original.runTool; apexHosted = original.apexHosted;
+    }
+  });
+  for (const r of isolation) {
+    ok(r.kind + ' legacy messages stay local', r.first);
+    ok(r.kind + ' the same approval carries both sides of the previous exchange', r.continuity);
+    ok(r.kind + ' grounded request and tool continuation exclude the open exchange', r.grounded);
+    ok(r.kind + ' automatic summary uses only the currently approved conversation', r.summary);
+    ok(r.kind + ' returning to open mode starts fresh', r.again);
+    ok(r.kind + ' switching to Claude excludes prior Gemini messages', r.provider);
+    ok(r.kind + ' earlier answers and their origins remain readable locally', r.local);
+    ok(r.kind + ' restored messages cannot resume a sharing decision', r.restored);
+    ok(r.kind + ' changing mode and pressing Stop abort pending tool replies', r.cancel);
+  }
 
   ok('no console or page errors across the run', errors.length === 0, errors.slice(0, 2).join(' | '));
 

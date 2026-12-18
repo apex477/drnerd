@@ -178,9 +178,10 @@ const TOOL_SSE = part({ functionCall: { name: 'get_performance', args: {} } }) +
       /* Comfortably past APEX_KEEP: a fixture that sits exactly at the ceiling
          measures nothing, because trimming and not trimming give the same
          answer. */
+      const apexOrigin = APEX_SHARING.origin();
       for (let i = 0; i < 60; i++) {
-        h.push({ role: 'user', content: 'turn ' + i });
-        h.push({ role: 'assistant', content: 'reply ' + i });
+        h.push({ role: 'user', content: 'turn ' + i, apexOrigin });
+        h.push({ role: 'assistant', content: 'reply ' + i, apexOrigin });
       }
       return { total: h.length };
     }, qid);

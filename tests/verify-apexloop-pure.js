@@ -246,6 +246,7 @@ head('the page\'s streamReply() hands run() its own state and parts');
     ctx.window = ctx;
     let asked = 0;
     Object.assign(ctx, {
+      ApexWire: require('../src/core/apexwire.js').ApexWire, APEX_SHARING: { origin: () => null },
       apexWire: h => { used.push('apexWire'); return h.slice(); },
       oneTurn: async (q, wire, extra, explainOnly) => { asked++; used.push('oneTurn:' + explainOnly); if (ctx.duringTurn && asked === 1) ctx.duringTurn();
         return asked === 1 ? { text: '', outcome: 'tool_calls', calls: [{ id: 'c1', name: 'search_question_bank', input: {} }] } : { text: 'ok', calls: [], outcome: 'answer' }; },
