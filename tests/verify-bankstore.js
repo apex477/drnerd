@@ -54,7 +54,7 @@ function loaderText() {
 }
 const BUILD_ID = '1111111111111111';
 function page(noContent, pub = false) {
-  const mods = noContent ? '<script>\n' + ['zipread.js', 'bankpack.js', 'bankimport.js', 'bankstore.js'].map(f => read('src/core/' + f)).join('\n') + '\n</script>\n' : '';
+  const mods = noContent ? '<script>\n' + ['zipread.js', 'bankpack.js', 'bankimport.js', 'bankseal.js', 'bankstore.js'].map(f => read('src/core/' + f)).join('\n') + '\n</script>\n' : '';
   return '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="splash"><span class="sp-word"></span><span class="sp-sub"></span></div>' + mods +
     loaderText().replace('__BUILD_ID__', BUILD_ID).replace('__APP_INTEGRITY__', 'sha256-' + require('crypto').createHash('sha256').update(APP).digest('base64')).replace('__COMMIT__', 'c1').replace('__HEART_MESH__', '').replace('__NO_CONTENT__', noContent ? 'true' : 'false').replace('__PUBLIC_BUILD__', pub ? 'true' : 'false') +
     '</body></html>';
