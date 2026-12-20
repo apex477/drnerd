@@ -1206,19 +1206,32 @@ the defaults:
 
       SYSTOLE_REFS=/Users/you/systole/content
 
-  The job copies both into its own checkout before the gate, because the
-  corpus is gitignored and a fresh checkout has none. Without it the build
-  still completes and the corpus suites fail, which is what the first real
-  run did.
+  Keep both paths outside the runner checkout. Use ordinary files and
+  directories. Staging rejects symbolic links, junctions and special files.
+
+The job checks out without persisting Git credentials. On a clean checkout,
+`scripts/private-runner.js` installs the locked dependencies with lifecycle
+scripts disabled, then installs Chromium and WebKit through the local
+Playwright CLI. Neither installer inherits `SYSTOLE_*` variables. Either
+failure stops the job before it reads the original files. This limits exposure
+but does not isolate the filesystem. The runner account still has its normal
+access to the host. Keep the runner restrictions below in place.
+
+The runner then validates the export and copies both reference folders into
+`content/`. The gate requires at least one Markdown note and one image file.
+On return, including a failed check or partial copy, the runner removes only
+the two staging directories it created. A forced termination can interrupt
+cleanup. Inspect the dedicated checkout locally before restarting. The
+script refuses pre-existing staging directories. Reports, logs and generated
+builds can still contain private data and must stay on the machine.
 
 Run it with `./run.sh` when you want it, or install the service to have it
 always on.
 
 On Windows the same things apply, with `run.cmd` for `run.sh`. Write the
 paths in `.env` with forward slashes (`SYSTOLE_SOURCE=C:/Users/you/Downloads/export.html`):
-the first step tests it with bash's `[ -f ]`, and a backslash path is not a
-valid path to bash. One more thing must be true there: the job's steps run
-in bash, and the runner finds bash by searching `PATH`. Windows ships
+the runner checks absolute paths in Node. The job's shell steps still use
+bash, which the runner finds by searching `PATH`. Windows ships
 `C:\Windows\System32\bash.exe`, which is the WSL launcher and not a shell, so
 Git for Windows' `bin` directory has to come before `System32` in the `PATH`
 of the process that starts `run.cmd`. A `.path` file beside it does nothing on
@@ -1263,8 +1276,8 @@ the licensed corpus by a route nobody would think of as uploading. The report
 and the failing suite output stay on the machine, at
 `build/release-report.md` and `tests/last-run.log`.
 
-The workflow invokes `npm run --silent` so npm does not echo the export
-path. The gate captures subprocess output and prints a verdict and
+The runner passes the export path directly to the Node release gate as an
+argument. The gate captures subprocess output and prints a verdict and
 sanitized step details. Incomplete runs return a failure status.
 
 So the workflow answers *did it certify* and the machine answers *why not*.
