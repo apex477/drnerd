@@ -517,6 +517,37 @@ head('the tools the suites need are pinned, and named before they are missed');
   if (fs.existsSync(lockPath)) {
     const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
     const pkgs = lock.packages || {};
+    // Offline review record, independent of the lock. On upgrades verify npm's
+    // signature over name@version:integrity and hash the downloaded tarball
+    // before changing a pin. Never regenerate these values from the lock.
+    const reviewed = {
+      'axe-core@4.14.1': 'sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==',
+      'playwright@1.63.0': 'sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==',
+      'playwright-core@1.63.0': 'sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==',
+      'ts-fsrs@5.4.2': 'sha512-z4qop4pzTcyTzuJ566d9EaX/4bZZzhYfeaPImfVr+xcYT65c5oBgFDijUhCE/D+C78eaolHIhKRZ04/RwF+v2g==',
+    };
+    function trustedTree(tree) {
+      const entries = Object.keys(tree).filter(Boolean);
+      if (entries.length !== Object.keys(reviewed).length) return false;
+      return entries.every(key => {
+        const name = key.replace(/^node_modules\//, '');
+        const item = tree[key];
+        if (!item || key !== 'node_modules/' + name) return false;
+        const pin = reviewed[name + '@' + item.version];
+        return !!pin && item.integrity === pin &&
+          item.resolved === 'https://registry.npmjs.org/' + name + '/-/' + name + '-' + item.version + '.tgz';
+      });
+    }
+    ok('every locked tool matches its reviewed registry artifact', trustedTree(pkgs));
+    const generator = 'node_modules/ts-fsrs';
+    const fixture = changes => ({ ...pkgs, [generator]: { ...pkgs[generator], ...changes } });
+    const expected = reviewed['ts-fsrs@' + dev['ts-fsrs']];
+    ok('the lock guard rejects a missing digest', !trustedTree(fixture({ integrity: undefined })));
+    ok('the lock guard rejects a substituted SHA-512 digest', !!expected &&
+       !trustedTree(fixture({ integrity: 'sha512-' + (expected[7] === 'A' ? 'B' : 'A') + expected.slice(8) })));
+    ok('the lock guard rejects a different registry', !trustedTree(fixture({
+      resolved: 'https://registry.invalid/ts-fsrs/-/ts-fsrs-' + dev['ts-fsrs'] + '.tgz'
+    })));
     ok('and it pins the same playwright the manifest asks for',
        pkgs['node_modules/playwright'] && pkgs['node_modules/playwright'].version === dev.playwright,
        (pkgs['node_modules/playwright'] || {}).version || 'not in the lockfile');
