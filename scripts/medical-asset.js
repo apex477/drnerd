@@ -92,10 +92,12 @@ function finishPng(rows) {
 }
 
 async function bake() {
-  const browser = await require('playwright').chromium.launch();
+  // Drain the pipe first so a missing browser cannot mask the setup error with EPIPE.
+  const source = fs.readFileSync(0, 'utf8');
+  const assembly = require('./assembly-browser');
+  const browser = await assembly.launch(assembly.localPlaywright(path.resolve(__dirname, '..')));
   try {
     const page = await browser.newPage();
-    const source = fs.readFileSync(0, 'utf8');
     const colour = await page.evaluate(async ({source, size}) => {
       const image = await createImageBitmap(await (await fetch(source)).blob(),
         {premultiplyAlpha: 'none', colorSpaceConversion: 'none'});

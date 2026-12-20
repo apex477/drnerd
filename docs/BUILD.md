@@ -66,12 +66,16 @@ mkdir -p source && cp ~/Downloads/ACCSAP*.html source/       # dropped in source
 
 ## Prerequisites
 
-- **Node 22+** — no dependencies for the build itself. `npm run build` installs nothing.
-- **Playwright** — for the test suites only, and pinned:
+- **Node 22+**. Use Node 24 to match CI.
+- **Playwright and Chromium**. The default build renders the mechanical
+  heart textures in headless Chromium. Several logic suites also assemble
+  synthetic builds. Install the pinned tools in this checkout first.
 
   ```bash
   npm ci                                     # playwright 1.63.0, ts-fsrs 5.4.2, axe-core 4.14.1, from the lockfile
-  npx playwright install chromium webkit     # the engines the full run uses
+  npx playwright install --only-shell chromium  # minimum for assembly and test:pure
+  npx playwright install chromium webkit     # for full runs instead of shell only
+  npm run doctor
   npx playwright install firefox             # optional: only for a run by hand with --engine firefox
   ```
 
@@ -85,10 +89,11 @@ mkdir -p source && cp ~/Downloads/ACCSAP*.html source/       # dropped in source
   you how to install it before it spawns a single suite, rather than failing
   fifty-four times identically.
 
-  A global install still works — the suites resolve Playwright through
-  `NODE_PATH`, which `scripts/verify.js` fills in from `npm root -g` — so
-  `npm i -g playwright` remains a valid way to run them. The lockfile is what
-  makes a run reproducible, not where the package lives.
+  A global Playwright install cannot satisfy assembly. The doctor checks
+  this checkout's Playwright and core versions and launches headless Chromium.
+  The full Chromium executable and WebKit are separate browser-suite checks.
+  On Linux, missing system libraries can also prevent launch. Follow the
+  Playwright host setup instructions for your distribution.
 
   `ts-fsrs` regenerates `tests/fixtures/fsrs-oracle.json` and is used for
   nothing else; the fixture is committed, so `verify-oracle` runs without it.
@@ -333,7 +338,7 @@ build, which it makes first with the same commands as CI's
 `build/systole.html`). It reads all of that from
 `.github/workflows/verify.yml`, so the two cannot drift apart. That build is
 marked synthetic, so no run on it is ever written to `tests/test-stats.json`.
-`npm run test:pure` skips the browser suites and says which ones it skipped.
+`npm run test:pure` skips the browser suites. Its build checks still need headless Chromium.
 `SYSTOLE_ENGINE=webkit npm test` runs the browser half on WebKit. The full
 registry below needs your build, and is `npm run test:private`.
 
@@ -793,8 +798,8 @@ checks over HTTP. Those extra synthetic split-build checks have their own
 results. The published count uses the split build measured from the licensed
 bank, and synthetic runs cannot write the recorded counts.
 
-`syntax` parses source and lists suites. `logic` runs the 165 suites that are pure Node
-and repeats them under `TZ=America/New_York` to catch local date and DST bugs.
+`syntax` parses source and lists suites. CI runs the 165 suites in the logic job
+with headless Chromium available for assembly, then repeats them under `TZ=America/New_York` to catch local date and DST bugs.
 If a suite stalls during that repeat or a local public test run, the test
 runner stops it, names the suite and continues to the remaining checks.
 GitHub also limits the execution time of the logic job.
@@ -1128,7 +1133,7 @@ src/core/     heart3d · physio · leads12 · fsrs · vision · profile · rhyth
 src/ui/       wiggers · ecg12 · apex · pencil · heroRhythm · echo
 app/          systole.html · css/*.css          (the app, payloads as slots)
 scripts/      assemble-app · verify · build-pwa · serve · shots
-tests/        158 suites · 165 need no browser · + pwa
+tests/        158 suites · 165 in the logic job · + pwa
 docs/         BUILD · BUILD-PLAN · REFERENCE-GUIDE · reference-examples/
 ```
 
