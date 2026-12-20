@@ -35,6 +35,17 @@ const DB_NAME = 'accsap12.assets';
 const STORE = 'refimg';
 const PREFIX = 'u/';
 
+// Only a newly inserted image can be staged. Its flag and bytes are one
+// IndexedDB value, so a crash cannot leave one without the other.
+// Reference images are shared. Only the bank which started a restore
+// needs its backup confirmation held while those images are pending.
+const scope = root.BankSession ? root.BankSession.profile.scope : '';
+const staged = new Map();
+function isStaged(key) { return staged.has(key); }
+function hasStaged() {
+  for (const owner of staged.values()) if (owner === scope) return true;
+  return false;
+}
 let mem = Object.create(null);      // key -> data: URL
 let db = null;                      // null once we know there is no IndexedDB
 let opened = null;                  // the open() promise, so boot only opens once
@@ -97,7 +108,15 @@ function ready() {
       req.onsuccess = () => {
         const c = req.result;
         if (!c) return resolve(n);
-        if (typeof c.value === 'string') { mem[c.key] = c.value; n++; }
+        if (typeof c.value === 'string') {
+          staged.delete(c.key);
+          mem[c.key] = c.value;
+          n++;
+        } else if (c.value && typeof c.value.staged === 'string') {
+          staged.set(c.key, c.value.scope);
+          mem[c.key] = c.value.staged;
+          n++;
+        }
         c.continue();
       };
       req.onerror = () => resolve(n);
@@ -140,6 +159,7 @@ function write(key, dataUrl) {
 }
 
 function drop(key) {
+  staged.delete(key);
   delete mem[key];
   return open().then(d => {
     if (!d) return false;
@@ -223,17 +243,63 @@ function validateBackup(assets) {
     return [key, value];
   });
 }
+/* Read and write in the same transaction, including on retry. Another
+   window may already own an image our in-memory copy has never seen.
+   An interrupted first pass commits no partial batch. On the second pass
+   only matching staged values become ordinary images. Never delete on undo. */
+function imageBatch(d, entries, finish) {
+  return new Promise(resolve => {
+    const tx = d.transaction(STORE, 'readwrite'), store = tx.objectStore(STORE);
+    const added = new Map();
+    const abort = () => { try { tx.abort(); } catch (_) {} resolve(false); };
+    const timer = setTimeout(abort, 30000);
+    tx.onerror = tx.onabort = () => { clearTimeout(timer); resolve(false); };
+    tx.oncomplete = () => {
+      clearTimeout(timer);
+      for (const [key, value] of entries) {
+        mem[key] = value;
+        if (added.has(key)) staged.set(key, added.get(key));
+        else staged.delete(key);
+      }
+      resolve(true);
+    };
+    for (const [key, value] of entries) {
+      const read = store.get(key);
+      read.onsuccess = () => {
+        try {
+          const old = read.result;
+          if (old === value) return;
+          if (old === undefined && !finish) {
+            store.put({staged:value, scope}, key);
+            added.set(key, scope);
+          } else if (!old || old.staged !== value) abort();
+          else if (finish) store.put(value, key);
+          else added.set(key, old.scope);
+        } catch (_) { abort(); }
+      };
+    }
+  }).catch(() => false);
+}
+function finishRestore(assets) {
+  const entries = Object.entries(assets);
+  if (!entries.length) return Promise.resolve(true);
+  return track(open().then(d => d ? imageBatch(d, entries, true) : false));
+}
 async function restoreBackup(assets) {
   const entries = validateBackup(assets); // validate every asset before any write
   if (!entries.length) return true;
-  await ready();
-  // A timed-out boot must not lock every subsequent restore into memory.
+  // The batch reads its own keys. Never wait for a full-library cursor.
+  let d = await open();
   if (openState.state === 'gave up') {
     opened = null;
-    await ready();
+    d = await open();
   }
-  const stored = await Promise.all(entries.map(([key, value]) => write(key, value)));
-  return stored.every(ok => ok !== false);
+  if (!d) {
+    // Preserve the session-only fallback, but never certify it as durable.
+    for (const [key, value] of entries) if (!has(key)) mem[key] = value;
+    return false;
+  }
+  return track(imageBatch(d, entries, false));
 }
 function count() { return keys().length; }
 function bytes() {
@@ -275,7 +341,7 @@ function sweep(bodies, opts) {
     let m; re.lastIndex = 0;
     while ((m = re.exec(String(b || '')))) live[m[1]] = 1;
   }
-  const gone = keys().filter(k => k.indexOf(PREFIX) === 0 && !live[k]);
+  const gone = keys().filter(k => k.indexOf(PREFIX) === 0 && !live[k] && !isStaged(k));
   gone.forEach(drop);
   return gone.length;
 }
@@ -333,7 +399,7 @@ function imagesForHits(hits,env){
 }
 
 root.RefAssets = { ready, add, get, has, keys, count, bytes, drop, sweep, flush, pending,
-                   backup, validateBackup, restoreBackup, openInfo, OPEN_TIMEOUT_MS,
+                   backup, validateBackup, restoreBackup, finishRestore, isStaged, hasStaged, openInfo, OPEN_TIMEOUT_MS,
                    isImageName, mimeFor, hashBytes, PREFIX, src, size, figuresForHits, imagesForHits,
                    _mem: () => mem };
 

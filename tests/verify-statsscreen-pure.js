@@ -818,6 +818,7 @@ const figures = (async () => {
   /* Export and import, over a page this file stands in for: each use written down in order, the state held behind
      getters and setters as BACKUP_STATE holds the page's, and every promise settled by this file. */
   const page2 = (o = {}) => {
+    let atImages;
     const marker = o.marker||{};
     const storage={getItem:k=>marker[k]||null,setItem:(k,v)=>{marker[k]=v;},removeItem:k=>{
       if(k==='accsap12.restorePending')delete marker[k];else log.push('undo '+k);
@@ -835,7 +836,9 @@ const figures = (async () => {
       storeReady: () => { log.push('storeReady'); return Promise.resolve('ready' in o ? o.ready : {}); },
       toast: m => log.push('toast ' + m), render: () => log.push('render'), flushLog: () => log.push('flushLog'), flushInk: () => log.push('flushInk'),
       refAssets: () => ({ backup: bodies => { log.push('assets.backup ' + J(bodies)); return o.backupThrows ? Promise.reject(new Error('x')) : Promise.resolve({ assets: { a: 1 }, missing: o.missing || [] }); },
-        restoreBackup: a => { log.push('assets.restore ' + J(a)); return Promise.resolve('restored' in o ? o.restored : true); } }),
+        hasStaged: () => !!o.staged,
+        finishRestore: () => { log.push('finishImages'); return Promise.resolve(!o.finishFails); },
+        restoreBackup: a => { atImages=marker['accsap12.restorePending']; log.push('assets.restore ' + J(a)); return Promise.resolve('restored' in o ? o.restored : true); } }),
       memory: () => ({ all: () => { log.push('mem.all'); return ['m']; }, replaceAll: m => { log.push('mem.replace ' + J(m)); return 'memW'; } }),
       store: () => ({ flush: () => { log.push('flush'); return o.flush === 'never' ? new Promise(() => {}) : Promise.resolve('flush' in o ? o.flush : true); } }),
       crypto: () => ({ encrypt: (t, p) => { log.push('encrypt ' + p); return Promise.resolve({ sealed: t.length }); }, isEncrypted: d => !!(d && d.sealed),
@@ -849,7 +852,7 @@ const figures = (async () => {
       blob: (parts, opts) => { log.push('blob ' + J(opts)); return { parts }; },
       url: () => ({ createObjectURL: b => { log.push('url.create'); env.blobs.push(b); return 'blob:1'; }, revokeObjectURL: h => log.push('url.revoke ' + h) }),
       reader: () => { log.push('reader'); reader = { readAsText: f => { log.push('readAsText ' + f.name); } }; return reader; }, timers: [], blobs: [] };
-    return { env, B, st, S, log, made, doc, reader: () => reader };
+    return { env, B, st, S, log, made, doc, get atImages(){return atImages;}, reader: () => reader };
   };
   const trig = { id: 'T' };
 
@@ -918,6 +921,26 @@ const figures = (async () => {
     await load({marker},J({stats:{}}));
     ok('a successful retry clears the final section',!marker['accsap12.restorePending'],J(marker)); }
   const FULL = { v: 6, ink: { k: [2] }, notes: { k: ['m'] }, refs: [{ body: 'r' }], log: [{ q: 'y' }], chat: { t: 1 }, stats: { chStats: {}, flagged: ['f1'], extra: 5, other: 'o' }, mem: ['mm'], assets: { u: 1 } };
+  {
+    const marker={};
+    const w=await load({marker,staged:true,finishFails:true},J(FULL));
+    ok('image finalization follows record flush and a failed commit rolls records back',
+      w.log.indexOf('finishImages')>w.log.indexOf('flush')&&w.log.includes('undo accsap12.ref')&&
+      !!marker['accsap12.restorePending']&&w.S.progress===undefined);
+  }
+  const interrupted={};
+  const firstTry=await load({marker:interrupted,restored:false},J(FULL));
+  ok('an interrupted image restore marks recovery before the first image write',
+    firstTry.atImages&&firstTry.atImages.includes('images')&&!!interrupted['accsap12.restorePending']);
+  const reopened=page2({marker:interrupted});
+  await M.exportBackup(false,trig,reopened.doc,reopened.env);
+  ok('after restart an image interruption allows emergency export but no certification',
+    reopened.env.blobs.length===1&&reopened.st.pending===null);
+  await load({marker:interrupted},J({notes:{}}));
+  ok('a partial record retry leaves image recovery pending',!!interrupted['accsap12.restorePending']?.includes('images'));
+  await load({marker:interrupted},J(FULL));
+  ok('the original file clears image recovery only after a successful retry',
+    firstTry.atImages&&!interrupted['accsap12.restorePending']);
   for (const encrypted of [false, true]) {
     const marker = { 'accsap12.restorePending': 'notes' };
     const messages = [];

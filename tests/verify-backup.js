@@ -434,6 +434,74 @@ const restore = `(text) => new Promise((resolve, reject) => {
     left: JSON.stringify({ chStats: S.chStats, practice: S.practice, daily: S.daily, ink: Object.keys(INK) }) }));
   ok('with its usable statistics and its annotations', devLeft.ok === true, devLeft.left);
 
+  head('restart after staging only new reference images');
+  {
+    const ctx=await browser.newContext(),p=await ctx.newPage();
+    await boot(p);
+    const fixture=await page.evaluate(async()=>{
+      const assets={},refs=[];
+      for(const n of [1,2,3]){
+        const key=RefAssets.add(new Uint8Array([41,n]),'fixture.png');
+        assets[key]=RefAssets.get(key);
+        refs.push({id:'r'+n,body:'![test](refimg://'+key+')'});
+      }
+      return {v:6,assets,refs,notes:{}};
+    });
+    const keys=Object.keys(fixture.assets);
+    const retry=()=>p.evaluate(({fn,text})=>(new Function('return '+fn)())(text),{fn:restore,text:JSON.stringify(fixture)});
+    const reopen=async()=>{
+      await p.reload();
+      await p.waitForFunction(()=>typeof RefAssets!=='undefined'&&typeof Store!=='undefined');
+      await p.evaluate(()=>Promise.all([Store.ready(),RefAssets.ready()]));
+    };
+    await p.evaluate(async()=>{
+      RefAssets.add(new Uint8Array([41,1]),'shared.png');
+      await RefAssets.flush();
+      const put=IDBObjectStore.prototype.put;
+      window.writes=[];
+      IDBObjectStore.prototype.put=function(value,key){
+        if(this.name==='refimg'){
+          window.writes.push(key);
+          if(window.writes.length===2)throw new Error('Simulated interruption');
+        }
+        return put.apply(this,arguments);
+      };
+    });
+    await retry();
+    const writes=await p.evaluate(()=>window.writes);
+    ok('the interrupted batch attempts only the two missing images',writes.join()===keys.slice(1).join());
+    await reopen();
+    const snapshot=()=>p.evaluate(keys=>({
+      present:keys.map(k=>RefAssets.has(k)), pending:!!localStorage.getItem('accsap12.restorePending'),
+      staged:keys.filter(k=>RefAssets.isStaged&&RefAssets.isStaged(k)),
+      refs:REF.filter(r=>keys.some(k=>r.body.includes(k))).length
+    }),keys);
+    const aborted=await snapshot();
+    ok('an interrupted batch commits neither new image and keeps the shared one',
+      aborted.pending&&aborted.present.join()==='true,false,false'&&!aborted.refs);
+    await p.evaluate(()=>{
+      const stage=RefAssets.restoreBackup;
+      RefAssets.restoreBackup=async assets=>{await stage(assets);return false;};
+    });
+    await retry();
+    await reopen();
+    const staged=await snapshot();
+    ok('restart before record writes recovers only new staged images',
+      staged.pending&&!staged.refs&&staged.staged.join()===keys.slice(1).join()&&staged.present.every(Boolean));
+    await p.evaluate(()=>{Store.flush=async()=>false;});
+    await retry();
+    await reopen();
+    const failed=await snapshot();
+    ok('a failed record flush retains staged images for retry and leaves the shared copy intact',
+      failed.pending&&!failed.refs&&failed.staged.join()===keys.slice(1).join()&&failed.present.every(Boolean));
+    await retry();
+    await reopen();
+    const done=await snapshot();
+    ok('retry publishes each reference once and finishes the staged images',
+      failed.staged.length===2&&!done.pending&&!done.staged.length&&done.refs===3&&done.present.every(Boolean));
+    await ctx.close();
+  }
+
   head('reference images survive a backup on a different device');
   const exported=await page.evaluate(async()=>{
     const raw=atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXGQAAAAASUVORK5CYII=');

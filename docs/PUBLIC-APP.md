@@ -38,6 +38,20 @@ The reference library and Apex memories remain shared. Separate records
 consume space on the same device. Clearing site data can remove them all,
 including the local index used to find records set aside earlier.
 
+## Recovering an interrupted restore
+
+Keep the original backup until the restore succeeds. If Systole reports an
+incomplete restore, reopen the same bank, import the original file again
+and review the replacement preview. For an encrypted backup, enter the
+passphrase again. You can still download an emergency copy while recovery
+is pending. Systole will not count that copy as a confirmed backup.
+
+New reference images stay on this device while the app saves the records
+that cite them. A retry reuses matching images and finishes the interrupted
+work. Systole keeps pending images out of automatic cleanup, so they can
+occupy space until you retry. Existing images remain available to other
+notes. Avoid clearing site data during recovery.
+
 ## Building it
 
 ```sh
