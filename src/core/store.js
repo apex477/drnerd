@@ -67,7 +67,9 @@
 (function (root) {
 'use strict';
 
-const DB_NAME = 'accsap12.store';
+const session=root.BankSession;
+const DB_NAME = (session?session.profile.scope:'')+'accsap12.store';
+function device(){ return session?session.storage:localStorage; }
 const STORE = 'kv';
 const VERSION = 1;
 
@@ -255,7 +257,7 @@ const WHOLE_KEY = 'accsap12.store.fellback.whole';
 
 function readList(name) {
   try {
-    const raw = localStorage.getItem(name);
+    const raw = device().getItem(name);
     const a = raw ? JSON.parse(raw) : [];
     return Array.isArray(a) ? a.filter(k => typeof k === 'string') : [];
   } catch (_) { return []; }
@@ -264,8 +266,8 @@ function fellBack() { return readList(FALLBACK_KEY); }
 function wholeCopies() { return readList(WHOLE_KEY); }
 function writeList(name, a) {
   try {
-    if (a.length) localStorage.setItem(name, JSON.stringify(a));
-    else localStorage.removeItem(name);
+    if (a.length) device().setItem(name, JSON.stringify(a));
+    else device().removeItem(name);
     return true;
   } catch (_) { return false; }
 }
@@ -327,6 +329,7 @@ const wholeAtLoad = Object.create(null);
 const OPEN_TIMEOUT_MS = 4000;
 
 function open() {
+  if (session && session.profile.temporary) return Promise.resolve(null);
   if (opened) return opened;
   opened = new Promise(resolve => {
     let req, done = false;
@@ -346,8 +349,38 @@ function open() {
     };
     req.onerror = () => settle(null);
     req.onblocked = () => settle(null);
-  }).then(d => { db = d; usable = !!d; return d; });
+  }).then(async d => {
+    if (d && session && !(await identify(d))) { d.close(); d=null; }
+    db = d; usable = !!d; return d;
+  });
   return opened;
+}
+
+/* localStorage may have been evicted independently. Check the database's
+   owner before migration, mirror recovery, or any managed write. */
+function identify(d) {
+  return new Promise(resolve => {
+    let tx;
+    try { tx=d.transaction(STORE,'readwrite'); } catch (_) { return resolve(false); }
+    const kv=tx.objectStore(STORE),owner=kv.get('bankProfile');
+    let allowed=false;
+    tx.onabort=tx.onerror=()=>resolve(false);
+    tx.oncomplete=()=>resolve(allowed);
+    owner.onsuccess=()=>{
+      const p=session.profile;
+      if(owner.result && root.BankSeal.compare(owner.result,p.seal)==='match'){
+        allowed=true;
+        return;
+      }
+      const count=kv.count();
+      count.onsuccess=()=>{
+        if(!count.result || p.adopted || root.confirm('The study database has a different or unknown bank identity. Adopt it only if it belongs to this bank. Cancel to leave it untouched.')){
+          kv.put(p.seal,'bankProfile');
+          allowed=true;
+        }
+      };
+    };
+  });
 }
 
 /* A READ THAT FAILED IS NOT AN EMPTY KEY. idbRead says which it was; idbGet,
@@ -398,14 +431,14 @@ function idbPut(d, key, value) {
    last copied, and comparing strings avoids re-serialising the blob on every
    check. */
 function lsRaw(key) {
-  try { return localStorage.getItem(key); } catch (_) { return null; }
+  try { return device().getItem(key); } catch (_) { return null; }
 }
 function lsGet(key) {
-  try { const raw = localStorage.getItem(key); return raw == null ? undefined : JSON.parse(raw); }
+  try { const raw = device().getItem(key); return raw == null ? undefined : JSON.parse(raw); }
   catch (_) { return undefined; }
 }
 function lsSet(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (_) { return false; }
+  try { device().setItem(key, JSON.stringify(value)); return true; } catch (_) { return false; }
 }
 
 /* ── the mirror ─────────────────────────────────────────────────────────────
@@ -526,7 +559,7 @@ async function migrate(d) {
         /* Both copies exist and nothing stamped this one, so an earlier
            migration wrote the database and was interrupted before it cleared
            localStorage. The two are identical; finish the job. */
-        try { localStorage.removeItem(key); } catch (_) {}
+        try { device().removeItem(key); } catch (_) {}
         continue;
       }
       /* Stamped: set() wrote this to localStorage because the database would
@@ -540,14 +573,14 @@ async function migrate(d) {
       const folded = whole.indexOf(key) > -1 ? local : merge(key, already, local);
       if (!(await idbPut(d, key, folded))) continue;     // try again next launch
       if ((await idbGet(d, key)) === undefined) continue;
-      try { localStorage.removeItem(key); } catch (_) {}
+      try { device().removeItem(key); } catch (_) {}
       clearFellBack(key);
       moved.push(key);
       continue;
     }
     if (!(await idbPut(d, key, local))) continue;      // try again next launch
     if ((await idbGet(d, key)) === undefined) continue; // wrote nothing; leave the original
-    try { localStorage.removeItem(key); } catch (_) {}
+    try { device().removeItem(key); } catch (_) {}
     clearFellBack(key);
     moved.push(key);
   }
@@ -691,7 +724,7 @@ function landed(d, key) {
   return idbPut(d, key, mem[key]).then(stored => {
     if (!stored) return lsFallback(key, mem[key]);
     if (fellThisSession[key]) {
-      try { localStorage.removeItem(key); } catch (_) {}
+      try { device().removeItem(key); } catch (_) {}
       clearFellBack(key);
       delete fellThisSession[key];
     }
@@ -715,8 +748,8 @@ function lsFallback(key, value) {
   }
   if (fellBack().indexOf(key) < 0) {
     try {
-      if (prevRaw === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, prevRaw);
+      if (prevRaw === null) device().removeItem(key);
+      else device().setItem(key, prevRaw);
     } catch (_) {}
     return false;
   }

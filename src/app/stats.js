@@ -392,7 +392,7 @@ function confirmBackup(env){
   const pending=env.pending();
   if(!pending)return;
   try{
-    if(env.storage().getItem(RESTORE_KEY)){
+    if(env.storage().getItem(root.BankSession?root.BankSession.key(RESTORE_KEY):RESTORE_KEY)){
       env.setPending(null);
       env.render();
       env.toast('Restore incomplete. Keep and reimport the original backup.');
@@ -445,7 +445,7 @@ const RESTORE_KEY='accsap12.restorePending';
 const RESTORE_SECTIONS=['refs','stats','mem','ink','notes','log','chat'];
 function storageNow(env){
   try{
-    if(env.storage().getItem(RESTORE_KEY))
+    if(env.storage().getItem(root.BankSession?root.BankSession.key(RESTORE_KEY):RESTORE_KEY))
       return 'Restore incomplete. Keep your original backup and import it again before confirming a new backup.';
   }catch(_){ /* The storage status below still applies. */ }
   return storageLine(env.persisted(),env.state().lastBackup,env.now());
@@ -591,7 +591,7 @@ async function exportBackup(encrypted, trigger, doc, env){
     const state=env.state();
     const stale=['sessionTotal','sessionCorrect','sinceBackup','lastBackup'].some(k=>
       (state[k]||0)!==(stats[k]||0));
-    const text=JSON.stringify({v:6,ink:B.ink,notes:B.notes,assets,
+    const text=JSON.stringify({v:6,bankSeal:env.bankSession?env.bankSession().seal:undefined,ink:B.ink,notes:B.notes,assets,
       refs:B.refs,
       log:B.log,
       chat,stats,
@@ -692,7 +692,7 @@ async function restoreRecords(d,progress,env){
   env.toast(remaining.length?'Some sections still need recovery. Reimport the original backup.':'Annotations restored.');
 }
 // Only labels and counts reach the dialog. An empty collection still replaces local data.
-function restorePreview(d){
+function restorePreview(d,identity){
   const labels={refs:'References',stats:'Study progress',mem:'Apex memories',ink:'Ink entries',
     notes:'Note entries',log:'Review log',chat:'Chats'};
   const sections=RESTORE_SECTIONS.filter(k=>d[k]!=null).map(k=>{
@@ -701,6 +701,7 @@ function restorePreview(d){
     return labels[k]+' ('+count+unit+')';
   });
   const lines=['Restore this backup?'];
+  if(identity==='unknown')lines.push('Bank origin unknown. Continue only to adopt these records for this bank.');
   if(sections.length)lines.push('', 'Replace these sections on this device? Empty sections can clear existing data.', ...sections);
   if(d.assets!=null)lines.push('', 'Images ('+Object.keys(d.assets).length+') to import');
   return lines.join('\n');
@@ -730,7 +731,12 @@ function importBackup(trigger, doc, env){
         }
         const progress=env.validate(d);
         if(!(await env.storeReady())){ env.toast('Storage is not responding, so nothing was restored. Reload and try again.'); return; }
-        if(!doc.defaultView.confirm(restorePreview(d)))return;
+        const identity=env.bankSession?root.BankSeal.compare(d.bankSeal,env.bankSession().seal):'unknown';
+        if(identity==='mismatch'){
+          env.toast('This backup belongs to a different bank. Open the original bank to restore it. Nothing changed.');
+          return;
+        }
+        if(!doc.defaultView.confirm(restorePreview(d,identity)))return;
         B.pending=null;
         if(d.assets!=null&&!await env.refAssets().restoreBackup(d.assets)){
           env.toast('Images could not be saved. Keep the original backup and retry. No records were replaced.');

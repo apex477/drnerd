@@ -12,6 +12,32 @@ decisions (9 December 2026):
 - **Google Play first**, as a Trusted Web Activity around the public site.
   The App Store comes later and needs a Mac.
 
+## Keeping study records separate
+
+Back up your work before changing banks. Keep the original bank file too.
+A study backup contains your records and a bank identifier, so you still
+need the bank itself. Store the backup privately, preferably encrypted.
+
+When you open a bank, Systole compares a sample of its questions with
+fingerprints saved on this device. Renaming a file alone does not change
+a match. A small correction can still match under the same bank ID.
+Sampling helps prevent accidental mix-ups but cannot prove that every
+question is identical.
+
+- Choose **Start fresh** to keep old progress, chat, notes, ink, review
+  history and exam sessions separate. To get them back, reopen the original
+  bank on this device and confirm the return to its saved records.
+- To reuse records after a larger revision, decline the fresh start and
+  confirm adoption only if you know these are the same questions. Systole
+  records that choice as an adoption. Cancel both prompts to stop.
+- Older records and backups may have no bank identity. Confirm their origin
+  before adopting them. Restore a backup with a different identity in the
+  original bank.
+
+The reference library and Apex memories remain shared. Separate records
+consume space on the same device. Clearing site data can remove them all,
+including the local index used to find records set aside earlier.
+
 ## Building it
 
 ```sh

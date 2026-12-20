@@ -122,6 +122,29 @@ const CSV = 'ID,Category,Question,Option A,Option B,Option C,Correct Answer,Expl
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 
+  head('bank identity follows content, never a file name alone');
+  {
+    const host=load('bankseal.js'),seal=host.BankSeal,values=new Map();
+    host.localStorage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)};
+    const qs=Array.from({length:32},(_,i)=>({id:'item-'+i,s:'Fixture   '+i,o:[{t:'A'},{t:'B'}],ci:0}));
+    const bank={id:'one'},original=seal.make(bank,qs);
+    const renamed=seal.make({id:'two'},qs.slice().reverse().map(q=>({...q,s:q.s.replace(/ +/,'\n')})));
+    ok('order, spacing and filename changes preserve the match',seal.compare(original,renamed)==='match');
+    ok('samples have no question text',original.samples.length===32&&!J(original).includes('Fixture'));
+    const revised=qs.map((q,i)=>i===1?{...q,ci:1}:q);
+    ok('a corrected answer is compatible with the original bank',seal.compare(original,seal.make(bank,revised))==='match');
+    const other=qs.map(q=>({...q,s:'Other '+q.id}));
+    ok('same ids and name with different stems are a mismatch',seal.compare(original,seal.make(bank,other))==='mismatch');
+    ok('old backups have unknown origin',seal.compare(undefined,original)==='unknown');
+    host.confirm=()=>false;
+    values.set('accsap12.chat','{}');
+    ok('declining both legacy choices writes nothing',seal.plan(original)===null&&values.size===1);
+    let replies=[false,true];
+    host.confirm=()=>replies.shift();
+    const adopted=seal.start(bank,qs);
+    ok('explicit legacy adoption is recorded as unverified',adopted.profile.adopted===true&&values.get('accsap12.chat')==='{}');
+  }
+
   head('the module can be inlined in the page');
   {
     const src = fs.readFileSync(path.join(ROOT, 'src', 'core', 'bankimport.js'), 'utf8');
