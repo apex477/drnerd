@@ -198,6 +198,62 @@ head('release inventory, checked independently of the upload tree');
     !publicTarget('study-demo', path.join(ROOT, 'dist'), 'study-demo') && !publicTarget('study-demo', upload, ''));
 }
 
+/* Probe both legacy ways of running an optimizer. Neither a configured CLI
+   nor an npm launcher may run while packaging a model. */
+{
+  const master = path.join(TMP, 'oversized.glb');
+  const output = path.join(TMP, 'prepared.glb');
+  const marker = path.join(TMP, 'called');
+  const stub = path.join(TMP, 'optimizer.js');
+  const model = triangles => {
+    const json = Buffer.from(JSON.stringify({ meshes: [{ primitives: [{ indices: 0 }] }], accessors: [{ count: triangles * 3 }] }));
+    const header = Buffer.alloc(20);
+    header.write('glTF'); header.writeUInt32LE(2, 4); header.writeUInt32LE(20 + json.length, 8);
+    header.writeUInt32LE(json.length, 12); header.write('JSON', 16);
+    return Buffer.concat([header, json]);
+  };
+  fs.writeFileSync(master, model(90001));
+  fs.writeFileSync(stub, "require('fs').writeFileSync(process.env.PROBE, 'called');");
+  const run = (args, cli) => spawnSync(process.execPath, args, {
+    cwd: ROOT, encoding: 'utf8', env: { ...process.env, PROBE: marker, npm_execpath: stub, SYSTOLE_GLTF_CLI: cli }
+  });
+  for (const cli of ['', stub]) {
+    fs.rmSync(marker, { force: true });
+    const result = run(['-e', "require('./scripts/medical-asset').loadMedicalAsset(process.argv[1])", master], cli);
+    ok('oversized packaging refuses before invoking ' + (cli ? 'the configured CLI' : 'npm'),
+       result.status === 1 && /tools\/prepare-heart\.js/.test(result.stderr) && !fs.existsSync(marker));
+  }
+  const prep = path.join(ROOT, 'tools', 'prepare-heart.js');
+  const copy = path.join(TMP, 'tools', 'prepare-heart.js');
+  if (fs.existsSync(prep)) {
+    fs.mkdirSync(path.dirname(copy), { recursive: true });
+    fs.copyFileSync(prep, copy);
+    fs.mkdirSync(path.join(TMP, 'scripts'));
+    fs.copyFileSync(path.join(ROOT, 'scripts', 'medical-asset.js'), path.join(TMP, 'scripts', 'medical-asset.js'));
+  }
+  fs.rmSync(marker, { force: true });
+  const prepare = () => run([copy, master, output], stub);
+  const absent = prepare();
+  ok('preparation requires its own install and ignores ambient executables',
+     absent.status === 1 && /npm ci --prefix/.test(absent.stderr) && !fs.existsSync(marker));
+  const bin = path.join(TMP, 'tools', 'model-prep', 'node_modules', '@gltf-transform', 'cli', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.join(bin, 'cli.js');
+  fs.writeFileSync(fake, "require('fs').copyFileSync(process.argv[3], process.argv[4]);");
+  const oversized = prepare();
+  ok('preparation checks the optimized output before publishing it',
+     oversized.status === 1 && /exceeds/.test(oversized.stderr) && !fs.existsSync(output));
+  const small = model(42);
+  fs.writeFileSync(fake, "require('fs').writeFileSync(process.argv[4], Buffer.from('" + small.toString('base64') + "', 'base64'));");
+  const good = prepare();
+  ok('explicit preparation accepts a fitting result and preserves the original',
+     good.status === 0 && fs.readFileSync(output).equals(small) && fs.readFileSync(master).equals(model(90001)));
+  fs.writeFileSync(output, 'keep');
+  const existing = prepare();
+  ok('preparation cannot overwrite an existing destination',
+     existing.status === 1 && /already exists/.test(existing.stderr) && fs.readFileSync(output, 'utf8') === 'keep');
+}
+
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

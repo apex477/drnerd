@@ -556,6 +556,16 @@ head('the tools the suites need are pinned, and named before they are missed');
        (pkgs['node_modules/playwright-core'] || {}).version || 'not in the lockfile');
   }
 
+  // The optional optimizer has its own npm prefix. Review registry signatures
+  // and tarball digests on upgrades before accepting a new tree fingerprint.
+  const prep = path.join(ROOT, 'tools', 'model-prep');
+  const manifest = JSON.parse(fs.readFileSync(path.join(prep, 'package.json'), 'utf8'));
+  const tools = JSON.parse(fs.readFileSync(path.join(prep, 'package-lock.json'), 'utf8'));
+  const hash = require('node:crypto').createHash('sha256')
+    .update(JSON.stringify([manifest, tools])).digest('hex');
+  ok('the separately installed model preparation tree matches its reviewed lock and manifest',
+     hash === 'f2d2d869a4c88018b4914f1cb88cec6f5368e602bd560cd520c3644e69f33a48');
+
   /* NOTHING ELSE IS INSTALLED FOR THE TESTS. chai and mocha were added once
      and no suite loaded either (the suites carry their own ok()), yet `npm ci`
      fetched their 26 packages in each CI job that installs, the self-hosted

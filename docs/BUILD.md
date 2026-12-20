@@ -15,21 +15,25 @@ The split PWA includes the optimized mechanical hero from
 `assets/medical-heart/heart.glb`. A normal `npm run pwa` uses only local assets.
 For an anatomical-only split build, use `SYSTOLE_HERO_GLB= npm run pwa`.
 
-To regenerate the web model from the project's R2 original, keep the original
-GLB under `source/` and keep the Blender archive as the editable master.
+A custom GLB that fits the 3 MiB and 90,000 triangle limits still works
+directly. An oversized model stops packaging before the split build replaces
+`dist/`. Neither build runs an optimizer or uses `SYSTOLE_GLTF_CLI`.
+
+To prepare an oversized model, keep the original under `source/` and the
+Blender archive as the editable master. Install the optional tools once in
+their separate directory. Use a trusted local model and a new output name.
+The preparation command can run offline after installation.
 
 ```bash
-SYSTOLE_HERO_GLB=source/medical-original.glb npm run pwa
+npm ci --prefix tools/model-prep --ignore-scripts --no-audit --no-fund
+node tools/prepare-heart.js source/medical-original.glb source/medical-web.glb
+SYSTOLE_HERO_GLB=source/medical-web.glb npm run pwa
 ```
 
-The packager measures the model before replacing `dist/`. For an override over
-3 MiB or 90,000 triangles, it runs glTF Transform CLI 4.4.0 through npm to
-simplify and join the geometry, quantize its vertices, and resize the original
-texture to at most 2048 pixels per side. The bundled viewer reads quantized
-vertices directly. The model retains the artist's credit and is packaged at
-`dist/content/medical-heart-*.glb`. To prepare an oversized source offline,
-set `SYSTOLE_GLTF_CLI` to an installed `@gltf-transform/cli/bin/cli.js`
-(version 4.4.0).
+The separate lock pins glTF Transform CLI 4.4.0 and its dependencies. Preparation
+simplifies geometry, quantizes vertices and resizes textures to at most 2048
+pixels per side. Check the model, moving parts and artist credit before release.
+Keep local overrides outside the public build, which always uses the bundled model.
 
 The split build packages the model and viewer as same-origin assets and opens the
 anatomical heart when the model cannot load. The single file carries the same
