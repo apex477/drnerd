@@ -532,6 +532,18 @@ const checkAccess = accessVerifier(url => fetch(url));
 
 /* The daily table is made once per binding in an isolate, as the rate table is, not on every generation. */
 const dailyReady = new WeakMap();
+/* ONE ROW PER IDENTITY, rewritten when its UTC day passes and never removed here. How long a row may stay is the
+   owner's decision (roadmap T07) and is not made in this file: DAILY_SWEEP is the statement a sweep would run, given
+   the first day to keep, and nothing here runs it. scripts/daily-retention.js holds the experiment and
+   tests/verify-dailyretention-pure.js runs these statements, by dailyStatements(), against local SQLite. */
+const DAILY_TABLE = 'CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)';
+const DAILY_COUNT = 'INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
+  'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
+  'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n';
+const DAILY_SWEEP = 'DELETE FROM apex_daily WHERE day < ?1';
+export function dailyStatements() {
+  return { table: DAILY_TABLE, count: DAILY_COUNT, sweep: DAILY_SWEEP };
+}
 
 export async function handleApex(request, env, fetchImpl, verifyAccess) {
   const doFetch = fetchImpl || fetch;
@@ -708,14 +720,12 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
       const db = env.APEX_DB;
       const day = Math.floor(Date.now() / 86400000);
       if (!dailyReady.has(db)) {
-        const setup = db.prepare('CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)').run();
+        const setup = db.prepare(DAILY_TABLE).run();
         // Share an in-flight creation too. A transient failure must allow a retry.
         dailyReady.set(db, Promise.resolve(setup).catch(error => { dailyReady.delete(db); throw error; }));
       }
       await dailyReady.get(db);
-      const row = await db.prepare('INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
-        'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
-        'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n')
+      const row = await db.prepare(DAILY_COUNT)
         .bind(identity ? identity.trim().toLowerCase() : 'ip:' + who, day, limit).first();
       if (!row) return fail(429, DAILY_CAP);
     } catch (_) { return fail(503, COUNTER_DOWN); }

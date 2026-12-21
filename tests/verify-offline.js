@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+'use strict';
+/*
+ * Offline readiness in a real browser: the public build's own worker, installed, refused, saved again, closed and
+ * opened with the server gone, upgraded under the page, and reconnected (roadmap T22).
+ *
+ *   node tests/verify-offline.js            (SYSTOLE_ENGINE=webkit for WebKit)
+ *
+ * Builds the public app (scripts/build-public.js) into a scratch folder under build/ and serves it from a loopback
+ * server this suite can hold a file on, refuse a file on, and stop. The bank is the invented sample package the build
+ * writes beside it, imported through the real picker into the real IndexedDB of a persistent profile in a scratch
+ * folder, so closing the browser and opening it again keeps what a device keeps. Never a real profile.
+ *
+ * WHAT IT HOLDS THE APP TO, in Settings' "Offline use" row (src/app/settings.js offlineState):
+ *   · while the first install waits on a file it needs, it says so, and a controller is not called "offline";
+ *   · an install that was refused a file it needs is not ready, and the app still opens and studies;
+ *   · "Save for offline again" finishes the install once the file is there; missing artwork leaves it ready;
+ *   · closed and opened with the server stopped, the app opens on its imported bank and is ready, offline now;
+ *   · a worker of another build does not certify this page; restoring the build's worker makes it ready again;
+ *   · and connection is its own row, which follows the browser.
+ * The pure verdicts and the worker's report are tests/verify-offlineready-pure.js. A refused or blocked IndexedDB
+ * never reaching the import screen is tests/verify-bankstore.js.
+ */
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const { launchOptions, engineName } = require('./_engine.js');
+const { booted, resolved } = require('./_render.js');
+
+let passed = 0, failed = 0;
+const ok = (label, cond, detail = '') => {
+  cond ? passed++ : failed++;
+  console.log((cond ? '  PASS  ' : '  FAIL  ') + label + (detail ? '  → ' + detail : ''));
+};
+const head = t => console.log('\n── ' + t + ' ──');
+const ROOT = path.join(__dirname, '..');
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.svg': 'image/svg+xml' };
+
+/* The deploy, served from loopback. rules: a path → 'hold' (answered when released), a status, or a body to serve in
+   the file's place. down() stops listening and drops every open connection, which is what offline is to a page. */
+function host(dist) {
+  const rules = new Map(), held = [], sockets = new Set();
+  let port = 0;
+  const srv = http.createServer((req, res) => {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const rule = rules.get(p);
+    if (rule === 'hold') { held.push({ p, res }); return; }
+    if (typeof rule === 'number') { res.writeHead(rule); return res.end(); }
+    const file = path.join(dist, p);
+    if (!file.startsWith(dist + path.sep) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.end(typeof rule === 'string' ? rule : fs.readFileSync(file));
+  });
+  srv.on('connection', s => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
+  return {
+    rules, held,
+    up: () => new Promise(r => srv.listen(port, '127.0.0.1', () => { port = srv.address().port; r('http://127.0.0.1:' + port + '/'); })),
+    down: () => new Promise(r => { srv.close(() => r()); for (const s of sockets) s.destroy(); }),
+    release: status => { for (const h of held.splice(0)) { h.res.writeHead(status); h.res.end(); } },
+  };
+}
+
+/* Settings' rows, once the offline row has its verdict. The wait is a precondition: what is there is reported. */
+async function offlineRow(pg) {
+  for (let i = 0; ; i++) {
+    try { return await readOfflineRow(pg); }
+    catch (e) { if (i >= 2 || !/context was destroyed|navigat/i.test(e.message)) throw e; await pg.waitForLoadState('load').catch(() => null); await booted(pg); }
+  }
+}
+async function readOfflineRow(pg) {
+  await pg.evaluate(() => { if (document.getElementById('generalSettings')) closeSettings(); openSettings(); });
+  await pg.waitForFunction(() => { const c = document.getElementById('settingsOffline'); return c && c.dataset.state; }, null, { timeout: 15000 }).catch(() => null);
+  return pg.evaluate(() => {
+    const rows = Object.fromEntries([...document.querySelectorAll('#settingsDevice > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd')]));
+    const c = document.getElementById('settingsOffline'), act = document.getElementById('settingsOfflineAct');
+    return { state: c ? c.dataset.state || '' : 'no row', text: c ? c.textContent : '', action: act ? act.textContent : '',
+             running: rows['Running as'] ? rows['Running as'].textContent : '', connection: rows['Connection'] ? rows['Connection'].textContent : '' };
+  });
+}
+/* The registration has stopped installing: a worker is active, or the install was refused and nothing is left installing. */
+const installSettled = pg => resolved(pg, () => navigator.serviceWorker.getRegistration().then(r => !!r && !r.installing && !r.waiting),
+  null, { timeout: 30000, interval: 250 }).catch(() => null);
+const workerBuild = pg => pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => new Promise(done => {
+  if (!r || !r.active) return done(null);
+  const ch = new MessageChannel(); const t = setTimeout(() => done(null), 3000);
+  ch.port1.onmessage = ev => { clearTimeout(t); done(ev.data && ev.data.build); };
+  r.active.postMessage({ type: 'systole-offline' }, [ch.port2]);
+})));
+
+/* Until the active worker reports build b. An update's controllerchange reloads the page once (the loader's guard),
+   which destroys any evaluate in flight: that is the app working, so the poll waits through it. */
+async function untilWorker(pg, b) {
+  const end = Date.now() + 30000;
+  while (Date.now() < end) {
+    const now = await workerBuild(pg).catch(() => undefined);
+    if (now === b) return true;
+    await pg.waitForTimeout(500);
+  }
+  return false;
+}
+
+(async () => {
+  const { buildPublic } = require('../scripts/build-public.js');
+  fs.mkdirSync(path.join(ROOT, 'build'), { recursive: true });
+  const scratch = fs.mkdtempSync(path.join(ROOT, 'build', 'offline-'));
+  const profile = fs.mkdtempSync(path.join(scratch, 'profile-'));
+  const playwright = require('playwright');
+  let ctx = null;
+  try {
+    const out = path.join(scratch, 'public');
+    buildPublic(out, []);
+    const dist = path.join(out, 'dist');
+    const sw = fs.readFileSync(path.join(dist, 'sw.js'), 'utf8');
+    const build = /const BUILD_ID\s*=\s*'([0-9a-f]{16})'/.exec(sw)[1];
+    /* A file the install must store and the first screen does not wait on: the figure viewer's library. */
+    const needed = '/' + /["'](vendor\/photoswipe-[0-9a-f]{12}\.js)["']/.exec(sw)[1];
+    const server = host(dist);
+    const url = await server.up();
+    const open = async () => {
+      ctx = await playwright[engineName()].launchPersistentContext(profile, launchOptions({ viewport: { width: 1180, height: 820 } }));
+      return ctx.pages()[0] || ctx.newPage();
+    };
+
+    head('the first install, before it has stored what the app needs');
+    server.rules.set(needed, 'hold');
+    server.rules.set('/icons/icon-192.png', 404);
+    let pg = await open();
+    await pg.goto(url);
+    await pg.waitForSelector('#bankImport', { timeout: 20000 }).catch(() => null);
+    await pg.setInputFiles('#bankFile', path.join(out, 'public-sample-content.zip'));
+    await booted(pg);
+    ok('the imported bank opens the app while the install still waits', await pg.evaluate(() => typeof TOTAL_Q !== 'undefined' && TOTAL_Q > 0));
+    await pg.waitForFunction(n => n > 0, server.held.length, { timeout: 15000 }).catch(() => null);
+    const waiting = await offlineRow(pg);
+    ok('while it installs, Settings says it is saving, not that it is offline', waiting.state === 'pending' && /Saving/.test(waiting.text) && !/offline/i.test(waiting.running), JSON.stringify(waiting));
+    ok('connection is its own row', waiting.connection === 'Online', waiting.connection);
+    server.release(503);
+    await installSettled(pg);
+    const refused = await offlineRow(pg);
+    ok('an install refused a file it needs is not ready, and offers to save again', refused.state === 'pending' && refused.action === 'Save for offline again', JSON.stringify(refused));
+    ok('and the app still studies on its bank', await pg.evaluate(() => ALL_Q.length > 0 && !document.getElementById('bankRecovery')));
+
+    head('saving again finishes the install; missing artwork leaves it ready');
+    server.rules.delete(needed);
+    await pg.click('#settingsOfflineAct');
+    await pg.waitForFunction(() => { const c = document.getElementById('settingsOffline'); return c && c.dataset.state === 'ready'; }, null, { timeout: 40000 }).catch(() => null);
+    const saved = await offlineRow(pg);
+    ok('"Save for offline again" stores what was refused, and Settings says ready', saved.state === 'ready' && !saved.action, JSON.stringify(saved));
+    ok('the icon that never came is named as artwork, and study is unaffected', /artwork/i.test(saved.text), saved.text);
+    ok('the worker it asked is this build\'s', await workerBuild(pg) === build);
+
+    head('closed, and opened again with the server gone');
+    await ctx.close(); ctx = null;
+    await server.down();
+    /* Offline is the stopped server: nothing answers on that port. The browser's own offline flag is set only once
+       the page is open, for the Connection row: set before the launch, Playwright's WebKit refused the navigation the
+       worker would have answered, a condition of the emulation that a stopped server does not need. */
+    pg = await open();
+    await pg.goto(url).catch(() => null);
+    await booted(pg, { timeout: 30000 }).catch(() => null);
+    ok('the app opens offline on the bank it imported', await pg.evaluate(() => typeof TOTAL_Q !== 'undefined' && TOTAL_Q > 0 && !document.getElementById('bankImport')).catch(() => false));
+    await ctx.setOffline(true);
+    const away = await offlineRow(pg);
+    ok('Settings says ready, from what is stored', away.state === 'ready', JSON.stringify(away));
+    ok('and connection says offline now, apart from readiness', away.connection === 'Offline now', away.connection);
+
+    head('a worker of another build does not certify this page');
+    await ctx.setOffline(false);
+    await server.up();
+    const other = 'f'.repeat(16) === build ? 'e'.repeat(16) : 'f'.repeat(16);
+    server.rules.set('/sw.js', sw.replace("const BUILD_ID  = '" + build + "'", "const BUILD_ID  = '" + other + "'"));
+    await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
+    const took = await untilWorker(pg, other);
+    await pg.waitForLoadState('load').catch(() => null);
+    await booted(pg);
+    const stale = await offlineRow(pg);
+    ok('the worker took the update', took);
+    ok('its caches do not make this page ready: Settings says an update is being saved', stale.state === 'stale' && stale.action === 'Reopen Systole', JSON.stringify(stale));
+
+    head('reconnected, the build\'s own worker makes it ready again');
+    server.rules.delete('/sw.js');
+    server.rules.delete('/icons/icon-192.png');
+    await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
+    ok('the build\'s own worker comes back', await untilWorker(pg, build));
+    await pg.waitForLoadState('load').catch(() => null);
+    await booted(pg);
+    const back = await offlineRow(pg);
+    ok('ready again, online, with the artwork now saved', back.state === 'ready' && back.connection === 'Online' && !/artwork/i.test(back.text), JSON.stringify(back));
+    await ctx.close(); ctx = null;
+    await server.down();
+  } finally {
+    if (ctx) await ctx.close().catch(() => {});
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+  console.log(`\n${passed} passed, ${failed} failed  (${engineName()})`);
+  process.exit(failed || !passed ? 1 : 0);
+})().catch(e => { console.error('FAIL  the suite threw: ' + e.message); process.exit(1); });

@@ -81,17 +81,96 @@ function buildStamp(){
   return window.SYSTOLE_BUILD||null;
 }
 
+/* WHETHER THIS BUILD OPENS WITHOUT A CONNECTION, from what is stored, not from a controller (roadmap T22). A controller
+   says some worker answers this page: not that it is this build's, that its install stored what the app needs to start,
+   or that a bank is on the device. The facts: file (a single file), sw (the browser has service workers), failed (the
+   name of a rejected registration, from the loader), active and installing (the registration's workers), worker (its
+   report, null when it did not answer: build, required and missing, optional and optionalMissing, figures cached), page
+   (this page's build), bank ('shipped' in the split build, 'imported' from IndexedDB, else 'none') and figuresTotal.
+   Connection is not among them: being offline now says nothing about what is stored. */
+function offlineState(f){
+  if(f.file) return {state:'single-file',text:'Everything is in this file, so it opens without a connection.'};
+  if(!f.sw) return {state:'unsupported',text:'This browser cannot keep Systole for offline use.'};
+  if(f.failed) return {state:'failed',text:'Offline use could not be set up in this browser ('+f.failed+').',action:'retry'};
+  if(!f.active) return f.installing?{state:'pending',text:'Saving Systole for offline use…',action:'check'}
+    :{state:'pending',text:'Not saved for offline use yet.',action:'retry'};
+  const w=f.worker;
+  if(!w) return {state:'unknown',text:'Could not check what is saved for offline use.',action:'check'};
+  if(!f.page||w.build!==f.page) return {state:'stale',text:'An update is being saved. Close Systole and open it again to finish.',action:'reload'};
+  if(w.missing>0) return {state:'incomplete',text:w.missing+' of '+w.required+' files Systole needs offline are not saved yet.',action:'retry'};
+  if(f.bank==='none') return {state:'no-bank',text:'Saved for offline use, but no question bank is on this device.'};
+  const more=[];
+  if(f.bank==='shipped'&&f.figuresTotal>w.figures) more.push(w.figures+' of '+f.figuresTotal+' figures saved; the rest need a connection');
+  if(w.optionalMissing>0) more.push('some artwork is not saved yet');
+  return {state:'ready',text:'Ready to study offline.'+(more.length?' '+more.join('; ').replace(/^./,c=>c.toUpperCase())+'.':'')};
+}
+
+/* The facts offlineState reads, from this page and its worker. Asked only while Settings is open, and the worker only
+   looks its entries up: nothing goes to the network. */
+function askWorker(target,ms){
+  return new Promise(done=>{
+    let ch;try{ch=new MessageChannel();}catch(_){return done(null);}
+    const t=setTimeout(()=>done(null),ms);
+    ch.port1.onmessage=ev=>{clearTimeout(t);done(ev.data&&!ev.data.error?ev.data:null);};
+    try{target.postMessage({type:'systole-offline'},[ch.port2]);}catch(_){clearTimeout(t);done(null);}
+  });
+}
+async function offlineFacts(){
+  /* The loader's build, which its worker and app.js carry: not the comment buildStamp() reads first, which is the
+     assembled shell's own digest (scripts/stamp.js) and never equals the worker's. */
+  const pb=window.SYSTOLE_BUILD, b=window.SYSTOLE_BANK, sw=navigator.serviceWorker;
+  const f={file:location.protocol==='file:',sw:!!sw,failed:window.SYSTOLE_SW_FAILED||'',active:false,installing:false,worker:null,
+    page:(pb&&pb.build)||'',bank:b&&b.source==='imported'?'imported':(window.SPLIT_BUILD?'shipped':'none'),figuresTotal:0};
+  if(f.bank==='shipped'&&window.IMGS){const u={};Object.keys(window.IMGS).forEach(k=>(window.IMGS[k]||[]).forEach(x=>{u[x]=1;}));f.figuresTotal=Object.keys(u).length;}
+  if(f.file||!sw||f.failed) return f;
+  const reg=await sw.getRegistration().catch(()=>null);
+  if(!reg) return f;
+  f.installing=!!(reg.installing||reg.waiting);f.active=!!reg.active;
+  if(reg.active) f.worker=await askWorker(reg.active,3000);
+  return f;
+}
+/* Save again: register, ask for the worker again, and wait for that install to end. An install that refused a file
+   left no worker, so the browser installs afresh rather than comparing with it. */
+async function retryOffline(){
+  const sw=navigator.serviceWorker;if(!sw)return;
+  try{
+    const reg=await sw.register('sw.js');window.SYSTOLE_SW_FAILED='';
+    await reg.update().catch(()=>{});
+    const w=reg.installing||reg.waiting;
+    if(w) await new Promise(done=>{const t=setTimeout(done,30000);
+      w.addEventListener('statechange',()=>{if(w.state==='activated'||w.state==='redundant'){clearTimeout(t);done();}});});
+  }catch(err){window.SYSTOLE_SW_FAILED=(err&&err.name)||'Error';}
+}
+function settingsOffline(env){
+  const cell=document.getElementById('settingsOffline');if(!cell)return Promise.resolve();
+  return offlineFacts().then(offlineState,()=>({state:'unknown',text:'Could not check what is saved for offline use.',action:'check'})).then(v=>{
+    if(!cell.isConnected)return;
+    cell.dataset.state=v.state;cell.textContent=v.text;
+    if(!v.action)return;
+    const label={retry:'Save for offline again',check:'Check again',reload:'Reopen Systole'}[v.action];
+    const btn=document.createElement('button');btn.type='button';btn.className='btn';btn.id='settingsOfflineAct';btn.textContent=label;
+    btn.onclick=()=>{
+      if(v.action==='reload'){location.reload();return;}
+      btn.disabled=true;cell.textContent='Checking…';
+      (v.action==='retry'?retryOffline():Promise.resolve()).then(()=>settingsOffline(env));
+    };
+    cell.append(' ',btn);
+  });
+}
+
 function settingsDevice(env){
   const e=env.e;
   const box=document.getElementById('settingsDevice');if(!box)return;
   const st=env.buildStamp(), installed=document.documentElement.classList.contains('installed');
-  const kind=navigator.serviceWorker?.controller?(installed?'Home Screen app, offline':'Web app in a browser tab, offline'):(location.protocol==='file:'?'Single file':(installed?'Home Screen app':'Browser tab'));
+  const kind=location.protocol==='file:'?'Single file':(installed?'Home Screen app':'Browser tab');
   const row=(k,v,id)=>`<div><dt>${k}</dt><dd${id?` id="${id}"`:''}>${e(String(v))}</dd></div>`;
   box.innerHTML=row('Systole',st?(st.release?'Release '+st.release:'Build '+st.build):'Development build')+
     (st?row('Build',st.build+' · commit '+st.commit):'')+row('Running as',kind)+
+    row('Offline use','checking…','settingsOffline')+row('Connection',navigator.onLine===false?'Offline now':'Online','settingsConnection')+
     row('Question bank',(env.BANK()&&env.BANK().name?env.BANK().name+' · ':'')+env.TOTAL_Q()+' questions in '+env.CHAPTERS().length+' chapters')+
     row('Storage',env.storageLine())+row('Space used','measuring…','settingsSpace')+
-    row('Screen',Math.round(innerWidth)+' × '+Math.round(innerHeight)+' points at '+(devicePixelRatio||1)+'×'+(navigator.onLine===false?' · offline now':''));
+    row('Screen',Math.round(innerWidth)+' × '+Math.round(innerHeight)+' points at '+(devicePixelRatio||1)+'×');
+  settingsOffline(env);
   const mb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.max(0.1,n/1e6).toFixed(1)+' MB';
   const space=document.getElementById('settingsSpace');
   if(navigator.storage?.estimate) navigator.storage.estimate().then(x=>{ if(space?.isConnected) space.textContent=mb(x.usage||0)+' of '+mb(x.quota||0)+' this browser allows'; }).catch(()=>{ if(space) space.textContent='not reported by this browser'; });
@@ -284,5 +363,5 @@ function setApexGrounded(want,env){
 
 function apexOpensFull(env){ try{ return localStorage.getItem(env.APEX_OPENS())==='full'; }catch(_){ return false; } }
 
-root.SettingsScreen = { readWidthHtml, readSizeHtml, updateDisplaySetting, syncSettingsControls, setHeartModel, setHomeWallpaper, setHeartMotion, buildStamp, settingsDevice, settingsSpy, refreshSettingsThemes, closeSettings, settingsApex, resetDisplaySettings, settingsJump, openSettings, aiSettings, setApexOpens, setApexGrounded, apexOpensFull };
+root.SettingsScreen = { offlineState, readWidthHtml, readSizeHtml, updateDisplaySetting, syncSettingsControls, setHeartModel, setHomeWallpaper, setHeartMotion, buildStamp, settingsDevice, settingsSpy, refreshSettingsThemes, closeSettings, settingsApex, resetDisplaySettings, settingsJump, openSettings, aiSettings, setApexOpens, setApexGrounded, apexOpensFull };
 })(typeof window !== 'undefined' ? window : this);

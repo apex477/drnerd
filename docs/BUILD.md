@@ -328,6 +328,48 @@ second so there is one spelling of the path to the gate.
 a wrapper that swallowed a `NOT CERTIFIED` would be the overclaim the gate
 exists to prevent, arriving through the convenience alias.
 
+### Release evidence by target
+
+The gate says what it measured, not whether that is the release in hand.
+`scripts/release-evidence.js` judges a record of the evidence against the
+release it is meant to certify, and runs nothing, reads no export and needs
+no credential:
+
+```sh
+node scripts/release-evidence.js evidence.json --target private --project systole --sha <full commit>
+node scripts/release-evidence.js --dry-run     # the invented cases in tests/fixtures/release-evidence.json
+```
+
+It answers with the gate's three outcomes. **NOT CERTIFIED** covers a record
+for another target, project or commit, a dirty build, a failed job or stage,
+a shipped file not hashed, or a public run that read the private export or a
+private credential. **INCOMPLETE** covers a required job or stage that is
+missing or skipped, unknown coverage or provenance, and no known-good version
+to roll back to. **CERTIFIED** means none of those. A public pass never
+certifies a private release: it is for another target, and it has none of
+the private stages.
+
+The checklist for each target, as the command prints it:
+
+| | Public | Private |
+|---|---|---|
+| Project | the reviewed public project, never `systole` | `systole` |
+| Commit | the full candidate SHA, with the CI run on it: `syntax`, `logic`, `build-guard` and `browser-done` each a success | the same |
+| Build identity | the id the shipped files carry, the commit it was made from, made clean | the same |
+| Provenance | the SHA-256 of `public-inventory.json` | the source digest and dist root from `build/release-report.md` |
+| Coverage | every shipped file listed and hashed, and nothing found unlisted | the same |
+| Stages | `leakguard`, `build-public`, `check-target` | the gate's steps, each PASS |
+| Inputs | no private export, no private credential | the export, on the owner's machine only |
+| Rollback | a known-good commit and build id, and the package schema each reads | the same |
+
+To roll back, build the known-good commit in a clean worktree, confirm its
+build id, and deploy it to the same project as a new deployment. Do not
+clear site data, caches or IndexedDB: banks and study progress stay on each
+device, and the worker replaces only its own caches. When the package
+schema differs, a package made for the newer code is refused by the older
+code, so say so before rolling back.
+`tests/verify-releaseevidence-pure.js` holds the command to each case.
+
 ### The suites on their own
 
 Without the export, `npm test` runs every suite CI runs: the pure-Node ones,
@@ -798,7 +840,7 @@ checks over HTTP. Those extra synthetic split-build checks have their own
 results. The published count uses the split build measured from the licensed
 bank, and synthetic runs cannot write the recorded counts.
 
-`syntax` parses source and lists suites. CI runs the 168 suites in the logic job
+`syntax` parses source and lists suites. CI runs the 171 suites in the logic job
 with headless Chromium available for assembly, then repeats them under `TZ=America/New_York` to catch local date and DST bugs.
 If a suite stalls during that repeat or a local public test run, the test
 runner stops it, names the suite and continues to the remaining checks.
@@ -1133,7 +1175,7 @@ src/core/     heart3d · physio · leads12 · fsrs · vision · profile · rhyth
 src/ui/       wiggers · ecg12 · apex · pencil · heroRhythm · echo
 app/          systole.html · css/*.css          (the app, payloads as slots)
 scripts/      assemble-app · verify · build-pwa · serve · shots
-tests/        158 suites · 168 in the logic job · + pwa
+tests/        158 suites · 171 in the logic job · + pwa
 docs/         BUILD · BUILD-PLAN · REFERENCE-GUIDE · reference-examples/
 ```
 

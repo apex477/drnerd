@@ -1,0 +1,1140 @@
+{
+  "note": "Invented release evidence for scripts/release-evidence.js --dry-run and tests/verify-releaseevidence-pure.js. No real commit, project, build or digest; nothing here certifies a release.",
+  "cases": [
+    {
+      "name": "a complete public record",
+      "verdict": "CERTIFIED",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a complete private record",
+      "verdict": "CERTIFIED",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "sourceDigest": "562beaec8d46b683",
+          "distRoot": "9f8e7d6c5b4a3210"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "source": "PASS",
+          "leakguard": "PASS",
+          "build": "PASS",
+          "extract": "PASS",
+          "pwabuild": "PASS",
+          "chromium": "PASS",
+          "pwa": "PASS",
+          "webkit": "PASS"
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a public pass offered for a private release",
+      "verdict": "NOT CERTIFIED",
+      "because": "cannot certify a private release",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a stale commit",
+      "verdict": "NOT CERTIFIED",
+      "because": "another commit",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+        "ci": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "0f1e2d3c4b5a",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a CI run on another commit",
+      "verdict": "NOT CERTIFIED",
+      "because": "CI run is for another commit",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "the wrong project",
+      "verdict": "NOT CERTIFIED",
+      "because": "another project",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-preview",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a public release aimed at the private project",
+      "verdict": "NOT CERTIFIED",
+      "because": "cannot go to the private project",
+      "want": {
+        "target": "public",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a required job missing",
+      "verdict": "INCOMPLETE",
+      "because": "browser-done missing",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a required job skipped",
+      "verdict": "INCOMPLETE",
+      "because": "logic did not run to success",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "skipped",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "sourceDigest": "562beaec8d46b683",
+          "distRoot": "9f8e7d6c5b4a3210"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "source": "PASS",
+          "leakguard": "PASS",
+          "build": "PASS",
+          "extract": "PASS",
+          "pwabuild": "PASS",
+          "chromium": "PASS",
+          "pwa": "PASS",
+          "webkit": "PASS"
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a required job failed",
+      "verdict": "NOT CERTIFIED",
+      "because": "syntax failed",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "failure",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "sourceDigest": "562beaec8d46b683",
+          "distRoot": "9f8e7d6c5b4a3210"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "source": "PASS",
+          "leakguard": "PASS",
+          "build": "PASS",
+          "extract": "PASS",
+          "pwabuild": "PASS",
+          "chromium": "PASS",
+          "pwa": "PASS",
+          "webkit": "PASS"
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "unknown artifact coverage",
+      "verdict": "INCOMPLETE",
+      "because": "coverage unknown",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a shipped file not hashed",
+      "verdict": "NOT CERTIFIED",
+      "because": "not hashed",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 41,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a file found that the build did not list",
+      "verdict": "NOT CERTIFIED",
+      "because": "did not list",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "sourceDigest": "562beaec8d46b683",
+          "distRoot": "9f8e7d6c5b4a3210"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 1
+        },
+        "stages": {
+          "source": "PASS",
+          "leakguard": "PASS",
+          "build": "PASS",
+          "extract": "PASS",
+          "pwabuild": "PASS",
+          "chromium": "PASS",
+          "pwa": "PASS",
+          "webkit": "PASS"
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a required stage skipped",
+      "verdict": "INCOMPLETE",
+      "because": "webkit skipped",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "sourceDigest": "562beaec8d46b683",
+          "distRoot": "9f8e7d6c5b4a3210"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "source": "PASS",
+          "leakguard": "PASS",
+          "build": "PASS",
+          "extract": "PASS",
+          "pwabuild": "PASS",
+          "chromium": "PASS",
+          "pwa": "PASS",
+          "webkit": "SKIP"
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a required stage failed",
+      "verdict": "NOT CERTIFIED",
+      "because": "check-target failed",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "FAIL"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a public run that read the private export",
+      "verdict": "NOT CERTIFIED",
+      "because": "read the private export",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": true,
+          "credentials": []
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a public run that needed a private credential",
+      "verdict": "NOT CERTIFIED",
+      "because": "private credential",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": [
+            "access-token"
+          ]
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "a build from uncommitted changes",
+      "verdict": "NOT CERTIFIED",
+      "because": "uncommitted changes",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": true
+        },
+        "provenance": {
+          "sourceDigest": "562beaec8d46b683",
+          "distRoot": "9f8e7d6c5b4a3210"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "source": "PASS",
+          "leakguard": "PASS",
+          "build": "PASS",
+          "extract": "PASS",
+          "pwabuild": "PASS",
+          "chromium": "PASS",
+          "pwa": "PASS",
+          "webkit": "PASS"
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "provenance not recorded",
+      "verdict": "INCOMPLETE",
+      "because": "distRoot not recorded",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "sourceDigest": "562beaec8d46b683"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "source": "PASS",
+          "leakguard": "PASS",
+          "build": "PASS",
+          "extract": "PASS",
+          "pwabuild": "PASS",
+          "chromium": "PASS",
+          "pwa": "PASS",
+          "webkit": "PASS"
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "no known-good version",
+      "verdict": "INCOMPLETE",
+      "because": "no known-good version",
+      "want": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "public",
+        "project": "systole-public",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "inventory": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "leakguard": "PASS",
+          "build-public": "PASS",
+          "check-target": "PASS"
+        },
+        "inputs": {
+          "privateExport": false,
+          "credentials": []
+        },
+        "schema": {
+          "package": 1
+        }
+      }
+    },
+    {
+      "name": "schema compatibility unknown",
+      "verdict": "INCOMPLETE",
+      "because": "schema compatibility unknown",
+      "want": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+      },
+      "evidence": {
+        "target": "private",
+        "project": "systole",
+        "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+        "ci": {
+          "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "jobs": {
+            "syntax": "success",
+            "logic": "success",
+            "build-guard": "success",
+            "browser-done": "success"
+          }
+        },
+        "build": {
+          "id": "7dcf8a4095118703",
+          "commit": "a1b2c3d4e5f6",
+          "dirty": false
+        },
+        "provenance": {
+          "sourceDigest": "562beaec8d46b683",
+          "distRoot": "9f8e7d6c5b4a3210"
+        },
+        "coverage": {
+          "listed": 42,
+          "hashed": 42,
+          "unlisted": 0
+        },
+        "stages": {
+          "source": "PASS",
+          "leakguard": "PASS",
+          "build": "PASS",
+          "extract": "PASS",
+          "pwabuild": "PASS",
+          "chromium": "PASS",
+          "pwa": "PASS",
+          "webkit": "PASS"
+        },
+        "rollback": {
+          "sha": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
+          "build": "1234abcd5678ef90",
+          "schema": 1
+        }
+      }
+    }
+  ]
+}
