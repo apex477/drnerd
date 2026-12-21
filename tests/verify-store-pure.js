@@ -236,6 +236,58 @@ function reload(prev, opts) {
        JSON.stringify({ asked: h4.__asked, ls: four.web.ls.get(LOG), blocked: h4.Store.logConflict() }));
   }
 
+  head('a write made while the stores are being read, or as they hydrate');
+  {
+    /* Keys were read and merged one at a time: a write to a key already merged, made while a later one was being read,
+       put the page's partial copy in its place, and the flush wrote that over the database. */
+    const seed = () => ({ 'accsap12.ink': { old: [1] }, [KEY]: { old: [{ id: 1 }] }, 'accsap12.chat': { old: [{ role: 'user', content: 'x' }] },
+      [LOG]: [{ q: 'old' }], reviewClock: { revision: 1, generation: 1, length: 1 } });
+    for (const key of ['accsap12.ink', KEY, 'accsap12.chat']) {
+      const web = makeWeb({ seed: seed() }), S = loadStore(web), read = web.db.get.bind(web.db);
+      let wrote = false;
+      web.db.get = k => { if (k === LOG && !wrote) { wrote = true; S.set(key, { fresh: [{ id: 2 }] }); } return read(k); };
+      await S.ready(); await settle(); await S.flush();
+      ok(key + ': a write made while the last key is read is put with what was stored', wrote &&
+         Object.keys(read(key)).join() === 'old,fresh' && Object.keys(S.get(key)).join() === 'old,fresh', JSON.stringify(read(key)));
+    }
+    const web = makeWeb({ seed: seed() }), S = loadStore(web);
+    let seen = null;
+    S.onHydrate(() => { seen = { hydrated: S.isHydrated(), notes: Object.keys(S.get(KEY)).join() }; });
+    S.set('accsap12.ink', { early: [2] });                 // a write for ready() to finish, so that it settles later
+    let settledYet = false;
+    const done = S.ready().then(() => { settledYet = true; });
+    while (!S.isHydrated()) await new Promise(r => setImmediate(r));
+    ok('the page takes its stores up as they hydrate, while ready() still has writes to finish',
+       !settledYet && !!seen && seen.hydrated && seen.notes === 'old', JSON.stringify({ settledYet, seen }));
+    await done;
+    let late = 0; S.onHydrate(() => { late++; });
+    ok('and one that asks after they have is answered at once', late === 1, String(late));
+    const none = loadStore(makeWeb({ openFails: true })); let up = 0;
+    none.onHydrate(() => { up++; }); await none.ready();
+    ok('with no database the page is still told, once', up === 1, String(up));
+  }
+
+  head('opening the saved log beside an offline copy that is kept');
+  {
+    /* Before hydration the page's log IS the offline copy, so what it saves then holds the copy's rows. OK opens the
+       database's log and keeps the copy apart; merging the save put the copy's rows into the database as well. */
+    const web = makeWeb({ seed: { [LOG]: [{ q: 'db' }], reviewClock: { revision: 3, generation: 2, length: 1 } } });
+    web.ls.set(LOG, JSON.stringify([{ q: 'offline-1' }, { q: 'offline-2' }]));
+    web.ls.set('accsap12.store.fellback', JSON.stringify([LOG]));
+    const host = loadModule(fs, path, 'src/core/store.js', web);
+    host.ReviewLog = loadModule(fs, path, 'src/core/reviewlog.js', web).ReviewLog;
+    let asked = 0; host.confirm = () => { asked++; return true; };
+    const page = host.Store.get(LOG);
+    host.ReviewLog.append(page, { q: 'session' }, 100);
+    host.ReviewLog.saveSoon({ saveJSON: (k, v) => host.Store.set(k, v), key: () => LOG, log: () => page, cap: () => 100, store: () => host.Store });
+    await host.Store.ready(); await settle(); await host.Store.flush();
+    ok('only this session\'s answer joins the database\'s log, not the kept copy\'s',
+       asked === 1 && JSON.stringify(web.db.get(LOG)) === '[{"q":"db"},{"q":"session"}]', JSON.stringify({ asked, db: web.db.get(LOG) }));
+    ok('the copy is kept as it was, and the log is not blocked or its generation moved',
+       JSON.parse(web.ls.get(LOG)).length === 2 && !host.Store.logConflict() && web.db.get('reviewClock').generation === 2,
+       JSON.stringify({ ls: web.ls.get(LOG), clock: web.db.get('reviewClock') }));
+  }
+
   head('two windows saving a review log at its cap');
   {
     /* At the cap append() takes a row off the front for each row it adds, in each window on its own, so the two windows'

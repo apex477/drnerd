@@ -3255,6 +3255,19 @@ render();
    of a working one — so the app starts from whatever localStorage still held
    and picks the real stores up here. On every device I can measure this lands
    inside the splash, so there is nothing to see. */
+/* The stores are taken up in the turn they hydrate (Store.onHydrate), before ready() has finished its writes: anything the
+   page saved from its own partial copies in between replaced what was stored. Whether that changed anything is told by key
+   names rather than a serialisation: comparing megabytes of ink to decide whether to repaint would cost more than the
+   repaint. */
+let storesChanged=false;
+Store.onHydrate(()=>{
+  const mark=()=>Object.keys(INK).join()+'|'+Object.keys(NOTES).join()+'|'+
+                 Object.keys(CHATS).join()+'|'+LOG.length;
+  const was=mark();
+  INK=Store.get(INK_KEY,{}); NOTES=Store.get(NOTE_KEY,{});
+  CHATS=Store.get(AI_CHAT,{}); LOG=Store.get(LOG_KEY,[]);
+  storesChanged=mark()!==was;
+});
 Store.ready().then(r=>{
   /* THE PROGRESS BLOB CAME BACK. accsap12.v2 is not one of the four keys this
      store owns — it stays in localStorage because load() reads it
@@ -3282,15 +3295,8 @@ Store.ready().then(r=>{
      has nothing left to do, this changes nothing — and an unconditional
      render() here is real work on a cold, throttled CPU, landing while the
      splash is still waiting on its own dismissal timer. It delayed the splash
-     past its removal on about one launch in three. Key names rather than a
-     serialisation: comparing megabytes of ink to decide whether to repaint
-     would cost more than the repaint. */
-  const mark=()=>Object.keys(INK).join()+'|'+Object.keys(NOTES).join()+'|'+
-                 Object.keys(CHATS).join()+'|'+LOG.length;
-  const was=mark();
-  INK=Store.get(INK_KEY,{}); NOTES=Store.get(NOTE_KEY,{});
-  CHATS=Store.get(AI_CHAT,{}); LOG=ReviewLog.adopt(LOG,Store.get(LOG_KEY,[]));
-  if(mark()===was) return;
+     past its removal on about one launch in three. */
+  if(!storesChanged) return;
   try{ render(); }catch(_){}
   try{ if(document.getElementById('shell').classList.contains('ai-open')) buildAI(); }catch(_){}
 }).catch(()=>{});

@@ -229,12 +229,10 @@ const RAW = `key => new Promise(resolve => {
        the log up from the store. A row answered just before that, still waiting on the timer, was in no store: the page
        took the store's log in place of its own and the timer then saved the log without the row. CI caught it as
        verify-quiznav reading LOG.length 0 (master, 98be686). Here the database is held open on purpose and let go 200 ms
-       after the answer, inside the 1.5 s. Two moments: before the store has hydrated, and in the gap after it says it has
-       and before the page has taken its stores up (Store.ready() still finishes its writes), simulated by the store
-       saying so early. */
-    const race = async gap => {
+       after the answer, inside the 1.5 s. */
+    const race = async () => {
       const c = await browser.newContext();
-      const p = watch(await c.newPage(), events, gap ? 'race-gap' : 'race-before');
+      const p = watch(await c.newPage(), events, 'race-before');
       const errs = [];
       p.on('pageerror', e => errs.push(e.message));
       await p.addInitScript(() => {
@@ -253,9 +251,8 @@ const RAW = `key => new Promise(resolve => {
       await p.goto(URL, { waitUntil: 'load', timeout: 200000 });
       await p.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined' && !!window.__release,
         null, { timeout: 120000 });
-      const r = await p.evaluate(async gap => {
+      const r = await p.evaluate(async () => {
         const held = !Store.isHydrated();
-        if (gap) Store.isHydrated = () => true;
         const q = ALL_Q.find(x => !x.bad);
         logReview(q, 1, false, 'opening-race');
         const logged = LOG.filter(x => x.m === 'opening-race').length;
@@ -264,24 +261,96 @@ const RAW = `key => new Promise(resolve => {
         await Store.ready();
         await new Promise(res => setTimeout(res, 2500));        // past the 1.5 s save
         return { held, logged, kept: LOG.filter(x => x.m === 'opening-race').length };
-      }, gap);
+      });
       const raw = await p.evaluate(`(${RAW})('accsap12.log')`);
       r.stored = (raw || []).filter(x => x && x.m === 'opening-race').length;
       r.errs = errs;
       await c.close();
       return r;
     };
-    const before = await race(false);
+    const before = await race();
     ok('before hydration: the database was held open while the answer was logged',
        before.held && before.logged === 1, JSON.stringify(before));
     ok('the row is still in the log once the store is taken up', before.kept === 1, JSON.stringify(before));
     ok('and it is in the database', before.stored === 1, JSON.stringify(before));
-    const gapped = await race(true);
-    ok('in the gap after hydration: the row is still in the log once the store is taken up',
-       gapped.held && gapped.logged === 1 && gapped.kept === 1, JSON.stringify(gapped));
-    ok('and it is in the database', gapped.stored === 1, JSON.stringify(gapped));
-    ok('no page error in either', !before.errs.length && !gapped.errs.length,
-       before.errs.concat(gapped.errs).slice(0, 2).join(' | '));
+    ok('no page error', !before.errs.length, before.errs.slice(0, 2).join(' | '));
+  }
+
+  head('saving between the stores hydrating and ready() settling');
+  {
+    /* Store.ready() hydrates the stores and then finishes the writes made while it opened. The page took its stores up
+       only when it settled, so a note, a stroke or an answer saved in between was the page's partial copy written over
+       everything stored: one note there replaced all of them. The page now takes them up in the turn they hydrate
+       (Store.onHydrate). Here a first launch stores one of each; the second launch's database writes are held, so the gap
+       stays open past every save timer, and one more of each is saved in it. */
+    const c = await browser.newContext();
+    const errs = [];
+    const ready = p => p.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+    const one = watch(await c.newPage(), events, 'gap-seed');
+    one.on('pageerror', e => errs.push(e.message));
+    await one.goto(URL, { waitUntil: 'load', timeout: 200000 });
+    await ready(one);
+    await one.evaluate(async () => {
+      await Store.ready();
+      INK = { 'old:0': [{ p: [1] }] }; saveJSON(INK_KEY, INK);
+      NOTES = { old: [{ id: 1, text: 'old' }] }; saveJSON(NOTE_KEY, NOTES);
+      logReview(ALL_Q.find(x => !x.bad), 3, true, 'gap-old'); flushLog();
+      await Store.flush();
+    });
+    await one.close();
+    const two = watch(await c.newPage(), events, 'gap');
+    two.on('pageerror', e => errs.push(e.message));
+    await two.addInitScript(() => {
+      const open = IDBFactory.prototype.open, begin = IDBDatabase.prototype.transaction;
+      window.__writes = [];
+      IDBFactory.prototype.open = function (name) {
+        const req = open.apply(this, arguments);
+        if (name !== 'accsap12.store' || window.__held) return req;
+        window.__held = true;
+        let h = null;
+        Object.defineProperty(req, 'onsuccess', { configurable: true, get: () => h, set: fn => { h = fn; } });
+        req.addEventListener('success', ev => { window.__release = () => h && h.call(req, ev); });
+        return req;
+      };
+      /* A write that is done after the stores hydrated: the store is not told so until __writes lets it go. Before that they
+         pass, since open() tries one of its own. */
+      IDBDatabase.prototype.transaction = function (names, mode) {
+        const tx = begin.apply(this, arguments);
+        if (mode !== 'readwrite' || !names.includes('kv')) return tx;
+        let h = null;
+        Object.defineProperty(tx, 'oncomplete', { configurable: true, get: () => h, set: fn => { h = fn; } });
+        tx.addEventListener('complete', ev => { const go = () => h && h.call(tx, ev); if (window.__writes && Store.isHydrated()) window.__writes.push(go); else go(); });
+        return tx;
+      };
+    });
+    await two.goto(URL, { waitUntil: 'load', timeout: 200000 });
+    await ready(two);
+    await two.waitForFunction(() => !!window.__release, null, { timeout: 60000 });
+    const gap = await two.evaluate(async () => {
+      let settled = false;
+      Store.ready().then(() => { settled = true; });
+      const chats = Object.assign({}, CHATS); saveJSON(AI_CHAT, chats);      // an early write, for ready() to finish
+      window.__release();
+      for (let i = 0; i < 200 && !Store.isHydrated(); i++) await new Promise(r => setTimeout(r, 20));
+      const inGap = Store.isHydrated() && !settled;
+      NOTES.gap = [{ id: 2, text: 'gap' }]; saveJSON(NOTE_KEY, NOTES);
+      INK['gap:0'] = [{ p: [2] }]; saveInkSoon();
+      logReview(ALL_Q.find(x => !x.bad), 1, false, 'gap-new');
+      await new Promise(r => setTimeout(r, 2500));                           // past both save timers
+      const stillInGap = !settled;
+      const go = window.__writes; window.__writes = null; go.forEach(f => f());
+      await Store.ready(); await Store.flush();
+      return { inGap, stillInGap, page: { ink: Object.keys(INK), notes: Object.keys(NOTES), log: LOG.map(x => x.m) } };
+    });
+    const raw = {};
+    for (const k of ['ink', 'notes', 'log']) raw[k] = await two.evaluate(`(${RAW})('accsap12.${k}')`);
+    const inDb = { ink: Object.keys(raw.ink || {}), notes: Object.keys(raw.notes || {}), log: (raw.log || []).map(x => x.m) };
+    await c.close();
+    const both = v => v.ink.join() === 'old:0,gap:0' && v.notes.join() === 'old,gap' && v.log.join() === 'gap-old,gap-new';
+    ok('the three were saved after the stores hydrated and before ready() settled', gap.inGap && gap.stillInGap, JSON.stringify(gap));
+    ok('the page has what was stored and what was saved in the gap: strokes, notes and the log', both(gap.page), JSON.stringify(gap.page));
+    ok('and so has the database', both(inDb), JSON.stringify(inDb));
+    ok('no page error in the gap', !errs.length, errs.slice(0, 2).join(' | '));
   }
 
   head('a second window answering while its database opens');
