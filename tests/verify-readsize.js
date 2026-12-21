@@ -323,7 +323,15 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
     await page.evaluate(() => { AI.provider = 'gemini'; AI.gemini = { key: 'test-key', model: 'gemini-2.5-flash' }; startAdhocQuiz([POOL.find(q => !q.bad)], null); });
     await page.waitForFunction(() => S.screen === 'quiz' && !!document.getElementById('rail') && document.getElementById('rail').offsetWidth > 0, null, { timeout: 8000 }).catch(() => {});
     await quiet(page);
-    await page.evaluate(() => toggleAI());
+    /* Read the first layout in the same turn as opening. A delayed animation frame can leave the
+       folded pencil at the final split while Apex is still only halfway there. */
+    const openingGap = await page.evaluate(() => {
+      toggleAI();
+      return Math.round(document.getElementById('ai').getBoundingClientRect().top -
+        document.getElementById('rail').getBoundingClientRect().bottom);
+    });
+    if (w >= 700 && h >= w) ok(w + 'x' + h + ': the folded rail is just above Apex from the first portrait layout',
+      openingGap >= 0 && openingGap <= 80, String(openingGap));
     for (const mini of [true, false]) {
       await page.evaluate(m => { T.min = m; buildRail(); }, mini);
       await page.evaluate(() => Promise.all(document.getElementById('rail').getAnimations({ subtree: true }).map(a => a.finished.catch(() => {}))));
