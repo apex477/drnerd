@@ -38,16 +38,21 @@ Below, `R` stands for `repos/drfahadkhan477-lab/drnerd`.
      Signs are a runner shutdown or lost-communication message, exit code 137,
      `npm ci` or a download failing on the network, or a browser that would not
      launch. Quote the line.
-   - **likely flaky**: a suite's FAIL line, but the same job passed on another
-     attempt of the same sha (`gh api R/actions/runs/<run_id>/attempts/<n>/jobs`
-     for each attempt below `run_attempt`), or on another commit with the same tree
-     (`.commit.tree.sha` in `R/commits/<sha>`: a squash merge has its PR head's
-     tree), or the same suite passed on a later master run while failing on one in
-     between and no commit between the failing and the passing run changes a file
+   - **likely flaky**: a suite's FAIL line, but **the same suite** passed in one of
+     these: another attempt of the same sha
+     (`gh api R/actions/runs/<run_id>/attempts/<n>/jobs` for each attempt below
+     `run_attempt`); a commit with the same tree (`.commit.tree.sha` in
+     `R/commits/<sha>`: a squash merge has its PR head's tree); or a later master
+     run, provided no commit between the failing and the passing run changes a file
      the suite can reach (the list in **new** below). A later pass after such a
      change is a recovery, not flakiness: classify the failure as **new** and find
-     its first bad commit. Only that evidence counts: a FAIL
-     that merely looks timing-related is not flaky until another attempt passed.
+     its first bad commit.
+     A passing *suite* means its log has that suite's own
+     `##[group]Run node tests/verify-<name>.js` line followed by `passed, 0 failed`.
+     A green or skipped job is not that: a PR's CI can skip browser jobs, or run
+     only some suites in a shard of the same name, so its green proves nothing
+     about a suite it never ran. Only that evidence counts: a FAIL that merely
+     looks timing-related is not flaky until the suite passed elsewhere.
      Say a likely-flaky suite still needs the command from step 4 run alone;
      never report it as passing.
    - **already on master**: the same suite fails in master's latest Verify run
@@ -58,8 +63,12 @@ Below, `R` stands for `repos/drfahadkhan477-lab/drnerd`.
      (nothing under `src/`, `app/`, `tests/`, `scripts/`, `.github/` or the package
      files), say so and call it unexplained until the suite has been run alone.
 6. For a new failure on master, or one already on master, find the first bad commit.
-   Walk master's Verify runs from step 5, newest first, to the newest run where
-   the suite passed (read that run's job for the suite, not only its conclusion).
+   Start at the failing run and walk back through **older** master Verify runs
+   only (created before it, and whose commit is an ancestor of the failing one:
+   `R/compare/<candidate>...<bad>` shows `status` `ahead`), to the newest where
+   the suite passed by the test in step 5. Ignore runs after the failing one: a
+   later pass is a recovery and would reverse the comparison. Page with
+   `&page=N` if the failing run is not in the first 20.
    Then list the commits between, with `gh api R/compare/<good>...<bad>
    --jq '.commits[] | .sha[0:7] + " " + (.commit.message | split("\n")[0])'`.
    If only one commit lies between, name it as the cause. Otherwise give the range,
