@@ -425,6 +425,11 @@ const LOG = 'accsap12.log', LOG_CLOCK = 'reviewClock';
 const initialClock = {revision:0,generation:0,length:0};
 let fallbackLog = lsRaw(LOG);
 let logClock = initialClock, logBlocked = false, onConflict = null;
+/* THE SNAPSHOT A FALLBACK COPY GREW FROM. Kept beside the log's own localStorage copy: the generation, revision and
+   length of the database log this session last committed or read, and the log's cap. With it the next launch can tell
+   whether the database still holds that snapshot, and then fold back only the rows the copy added (foldOffline()). Without
+   it, or with another generation, the copy is kept and the page asks, as before. */
+const LOG_BASE = 'accsap12.log.base';
 function deferLog() {
   logBlocked = true;
   if (onConflict) onConflict();
@@ -436,11 +441,17 @@ function onLogConflict(fn) { onConflict = fn; }
 /* No asynchronous gap between comparing the revision and queuing both
    writes. IndexedDB serializes overlapping readwrite transactions even
    where Web Locks and BroadcastChannel are unavailable. */
-function putLog(d, rows, cap, migrationClock) {
+/* why, when given, is told why a write was refused: why.conflict when another window's history stands in the way (the
+   generation moved, or the two tails could not be put together), and not when the database itself did not take the write
+   (an error, an abort, the write timeout). A conflict blocks the log, as it always did; a failure is the database's, and
+   the rows fall back to localStorage like every other store's (logFallback()). Per call, so two writes in flight cannot
+   read each other's reason. */
+function putLog(d, rows, cap, migrationClock, why) {
   return new Promise(resolve => {
     const tx = d.transaction(STORE, 'readwrite'), kv = tx.objectStore(STORE);
     let next, extra, at;
     const abort = () => { try { tx.abort(); } catch (_) {} resolve(false); };
+    const refuse = () => { if (why) why.conflict = true; abort(); };
     const timer = setTimeout(abort, WRITE_TIMEOUT_MS);
     tx.onerror = tx.onabort = () => { clearTimeout(timer); resolve(false); };
     tx.oncomplete = () => {
@@ -452,20 +463,20 @@ function putLog(d, rows, cap, migrationClock) {
     };
     const read = kv.get(LOG_CLOCK);
     read.onsuccess = () => {
-      if (logBlocked) return abort();
+      if (logBlocked) return refuse();
       const disk = read.result || initialClock, seen = migrationClock || logClock;
-      if (disk.generation !== seen.generation) return abort();
+      if (disk.generation !== seen.generation) return refuse();
       function commit(value) {
         next = {revision:disk.revision+1,generation:disk.generation+(cap?0:1),length:value.length};
         try { kv.put(value, LOG); kv.put(next, LOG_CLOCK); } catch (_) { abort(); }
       }
       if (disk.revision === seen.revision) return commit(rows);
-      if (!cap || !root.ReviewLog) return abort();
+      if (!cap || !root.ReviewLog) return refuse();
       const current = kv.get(LOG);
       current.onsuccess = () => {
         at = seen.length;
         extra = root.ReviewLog.concurrentTail(current.result, rows, at, cap);
-        if (!extra) return abort();
+        if (!extra) return refuse();
         commit(current.result.concat(rows.slice(at)));
       };
     };
@@ -649,9 +660,17 @@ async function migrate(d) {
     if (read.failed) continue;                         // unknown, so not written over; next launch tries again
     const already = read.value;
     const migrateValue = value => key === LOG ? putLog(d,value,0,read.clock) : idbPut(d,key,value);
-    // An offline fallback cannot establish which generation it came from.
-    // Keep both copies if a versioned log exists, never replay it over a restore.
-    if (key === LOG && read.clock.revision && stamped.includes(key)) continue;
+    /* An offline fallback is folded back only when its snapshot is the database's still (foldOffline()); otherwise both
+       copies are kept, and it is never replayed over a restore. */
+    if (key === LOG && read.clock.revision && stamped.includes(key)) {
+      const fold = foldOffline(read.value, local, read.clock);
+      if (!fold) continue;
+      if (fold.rows && !(await putLog(d, fold.rows, fold.cap, read.clock))) continue;
+      try { device().removeItem(key); device().removeItem(LOG_BASE); } catch (_) {}
+      clearFellBack(key);
+      moved.push(key);
+      continue;
+    }
     if (already !== undefined) {
       if (stamped.indexOf(key) < 0) {
         /* Both copies exist and nothing stamped this one, so an earlier
@@ -813,7 +832,7 @@ function set(key, value) {
     if (!d) return lsFallback(key, value);
     if (!hydrated) return true;          // ready() will flush it against the merge
     return landed(d, key, logCap, value);
-  }).catch(() => key === LOG ? false : lsFallback(key, mem[key])).then(ok => {
+  }).catch(() => key === LOG ? logFallback(mem[key], logCap) : lsFallback(key, mem[key])).then(ok => {
     if (!ok && key === LOG) return deferLog();
     if (!ok && onFail) { try { onFail(key); } catch (_) {} }
     return ok;
@@ -847,8 +866,20 @@ function landed(d, key, logCap, rows) {
   // A stale snapshot must never become a stamped localStorage replacement
   // on the next launch. Keep it available in this tab for emergency export.
   if (key === LOG) {
-    if (unread[key] || logBlocked) return false;
-    return putLog(d,rows || mem[key],logCap);
+    if (logBlocked) return false;
+    if (unread[key]) return logFallback(rows || mem[key], logCap);
+    const why = {};
+    return putLog(d,rows || mem[key],logCap,undefined,why).then(ok => {
+      if (!ok) return why.conflict ? false : logFallback(rows || mem[key], logCap);
+      /* Landed: a copy this session fell back to is now in the database, and left in place the next launch would add
+         its rows a second time. */
+      if (fellThisSession[key]) {
+        try { device().removeItem(key); device().removeItem(LOG_BASE); } catch (_) {}
+        clearFellBack(key); fallbackLog = null;
+        delete fellThisSession[key];
+      }
+      return true;
+    });
   }
   if (unread[key]) return lsFallback(key, mem[key]);
   return idbPut(d, key, mem[key]).then(stored => {
@@ -860,6 +891,38 @@ function landed(d, key, logCap, rows) {
     }
     return true;
   });
+}
+
+/* THE LOG'S FALLBACK: lsFallback(), and the snapshot it grew from (LOG_BASE). The snapshot is known only once the
+   session has read the database's log; a session that never read it records none, and its copy is kept for the page to
+   ask about rather than folded. The first fallback of a session sets it: later rows grow from the same snapshot. */
+function logFallback(rows, cap) {
+  if (!fellThisSession[LOG]) {
+    try {
+      if (hydrated && !unread[LOG] && logClock.revision) {
+        device().setItem(LOG_BASE, JSON.stringify({ generation: logClock.generation, revision: logClock.revision,
+          length: logClock.length, cap: cap || 0 }));
+      } else device().removeItem(LOG_BASE);
+    } catch (_) {}
+  }
+  return lsFallback(LOG, rows);
+}
+
+/* Whether an offline copy can be folded into the database's log, and how. Only when the database is still at the
+   snapshot the copy grew from (same generation, the same rows up to its length): then the copy's rows after that
+   snapshot are new, and go after whatever the database has gained since, trimmed to the cap from the front as append()
+   trims. Returns null when that cannot be shown, {rows:null} when the copy added nothing, else {rows, cap}. */
+function foldOffline(stored, local, clock) {
+  const base = lsGet(LOG_BASE);
+  if (!base || !Array.isArray(stored) || !Array.isArray(local) || !Number.isSafeInteger(base.length) ||
+      base.length < 0 || base.generation !== clock.generation || stored.length < base.length || local.length < base.length) return null;
+  const str = x => { try { return JSON.stringify(x); } catch (_) { return String(x); } };
+  for (let i = 0; i < base.length; i++) if (str(stored[i]) !== str(local[i])) return null;
+  if (local.length === base.length) return { rows: null };
+  const cap = base.cap || 0;
+  let rows = stored.concat(local.slice(base.length));
+  if (cap && rows.length > cap) rows = rows.slice(rows.length - cap);
+  return { rows, cap: cap || 1 };
 }
 
 /* localStorage as the fallback rather than as the store: the same write, plus
