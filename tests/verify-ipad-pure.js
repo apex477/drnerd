@@ -272,8 +272,8 @@ head('and a file is read through the fallbacks, because the list cannot tell a B
   const RESPONSES = [/\(await fetchOk\([^)\n]*\)\)\.arrayBuffer\(\)/,          // src/core/heart3d.js
                      /\br\.ok\s*\?\s*r\.arrayBuffer\(\)/,                      // scripts/build-pwa.js, the heart mesh
                      /\bcodeResponse\.text\(\)/,                                // scripts/build-pwa.js, the app's code
-                     /\bcachedCode\.arrayBuffer\(\)/,                          // scripts/build-pwa.js, the worker's pairing check: Cache.match
-                     /\bcachedPage\.text\(\)/];                                 // scripts/build-pwa.js, the same: Cache.match
+                     /\bcachedCode\.arrayBuffer\(\)/,                          // scripts/build-pwa.js, the worker's pinOf(): a cached or fetched Response
+                     /\bcachedPage\.text\(\)/];                                 // scripts/build-pwa.js, the worker's pageOk(): the same
   const response = l => RESPONSES.some(re => re.test(l));
   const at = f => blanked(f).split('\n').map((line, i) => ({ at: `${rel(f)}:${i + 1}`, line })).filter(s => SITE.test(s.line));
   const show = a => a.map(s => `${s.at}: ${s.line.trim().slice(0, 70)}`).join('; ');

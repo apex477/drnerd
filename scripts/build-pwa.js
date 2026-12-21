@@ -1698,23 +1698,33 @@ self.addEventListener('message', e => {
    index.html beside the new app.js. Both pass keepable(); offline, the integrity check refuses the code and the app
    does not open. So readiness also asks whether both cached pages pin the app.js cached beside them. */
 const PAGE_AND_CODE = ['.', 'index.html', 'app.js'];
-async function paired(c) {
-  const cachedCode = await c.match(new Request('app.js'), { ignoreSearch: true });
-  if (!cachedCode) return false;
+/* What a page must say to be this worker's and to start the code beside it: its build, as the loader carries it
+   (SHELL_BUILD_ID), and app.js's digest (appIntegrity). The reads are on Responses, which the floor has. */
+async function pinOf(cachedCode) {
   const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await cachedCode.arrayBuffer()));
   let bin = '';
   for (let i = 0; i < sum.length; i++) bin += String.fromCharCode(sum[i]);
-  const pin = "var appIntegrity = 'sha256-" + btoa(bin) + "'";
+  return "var appIntegrity = 'sha256-" + btoa(bin) + "'";
+}
+async function pageOk(cachedPage, pin) {
+  const text = await cachedPage.text();
+  return text.indexOf("var SHELL_BUILD_ID = '" + BUILD_ID + "'") > -1 && text.indexOf(pin) > -1;
+}
+async function paired(c) {
+  const code = await c.match(new Request('app.js'), { ignoreSearch: true });
+  if (!code) return false;
+  const pin = await pinOf(code);
   for (const u of ['.', 'index.html']) {
-    const cachedPage = await c.match(new Request(u), { ignoreSearch: true });
-    if (!cachedPage || (await cachedPage.text()).indexOf(pin) < 0) return false;
+    const page = await c.match(new Request(u), { ignoreSearch: true });
+    if (!page || !(await pageOk(page, pin))) return false;
   }
   return true;
 }
 /* SAVE AGAIN, FOR A WORKER ALREADY INSTALLED. A byte-identical sw.js never installs again, so an entry this worker
    lost (evicted, or a sign-in page stored over it) stays lost however often the page registers. This fetches what is
-   lost or refused, and the page and its code together from one answer of the server: the three are stored only if
-   all three come back, so a repair cannot leave the mismatch it was asked to mend. */
+   lost or refused, and the page and its code together from one answer of the server. The three are stored only if
+   all three come back, pin each other and are this worker's build: a newer deploy's page and code would ask for
+   files this worker never stored, so replacing a build is left to a worker that installs it. */
 async function repair() {
   const c = await caches.open(SHELL), cc = await caches.open(CONTENT);
   const lost = async u => { const req = new Request(u), hit = await (isContent(u) ? cc : c).match(req, { ignoreSearch: true }); return !hit || !keepable(req, hit); };
@@ -1727,7 +1737,12 @@ async function repair() {
     try { const res = await fetch(req); return keepable(req, res) ? [u, res] : null; } catch (_) { return null; }
   }));
   const pair = got.filter(g => g && PAGE_AND_CODE.indexOf(g[0]) > -1);
-  const keep = got.filter(g => g && (PAGE_AND_CODE.indexOf(g[0]) < 0 || pair.length === PAGE_AND_CODE.length));
+  let pairOk = pair.length === PAGE_AND_CODE.length;
+  if (pairOk) {
+    const pin = await pinOf(pair.find(g => g[0] === 'app.js')[1].clone());
+    for (const g of pair) if (g[0] !== 'app.js' && !(await pageOk(g[1].clone(), pin))) pairOk = false;
+  }
+  const keep = got.filter(g => g && (PAGE_AND_CODE.indexOf(g[0]) < 0 || pairOk));
   await Promise.all(keep.map(([u, res]) => (isContent(u) ? cc : c).put(new Request(u), res)));
 }
 async function offlineReport() {

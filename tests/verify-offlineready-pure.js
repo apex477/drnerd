@@ -68,7 +68,7 @@ function storage() {
 }
 
 /* The loader names its app.js by digest; the worker's report compares the two it holds. */
-const pin = code => "var appIntegrity = 'sha256-" + require('crypto').createHash('sha256').update(code).digest('base64') + "';";
+const pin = (code, build = BUILD) => "var SHELL_BUILD_ID = '" + build + "'; var appIntegrity = 'sha256-" + require('crypto').createHash('sha256').update(code).digest('base64') + "';";
 function worker(noContent) {
   const handlers = {}, st = storage();
   /* No network unless a case serves one: then every request answers as install would want it, app.js with code and the page pinned to it. */
@@ -76,7 +76,7 @@ function worker(noContent) {
     const u = new URL(req.url).pathname.slice(1) || '.';
     net.fetched.push(u);
     if (net.code === null) throw new Error('no network in this suite');
-    const body = u === 'app.js' ? net.code : (u === '.' || u === 'index.html') ? pin(net.code) : 'x';
+    const body = u === 'app.js' ? net.code : (u === '.' || u === 'index.html') ? pin(net.code, net.build || BUILD) : 'x';
     return new Response(body, { status: 200, headers: { 'content-type': typeOf(u) } });
   } };
   const names = vm.runInNewContext(swFor(noContent) + '\n;({ SHELL, CONTENT, PRECACHE, NICE_TO_HAVE, isContent });', {
@@ -163,6 +163,9 @@ const state = f => {
     w.st.put(w.bucketOf('index.html'), 'index.html', pin('newer code'), 'text/html');
     const half = await w.ask();
     ok(kind + ': a page and its start URL pinned to different code is not paired', !!half.reply && half.reply.paired === false, J(half.reply));
+    w.st.put(w.bucketOf('.'), '.', pin('newer code', 'cccccccccccccccc'), 'text/html');
+    const other = await w.ask();
+    ok(kind + ': a page of another build is not paired, though it pins the app.js beside it', !!other.reply && other.reply.paired === false, J(other.reply));
     w.st.put(w.bucketOf('.'), '.', '<html>no pin</html>', 'text/html');
     const bare = await w.ask();
     ok(kind + ': a page that pins no code is not paired', !!bare.reply && bare.reply.paired === false, J(bare.reply));
@@ -198,6 +201,16 @@ const state = f => {
     const partial = await w.ask({ type: 'systole-offline-repair' });
     w.net.serve = realServe;
     ok('when the page cannot be fetched, the new app.js is not stored beside the old page', !!partial.reply && partial.reply.missing === 1 && partial.reply.paired === false, J(partial.reply));
+    await w.ask({ type: 'systole-offline-repair' });
+    /* A deploy whose worker could not install: the server answers the next build's page and code, which pin each other. */
+    const before = await w.st.caches.open(w.names.SHELL).then(c => c.match('app.js')).then(r => r.text());
+    w.st.drop(w.bucketOf('app.js'), 'app.js');
+    w.net.build = 'cccccccccccccccc'; w.net.code = 'next build code';
+    const next = await w.ask({ type: 'systole-offline-repair' });
+    const after = await w.st.caches.open(w.names.SHELL).then(c => c.match('index.html')).then(r => r && r.text());
+    ok('a repair never stores another build\'s page and code in this worker\'s caches', !!next.reply && next.reply.missing === 1 && next.reply.paired === false
+      && !/cccccccccccccccc/.test(after || ''), J(next.reply));
+    w.net.build = null; w.net.code = before;
     await w.ask({ type: 'systole-offline-repair' });
     w.net.fetched.length = 0;
     const whole = await w.ask({ type: 'systole-offline-repair' });
