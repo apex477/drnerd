@@ -253,6 +253,10 @@ rather than left to be rediscovered.
      Preview addresses sit behind a different Access application with a
      different tag, so the hosted key refuses requests made from a preview.
 
+   With either one set, the Worker also refuses `content/` (the questions, figures
+   and notes) to a request Access did not sign, so a missing or wrong value shows
+   as a bank that will not load, and a preview address does not serve it.
+
    Redeploy once so the running Worker picks them up. Until both are set, the
    hosted key refuses every request and the refusal names the missing variable
    (the app reports it as a rejected API key). A key pasted into Apex settings

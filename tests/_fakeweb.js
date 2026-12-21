@@ -55,8 +55,14 @@ function makeWeb(opts) {
             const writing = mode === 'readwrite';
             // A get callback may queue a put or another get. Real IDB
             // cannot complete the transaction before those callbacks run.
+            // An aborted transaction leaves nothing behind, so its writes are undone.
             let pending = 0, aborted = false;
-            tx.abort = () => { aborted = true; };
+            const undo = [];
+            const note = k => undo.push([k, db.has(k), db.get(k)]);
+            tx.abort = () => {
+              aborted = true;
+              for (const [k, had, was] of undo.splice(0).reverse()) { if (had) db.set(k, was); else db.delete(k); }
+            };
             later(function finish() {
               if (pending) return later(finish);
               if (aborted || (writing && o.putFails)) { tx.onabort && tx.onabort(); return; }
@@ -66,11 +72,12 @@ function makeWeb(opts) {
               get(k) {
                 const r = {};
                 pending++;
-                later(() => { pending--; r.result = db.get(k); r.onsuccess && r.onsuccess(); });
+                const was = db.get(k);           // requests are answered in order: not what a later put in this transaction left
+                later(() => { pending--; r.result = was; r.onsuccess && r.onsuccess(); });
                 return r;
               },
-              put(v, k) { if (!o.putFails) db.set(k, v); return {}; },
-              delete(k) { if (!o.putFails) db.delete(k); return {}; },
+              put(v, k) { if (!o.putFails) { note(k); db.set(k, v); } return {}; },
+              delete(k) { if (!o.putFails) { note(k); db.delete(k); } return {}; },
               openCursor() { const r = {}; later(() => { r.result = null; r.onsuccess && r.onsuccess(); }); return r; },
             });
             return tx;

@@ -2028,8 +2028,8 @@ const S=Progress.state(boot);
    (progressFromBackup, on the record as it was written: one a restore would refuse is not taken, not trimmed to what it would accept), and
    nothing else is touched: not the question on screen, the answer chosen, the deck being worked, or the notes being typed. Nothing here
    writes; a window that takes a record does not send it back.
-   NOT COVERED: the ink, the sticky notes and the chats live in the database (src/core/store.js), which does not tell other
-   windows, and are still decided by who wrote last. */
+   The ink, the sticky notes and the chats live in the database (src/core/store.js), which does not tell other windows: each is put
+   together with what another window saved when this one next saves it, and shows it from then on. */
 for(const k of [KEY,REF_KEY]) if(!(k in SEEN)) SEEN[k]=null;     // set at launch by the reads that built S and REF, from the text they parsed
 function adoptProgress(text){ return Progress.adopt(S,text,PROGRESS_ENV); }
 function adoptRefs(text){ return RefsScreen.adopt(text,REF_STORE_ENV); }

@@ -1185,6 +1185,19 @@ head('role-aware AI quotas and authenticated session identity');
   const gone = await worker.fetch(req('/api/apex/session'), env);
   ok('the retired /api/apex/session answers nothing: a 404, with no identity in it', gone.status === 404 && !/fellow@example\.org|owner@example\.org/.test(await gone.text()), String(gone.status));
   const noAssets = { ASSETS: { fetch() { throw new Error('must not reach assets'); } } };
+  /* The bank is behind the check the key is behind, where the deployment names its Access application. */
+  const site = { ASSETS: { fetch: async () => new Response('file') } };
+  const file = async (path, extra, headers) => { const r = await worker.fetch(new Request('https://systole.pages.dev' + path, { headers: headers || {} }), { ...env, ...site, ...extra }); return r.status; };
+  const bank = ['/content/questions.json', '/content/figures/a.png', '/content%2Fquestions.json', '/Content/questions.json', '//content/refs-seed.json', '/x/../content/questions.json'];
+  const refusedAll = []; for (const p of bank) refusedAll.push(await file(p));
+  ok('content/ is refused to a request Access did not sign, however the path is written', refusedAll.every(x => x === 403), JSON.stringify(refusedAll));
+  ok('and to one that only names an email', await file(bank[0], {}, { 'cf-access-authenticated-user-email': 'owner@example.org' }) === 403);
+  ok('and served to one it did', await file(bank[0], {}, { 'cf-access-jwt-assertion': ownerToken }) === 200);
+  const shell = []; for (const p of ['/', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/sw.js']) shell.push(await file(p));
+  ok('the shell, its manifest and its icons need no token', shell.every(x => x === 200), JSON.stringify(shell));
+  ok('naming half of the application refuses rather than serves', await file(bank[0], { ACCESS_AUD: '' }) === 403);
+  ok('a deployment that names none, or is private by other means, is served as it was',
+     await file(bank[0], { ACCESS_AUD: '', ACCESS_TEAM_DOMAIN: '' }) === 200 && await file(bank[0], { APEX_ALLOW_UNAUTHENTICATED: 'yes' }) === 200);
   ok('static asset writes are refused', (await worker.fetch(post('/index.html'), noAssets)).status === 403);
   ok('source maps are refused', (await worker.fetch(req('/app.js.map'), noAssets)).status === 404);
 }

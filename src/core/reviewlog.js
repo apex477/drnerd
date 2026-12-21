@@ -71,14 +71,18 @@ function append(log, r, cap){
    it adds, in each window on its own; so at 20000 rows every second save was refused and blocked the log for the session.
    mergeTails() anchors on the last row of the committed snapshot instead. On this window's side that row is found by
    reference first (it is the very object committed), then by its bytes; on the database's, by its bytes, and every row
-   the two still share before it must match too, as concurrentTail asked of the whole prefix: a row changed since (a miss
-   reason) refuses, as before. The database's rows are kept whole, this window's after the anchor go after them, and the
+   the two still share before it must match too, as concurrentTail asked of the whole prefix: a row changed since
+   refuses, as before. A MISS REASON IS NOT SUCH A CHANGE. It is the one part of a row written after the row is (missReason()
+   in quiz.js), and refusing for it blocked the log for the session when another window had saved in between: a tap that
+   lost every answer after it. So why and wa are left out of the comparison, and of two reasons the reader's own choice
+   stands over a suggestion, and this window's over the other's. The database's rows are kept whole, this window's after the anchor go after them, and the
    result is trimmed to the cap from the front, as append() trims. hasAnchor false: no snapshot is known, and null.
    Returns null, or { value, upto }: upto is the last row of this window's that value holds (by reference when it was
    found so), so the caller can keep the rows this window added after. */
 function mergeTails(stored, local, anchor, hasAnchor, cap){
   if(!hasAnchor||!Array.isArray(stored)||!Array.isArray(local)||!Number.isSafeInteger(cap)||cap<1)return null;
-  const str=x=>{ try{ return JSON.stringify(x); }catch(_){ return String(x); } };
+  const str=x=>{ try{ return JSON.stringify(x,(k,v)=>k==='why'||k==='wa'?undefined:v); }catch(_){ return String(x); } };
+  const weight=r=>!r?0:r.wa===0?2:r.why==null?0:r.wa===1?1:2;      // chosen or cleared by the reader, suggested, none
   let il=-1;
   if(anchor!==undefined){
     il=local.lastIndexOf(anchor);
@@ -96,12 +100,16 @@ function mergeTails(stored, local, anchor, hasAnchor, cap){
     if(is<0)return null;
   }
   const mine=local.slice(il+1);
-  /* The rows the two share are this window's own objects, not the database's copies of them: they are byte for byte the
-     same (checked above), and the page edits a row in place (a miss reason, QuizScreen.missReason) and saves again. Given
+  /* The rows the two share are this window's own objects, not the database's copies of them: they are the
+     same (checked above, and a miss reason settled just now), and the page edits a row in place (a miss reason, QuizScreen.missReason) and saves again. Given
      the database's copies, an edit made while this write was in flight went to an object the page no longer held, and the
      next save wrote the old reason back. The database's rows this window has trimmed away, and the other window's new
      rows, are the database's. */
   const shared=Math.min(il,is)+1;
+  for(let k=0;k<shared;k++){
+    const here=local[il-k], there=stored[is-k];
+    if(weight(there)>weight(here)){ here.why=there.why; if(there.wa===undefined) delete here.wa; else here.wa=there.wa; }
+  }
   let value=stored.slice(0,is+1-shared).concat(local.slice(il+1-shared,il+1),stored.slice(is+1),mine);
   if(value.length>cap)value=value.slice(value.length-cap);
   return { value, upto: mine.length?mine[mine.length-1]:anchor };

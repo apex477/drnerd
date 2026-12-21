@@ -288,6 +288,63 @@ function reload(prev, opts) {
        JSON.stringify({ ls: web.ls.get(LOG), clock: web.db.get('reviewClock') }));
   }
 
+  head('two windows saving the notes, the ink and the chats');
+  {
+    /* Each map is written whole, so the window that saved last used to decide it: what the other had added was gone. */
+    const INK = 'accsap12.ink', CHAT = 'accsap12.chat';
+    const copy = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+    const pair = async seed => {
+      const web = makeWeb({ seed });
+      const get = web.db.get.bind(web.db), set = web.db.set.bind(web.db);
+      web.db.get = k => copy(get(k)); web.db.set = (k, v) => set(k, copy(v));       // a structured clone, as IndexedDB makes
+      const A = loadStore(web), B = loadStore(web);
+      await A.ready(); await B.ready();
+      return { web, A, B, held: k => get(k) };
+    };
+    const save = async (S, k, m) => { S.set(k, m); await settle(); await S.flush(); };
+    const ids = m => JSON.stringify(Object.fromEntries(Object.entries(m).sort().map(([k, v]) => [k, v.map(x => x.id || x.content || x.p[0])])));
+
+    const add = await pair({ [KEY]: { q: [{ id: 1, text: 'old' }] }, [INK]: { 'q:0': [{ p: [1] }] }, [CHAT]: { q: [{ role: 'user', content: 'old' }] } });
+    const made = { [KEY]: n => ({ id: n, text: 'n' + n }), [INK]: n => ({ p: [n] }), [CHAT]: n => ({ role: 'user', content: 'c' + n }) };
+    for (const k of [KEY, INK, CHAT]) {
+      const first = k === INK ? 'q:0' : 'q', a = add.A.get(k), b = add.B.get(k), listB = b[first];
+      a[first].push(made[k](2)); a.onlyA = [made[k](3)]; await save(add.A, k, a);
+      b[first].push(made[k](4)); b.onlyB = [made[k](5)]; await save(add.B, k, b);
+      const db = add.held(k);
+      ok(k + ': what each window added is kept, in one list and in lists of their own',
+         db[first].length === 3 && !!db.onlyA && !!db.onlyB && ids(db) === ids(b), ids(db));
+      ok(k + ': and the page keeps the very list it had open', b[first] === listB && listB.length === 3, String(b[first] === listB));
+    }
+
+    const ed = await pair({ [KEY]: { q: [{ id: 1, text: 'one' }, { id: 2, text: 'two' }, { id: 3, text: 'three' }], gone: [{ id: 9, text: 'x' }] } });
+    const a = ed.A.get(KEY), b = ed.B.get(KEY), open = b.q[2];
+    a.q.splice(0, 1); a.q[0].text = 'two, by A'; delete a.gone; await save(ed.A, KEY, a);
+    open.text = 'three, by B'; await save(ed.B, KEY, b);
+    const q = ed.held(KEY).q;
+    ok('a note deleted in one window stays deleted, and an edit made in each is kept',
+       JSON.stringify(q) === '[{"id":2,"text":"two, by A"},{"id":3,"text":"three, by B"}]' && !('gone' in ed.held(KEY)), JSON.stringify(ed.held(KEY)));
+    ok('the note being typed in is still the page\'s own object', b.q[1] === open);
+    b.q.splice(0, 1); await save(ed.B, KEY, b);
+    ok('and what the merge brought in can be deleted here afterwards', ed.held(KEY).q.length === 1, JSON.stringify(ed.held(KEY)));
+
+    /* A save made as the page hides may never hear back: the write is queued with the question, not after its answer. */
+    const last = await pair({ [KEY]: { q: [] } });
+    const order = [], openTx = last.web.db.set;
+    last.web.db.set = (k, v) => { order.push(k); return openTx(k, v); };
+    const n = last.A.get(KEY); n.q.push({ id: 1, text: 'last' });
+    last.A.set(KEY, n);
+    await null; await null; await null; await null;
+    ok('an ordinary save puts the map without waiting for the database to answer', order.includes(KEY), JSON.stringify(order));
+    await settle(); await last.A.flush();
+
+    const twice = await pair({ [KEY]: { q: [] } });
+    const t = twice.A.get(KEY);
+    t.q.push({ id: 1, text: 'a' }); twice.A.set(KEY, t); t.q.push({ id: 2, text: 'b' }); twice.A.set(KEY, t);
+    await settle(); await twice.A.flush();
+    ok('two saves in a row from one window are not taken for two windows', twice.held(KEY).q.length === 2 && twice.held('rev:' + KEY) === 2,
+       JSON.stringify([twice.held(KEY), twice.held('rev:' + KEY)]));
+  }
+
   head('two windows saving a review log at its cap');
   {
     /* At the cap append() takes a row off the front for each row it adds, in each window on its own, so the two windows'
