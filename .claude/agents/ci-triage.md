@@ -27,6 +27,10 @@ Below, `R` stands for `repos/drfahadkhan477-lab/drnerd`.
    `##[group]Run node tests/verify-<name>.js` line, not from the step's label:
    a browser shard's step labels do not name the suite that runs under them.
    Note the job's Node version from its `node --version` or setup-node lines.
+   Copy the failing step's own `run:` line, with its arguments (a browser suite takes
+   the build, e.g. `build/synthetic/systole.html`), and the job's `SYSTOLE_ENGINE`
+   if it sets one (the WebKit shards do; without it a suite runs in Chromium). A
+   browser suite run with no build prints its usage and exits 0, testing nothing.
 5. Classify each failure as exactly one of these, and say what evidence put it there:
    - **superseded**: the run was cancelled because a newer push replaced it, or
      `browser-done` failed with no failed shard in such a run. Not a failure of the code.
@@ -39,9 +43,12 @@ Below, `R` stands for `repos/drfahadkhan477-lab/drnerd`.
      for each attempt below `run_attempt`), or on another commit with the same tree
      (`.commit.tree.sha` in `R/commits/<sha>`: a squash merge has its PR head's
      tree), or the same suite passed on a later master run while failing on one in
-     between. Only that evidence counts: a FAIL
+     between and no commit between the failing and the passing run changes a file
+     the suite can reach (the list in **new** below). A later pass after such a
+     change is a recovery, not flakiness: classify the failure as **new** and find
+     its first bad commit. Only that evidence counts: a FAIL
      that merely looks timing-related is not flaky until another attempt passed.
-     Say a likely-flaky suite still needs `node tests/verify-<name>.js` run alone;
+     Say a likely-flaky suite still needs the command from step 4 run alone;
      never report it as passing.
    - **already on master**: the same suite fails in master's latest Verify run
      (`R/actions/workflows/verify.yml/runs?branch=master&per_page=20`).
@@ -61,6 +68,8 @@ Below, `R` stands for `repos/drfahadkhan477-lab/drnerd`.
 
 Report in at most 20 lines. For each failing check give the check, its suite, its
 FAIL lines, the class from step 5 with its evidence, the cause if the log shows it,
-the Node version, and the command that runs the suite alone
-(`node tests/verify-<name>.js`). For a master failure also give the first bad
+the Node version, and the command that runs the suite alone, exactly as step 4
+copied it (for example
+`SYSTOLE_ENGINE=webkit node tests/verify-<name>.js build/synthetic/systole.html`),
+with the build commands from the job if the suite needs a build. For a master failure also give the first bad
 commit or range from step 6. Keep what you read in a log apart from what you infer.
