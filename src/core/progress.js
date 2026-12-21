@@ -10,7 +10,8 @@
      state(boot)              S as a launch builds it from the record load() read
      load(env)                the record read at launch: the strangers kept, the version noted, a newer one said
      save(S, env)             the whole record written at once, unless the page is restoring or about to reload
-     write(k, v, env)         any store written (saveJSON): said when it fails, seen only when it lands
+     write(k, v, env)         any store written (saveJSON): said when it fails, seen only when it lands; the Apex
+                              settings without the keys kept for this session (src/core/aikeys.js)
      adopt(S, text, env)      another window's record taken, by the rules a restore follows
 
    THE PAGE KEEPS ITS NAMES AND ITS STATE. S is still the page's `const S`, the same object every ENV's
@@ -108,7 +109,22 @@ function load(env){try{
 }catch(_){env.foreign={};env.version=SCHEMA_VERSION;return{};}}
 
 function write(k,v,env){
-  const saved=env.store().set(k,v);
+  /* The Apex settings go out with every key not remembered taken off and kept for this session (src/core/aikeys.js, roadmap
+     T05). Without AiKeys in the page, nothing is written rather than a key written in full. NEITHER STORE LOSES A WORKING
+     KEY TO A REFUSED WRITE (#748's review, both directions): the session store first takes the keys to keep for the
+     session without dropping what it held (stageSession), and if it refuses, nothing is written, so the device still
+     has a key that Remember unticked was moving; then the device copy; and only once that has landed is the session
+     copy pruned (keepSession), so a Remember the device refuses leaves the session's key. A refusal anywhere makes the
+     write false, so Settings and Connect do not call a key kept or removed that is not. */
+  let ai=null;
+  if(k==='accsap12.ai'&&v&&typeof v==='object'){
+    if(!root.AiKeys){ env.warn(); return false; }
+    if(!root.AiKeys.stageSession(v,root.AiKeys.session())){ env.warn(); return false; }
+    ai=v; v=root.AiKeys.forStorage(v);
+  }
+  let saved;
+  try{ saved=env.store().set(k,v); }catch(_){ saved=false; }
+  const kept=!(saved&&ai)||root.AiKeys.keepSession(ai,root.AiKeys.session());
   if(!saved) env.warn();
   /* Only the bytes this save wrote are seen. Another window may have replaced them before a read-back. */
   else{
@@ -116,7 +132,7 @@ function write(k,v,env){
     if(k==='accsap12.v2'&&v&&typeof v==='object')
       env.version=Number.isFinite(+v.schemaVersion)?Math.max(SCHEMA_VERSION,+v.schemaVersion):SCHEMA_VERSION;
   }
-  return saved;
+  return saved&&kept;
 }
 
 function adopt(S,text,env){

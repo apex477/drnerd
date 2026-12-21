@@ -250,8 +250,17 @@ rather than left to be rediscovered.
 ### Hosted providers
 
 The Pages Worker keeps provider keys on the server. Gemini uses
-`GEMINI_API_KEY` by default. A personal Gemini key saved in Apex settings
+`GEMINI_API_KEY` by default. A personal Gemini key typed in Apex settings
 takes precedence for Gemini. A standalone HTML file can use that personal key.
+Unless "Remember this key on this device" is ticked, the key is kept in the
+tab's sessionStorage, never in localStorage. A key saved by an older build is
+kept as remembered, and Settings says so (`src/core/aikeys.js`). sessionStorage
+is not memory-only. A reload of the tab keeps the key, and so may a browser
+that restores tabs after a restart or a crash, or that reopens a Home Screen
+app where it left off. Another tab, or a tab opened fresh, does not have it.
+Closing the app is therefore not a guaranteed deletion. Settings → Remove
+deletes the key from both stores, reads both back, and says it is removed only
+when both were read and neither holds it.
 
 To offer Claude, add `ANTHROPIC_API_KEY` as an encrypted Pages secret and
 redeploy. The optional `APEX_CLAUDE_MODELS` regular expression restricts

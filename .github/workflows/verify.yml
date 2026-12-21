@@ -205,11 +205,13 @@ jobs:
         run: node tests/verify-voicesession-pure.js
       - name: what the split build lifts out of the page is loaded once when first wanted, a failed load asked again, and the page's six names are one line each above the load's first ask (35 checks)
         run: node tests/verify-lazy-pure.js
-      - name: the Settings sheet draws its rows, keeps and applies each choice in the page's order, opens and closes as it did, and the page's twenty names are one line each over its env (31 checks)
+      - name: the Settings sheet draws its rows, keeps and applies each choice in the page's order, opens and closes as it did, and the page's twenty names are one line each over its env (38 checks)
         run: node tests/verify-settings-pure.js
       - name: the bank a device's records belong to - the identity check bounded however its transaction stops, late answers ignored, waiting writes kept, a foreign database shut; backups judged against the profile's anchor with no chains; and a test's provider stub matched by exact origin (52 checks)
         run: node tests/verify-bankidentity-pure.js
-      - name: the progress record is written whole, at once, with a newer copy's fields carried through and never while the page restores or waits to reload, read at launch, and taken from another window only as a restore would take it (61 checks)
+      - name: where a personal API key is kept - blank in what localStorage gets unless remembered, this session's copy in sessionStorage, an older saved key kept as migrated, a removal done only when neither store holds it, and the page writing the settings only through it (46 checks)
+        run: node tests/verify-aikeys-pure.js
+      - name: the progress record is written whole, at once, with a newer copy's fields carried through and never while the page restores or waits to reload, read at launch, and taken from another window only as a restore would take it (63 checks)
         run: node tests/verify-progress-pure.js
       - name: a related question's card escapes every word from the bank, marks only the right option, the page keeps no markup of its own, opening it closes what was open and listens for Escape, and closing it takes an open figure down at once (29 checks)
         run: node tests/verify-peek-pure.js
@@ -263,7 +265,7 @@ jobs:
         run: node tests/verify-refimporter-pure.js
       - name: the figure viewer - only figures with a picture, a broken one shown as the message, the latest open wins, its zoom bar, caption and keys, the page held still (42 checks)
         run: node tests/verify-figviewer-pure.js
-      - name: connecting Apex - no message carries a key, the saved connection tested, another vendor's key refused, the models asked for and kept, nothing once Settings closes, and its markup with model names escaped (54 checks)
+      - name: connecting Apex - no message carries a key, the saved connection tested, another vendor's key refused, the models asked for and kept, nothing once Settings closes, and its markup with model names escaped (73 checks)
         run: node tests/verify-apexsetup-pure.js
       - name: annotation rail and sticky notes - tools, colours, undo, placement, dragging, typing and handwriting (82 checks)
         run: node tests/verify-rail-pure.js
