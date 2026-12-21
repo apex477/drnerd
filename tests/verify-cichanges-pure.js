@@ -297,5 +297,67 @@ head('a manual run never holds master\'s push runs');
   ok('master\'s push runs still share one group, and each pull request has its own', !!group && at.push === at.push2 && at.pr !== at.pr2 && at.pr !== at.push);
 }
 
+head('private release staging uses only synthetic markers here');
+{
+  const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/verify.yml'), 'utf8');
+  const job = require('../scripts/test-public').jobBody(workflow, 'full') || '';
+  ok('only a manual master job runs the private gate without persisted credentials or uploads',
+     /^    if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/master'$/m.test(job) &&
+     /^          persist-credentials: false$/m.test(job) && /^        run: node scripts\/private-runner\.js$/m.test(job) &&
+     !/upload-artifact|npm ci|SYSTOLE_SOURCE|SYSTOLE_REFS/.test(job));
+  const script = path.join(ROOT, 'scripts/private-runner.js');
+  const gate = fs.existsSync(script) ? require(script) : null;
+  function probe(failure) {
+    if (!gate) return {};
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'runner-'));
+    const checkout = path.join(tmp, 'checkout'), refs = path.join(tmp, 'originals');
+    const source = path.join(tmp, 'synthetic export.html');
+    const names = ['refs', 'refs-images'];
+    const staged = names.map(n => path.join(checkout, 'content', n));
+    const inputs = names.map(n => path.join(refs, n, 'private-marker.md'));
+    const calls = [], logs = [];
+    try {
+      fs.mkdirSync(checkout);
+      fs.writeFileSync(source, 'synthetic');
+      for (const file of inputs) {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, 'synthetic');
+      }
+      if (failure === 'empty') fs.unlinkSync(inputs[1]);
+      if (failure === 'stale') fs.mkdirSync(staged[0], { recursive: true });
+      const env = { SYSTOLE_SOURCE: source, SYSTOLE_REFS: refs, SYSTOLE_REFS_DIR: refs, PATH: 'local' };
+      const status = gate(checkout, env, (command, args, options) => {
+        calls.push({ command, args, clean: staged.every(d => !fs.existsSync(d)) &&
+          !Object.keys(options.env).some(k => /^SYSTOLE_/i.test(k)) && options.env.PATH === 'local',
+          ready: staged.every(d => fs.existsSync(path.join(d, 'private-marker.md'))) });
+        return { status: failure === calls.length ? 9 : 0 };
+      }, line => logs.push(line));
+      return { status, calls, clean: staged.every(d => !fs.existsSync(d)),
+        safe: !logs.join('').includes(tmp) && !logs.join('').includes('private-marker') &&
+          fs.existsSync(source) && fs.existsSync(inputs[0]) && (failure === 'empty' || fs.existsSync(inputs[1])),
+        stale: fs.existsSync(staged[0]), source };
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  }
+  const pass = probe();
+  ok('both installers run before staging without private environment paths or npm install scripts',
+     pass.calls?.length === 3 && pass.calls.slice(0, 2).every(c => c.clean) &&
+     pass.calls[0].command === 'npm' && pass.calls[0].args.includes('--ignore-scripts') &&
+     pass.calls[0].args[0] === 'ci' && pass.calls[1].command === process.execPath &&
+     pass.calls[1].args.join(' ') === 'node_modules/playwright/cli.js install chromium webkit');
+  ok('release sees both staged markers and the export argument, then removes only its copies',
+     pass.status === 0 && pass.calls[2]?.ready && pass.calls[2].command === process.execPath &&
+     pass.calls[2].args.join(' ') === 'scripts/release-check.js ' + pass.source && pass.clean && pass.safe);
+  for (const failure of [1, 2, 3]) {
+    const result = probe(failure);
+    ok('failure at command ' + failure + ' stops the job and leaves no staged copies',
+       result.status === 9 && result.calls.length === failure && result.clean && result.safe);
+  }
+  const empty = probe('empty'), stale = probe('stale');
+  ok('an empty image directory fails before release and cleans up partial staging',
+     empty.status === 1 && empty.calls.length === 2 && empty.clean && empty.safe);
+  ok('a stale staging directory blocks installation and is never deleted',
+     stale.status === 1 && !stale.calls.length && stale.stale && stale.safe);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

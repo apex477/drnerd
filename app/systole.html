@@ -2022,7 +2022,7 @@ const S=Progress.state(boot);
    (progressFromBackup, on the record as it was written: one a restore would refuse is not taken, not trimmed to what it would accept), and
    nothing else is touched: not the question on screen, the answer chosen, the deck being worked, or the notes being typed. Nothing here
    writes; a window that takes a record does not send it back.
-   NOT COVERED: the ink, the sticky notes, the chats and the review log live in the database (src/core/store.js), which does not tell other
+   NOT COVERED: the ink, the sticky notes and the chats live in the database (src/core/store.js), which does not tell other
    windows, and are still decided by who wrote last. */
 for(const k of [KEY,REF_KEY]) if(!(k in SEEN)) SEEN[k]=null;     // set at launch by the reads that built S and REF, from the text they parsed
 function adoptProgress(text){ return Progress.adopt(S,text,PROGRESS_ENV); }
@@ -2036,6 +2036,7 @@ const sharedStale={progress:false,refs:false};
    onProgressStorage, catchUpShared) is src/app/shared.js's (roadmap E1, part 7f). The page keeps each name as one line, and
    sharedStale, which the visibilitychange listener below reads; the three listeners stay here, below the slot and env. */
 @@SLOT[src:src/app/shared.js]@@
+Store.onLogConflict(Shared.warnLog);
 const SHARED_ENV={get S(){ return S; },get sharedStale(){ return sharedStale; },get SEEN(){ return SEEN; },KEY,REF_KEY,get refEditing(){ return refEditing; },
   adoptProgress:t=>adoptProgress(t),adoptRefs:t=>adoptRefs(t),render:()=>render(),paintFlag:on=>paintFlag(on),refDrafted:()=>refDrafted(),
   fieldFocused:()=>fieldFocused(),drawShared:()=>drawShared(),showShared:w=>showShared(w),takeShared:(k,t)=>takeShared(k,t)};

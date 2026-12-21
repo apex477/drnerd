@@ -391,6 +391,12 @@ function survey(env){
 function confirmBackup(env){
   const pending=env.pending();
   if(!pending)return;
+  if(root.Store&&root.Store.logConflict&&root.Store.logConflict()){
+    env.setPending(null);
+    env.render();
+    env.toast('Review log not saved. Keep this copy and reload before confirming a new backup.');
+    return;
+  }
   try{
     if(restorePending(env.storage(),root.BankSession?root.BankSession.key(RESTORE_KEY):RESTORE_KEY)){
       env.setPending(null);
@@ -592,7 +598,7 @@ async function exportBackup(encrypted, trigger, doc, env){
     const {assets,missing}=await env.refAssets().backup(B.refs.map(r=>r.body));
     const chat=env.load('accsap12.chat',{}),stats=env.usable(env.load('accsap12.v2',{}));
     const state=env.state();
-    const stale=['sessionTotal','sessionCorrect','sinceBackup','lastBackup'].some(k=>
+    const stale=(root.Store&&root.Store.logConflict&&root.Store.logConflict())||['sessionTotal','sessionCorrect','sinceBackup','lastBackup'].some(k=>
       (state[k]||0)!==(stats[k]||0));
     const bank=env.bankSession?root.BankSeal.evidence(env.bankSession()):{};
     const text=JSON.stringify({v:6,bankSeal:bank.bankSeal,bankAnchor:bank.bankAnchor,ink:B.ink,notes:B.notes,assets,

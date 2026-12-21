@@ -51,9 +51,14 @@ function onStorage(e,env){
   let text; try{ text=localStorage.getItem(e.key); }catch(_){ return; }
   env.takeShared(e.key===progress?env.KEY:e.key,text);
 }
+function warnLog(){
+  if(root.Store&&root.Store.logConflict&&root.Store.logConflict())
+    root.toast('Review log not saved. Export this window’s copy before reloading to use the saved log.');
+}
 function catchUp(env){
+  warnLog();
   for(const k of [env.KEY,env.REF_KEY]){ let text=null; try{ text=(root.BankSession?root.BankSession.storage:localStorage).getItem(k); }catch(_){ return; } env.takeShared(k,text); }
 }
 
-root.Shared = { refDrafted, fieldFocused, draw, show, take, onStorage, catchUp };
+root.Shared = { warnLog, refDrafted, fieldFocused, draw, show, take, onStorage, catchUp };
 })(typeof window !== 'undefined' ? window : this);

@@ -653,56 +653,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: the licensed export is where the runner says it is
-        run: |
-          if [ -z "${SYSTOLE_SOURCE:-}" ]; then
-            echo "SYSTOLE_SOURCE is not set on this runner."
-            echo "Set it to the absolute path of the ACCSAP 12 export in the runner's environment."
-            exit 1
-          fi
-          if [ ! -f "$SYSTOLE_SOURCE" ]; then
-            echo "SYSTOLE_SOURCE points at something that is not a file."
-            exit 1
-          fi
-          # Size and digest only — never the name, which can carry the title.
-          echo "export present: $(wc -c < "$SYSTOLE_SOURCE") bytes"
-
-      - name: the reference corpus is where the runner says it is
-        run: |
-          if [ -z "${SYSTOLE_REFS:-}" ]; then
-            echo "SYSTOLE_REFS is not set on this runner."
-            echo "Set it to the directory holding refs/ and refs-images/ in the runner's environment."
-            exit 1
-          fi
-          for d in refs refs-images; do
-            if [ ! -d "$SYSTOLE_REFS/$d" ]; then
-              echo "SYSTOLE_REFS has no $d directory."
-              exit 1
-            fi
-          done
-          mkdir -p content
-          rm -rf content/refs content/refs-images
-          cp -R "$SYSTOLE_REFS/refs" content/refs
-          cp -R "$SYSTOLE_REFS/refs-images" content/refs-images
-          notes=$(find content/refs -type f -name '*.md' | wc -l)
-          images=$(find content/refs-images -type f | wc -l)
-          if [ "$notes" -eq 0 ] || [ "$images" -eq 0 ]; then
-            echo "the corpus staged empty: $notes note files, $images image files."
-            exit 1
-          fi
-          # Counts only, never a name: a note's filename is its topic.
-          echo "corpus staged: $notes note files, $images image files"
-
-      - name: the pinned playwright, from the lockfile
-        run: |
-          npm ci
-          npx playwright install chromium webkit
-
-
-      - name: release-check
-        # Keep the source path out of GitHub logs.
-        run: npm run --silent release-check -- "$SYSTOLE_SOURCE"
+      - name: install tools, stage references and run the private gate
+        run: node scripts/private-runner.js
 
       - name: where to look
         if: always()
