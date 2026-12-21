@@ -659,8 +659,9 @@ const figures = (async () => {
       isImage: r => r === 'img',
       match: u => { log.push('match ' + u + ' total=' + job.total); inflight++; most = Math.max(most, inflight); const v = (o.cache || {})[u];
         return new Promise((res, rej) => setImmediate(() => { inflight--; v === 'throw' ? rej(new Error('x')) : res(v); })); },
+      /* The worker's fetch handler stores what it fetched as an image: the stand-in does, unless the case says it did not. */
       fetch: (u, opts) => { fetched.push(u + ' ' + J(opts)); seen.push(job.have); fin++; fmost = Math.max(fmost, fin); const v = (o.net || {})[u] || 'img';
-        return new Promise((res, rej) => { const go = () => { fin--; v === 'throw' ? rej(new Error('x')) : res(v); }; o.hold ? held.push(go) : setImmediate(go); }); },
+        return new Promise((res, rej) => { const go = () => { fin--; if (v === 'img' && !(o.nostore || []).includes(u)) { o.cache = o.cache || {}; o.cache[u] = 'img'; } v === 'throw' ? rej(new Error('x')) : res(v); }; o.hold ? held.push(go) : setImmediate(go); }); },
       purge: u => { purged.push(u); log.push('purge ' + u); return Promise.resolve(); },
       paint: () => log.push('paint ' + J(job)) };
     return { env, st, log, fetched, purged, seen, held, most: () => most, fmost: () => fmost, job: () => job };
@@ -679,6 +680,40 @@ const figures = (async () => {
     ok('asked twenty-four at a time, never more', w.most() === 24, w.most());
     ok('a reply that is not an image, or a cache that throws, is not counted and does not stop the count', w.job().counted === true && w.job().total === 50, J(w.job()));
     ok('it paints once, at the end, with the count and counted set, and hands back the job', J(paints(w.log)) === J([{ have: 17, total: 50, bad: 0, busy: false, stop: false, counted: true }]) && got === w.job(), J(paints(w.log))); }
+
+  head('the figures card: here means in the worker\'s own content cache');
+  { const fig = (o = {}) => {
+      const asked = [];
+      const buckets = { 'accsap-content-own': { b: 'img-own' }, 'accsap-content-old': { a: 'img-old', b: 'img-old' }, 'other-app': { a: 'img-other' } };
+      const caches = { open: async n => { asked.push('open ' + n); return { match: async u => (buckets[n] || {})[u] }; },
+                       match: async u => { asked.push('caches.match ' + u); return 'img-anywhere'; }, keys: async () => Object.keys(buckets) };
+      const worker = o.worker === null ? null : { postMessage: (m, ports) => { asked.push('ask ' + m.type); if (o.silent) return;
+        ports[0].postMessage(o.reply !== undefined ? o.reply : { build: 'b', content: 'accsap-content-own' }); } };
+      return { asked, env: { caches: () => caches, worker: () => worker } };
+    };
+    const s = (f, u) => typeof M.storedFigure === 'function' ? M.storedFigure(u, f.env) : Promise.resolve('NO storedFigure');
+    const own = fig();
+    ok('a figure in the controlling worker\'s content cache is here', await s(own, 'b') === 'img-own', String(await s(own, 'b')));
+    ok('one only in an older build\'s cache, or another app\'s, is not', await s(own, 'a') === undefined, String(await s(own, 'a')));
+    ok('the whole origin is never searched, and the worker is asked its cache once for the page', !own.asked.some(a => a.startsWith('caches.match')) && own.asked.filter(a => a.startsWith('ask')).length === 1, J(own.asked));
+    const none = fig({ worker: null });
+    ok('with no worker controlling the page, nothing is here', await s(none, 'b') === undefined && !none.asked.some(a => a.startsWith('caches.match')), J(none.asked));
+    const mute = fig({ reply: { build: 'b' } });
+    ok('a worker that names no content cache makes nothing here', await s(mute, 'b') === undefined, J(mute.asked));
+    const later = fig({ worker: null }); await s(later, 'b');
+    const answers = () => ({ postMessage: (m, ports) => ports[0].postMessage({ content: 'accsap-content-own' }) });
+    const w2 = answers(); later.env.worker = () => w2;
+    ok('no answer is not kept: a worker that controls the page later is asked then', await s(later, 'b') === 'img-own');
+    /* An older worker names no cache, or never answers. A survey asks in batches, one after another. */
+    const old = fig({ reply: {} });
+    for (let k = 0; k < 3; k++) await Promise.all([s(old, 'a'), s(old, 'b')]);
+    ok('a worker that names no cache is asked once for a survey, not once a batch', old.asked.filter(a => a.startsWith('ask')).length === 1, J(old.asked));
+    const real = Date.now; const t0 = real(); Date.now = () => t0 + 6000;
+    try { await s(old, 'a'); } finally { Date.now = real; }
+    ok('and asked again by a survey some seconds later', old.asked.filter(a => a.startsWith('ask')).length === 2, J(old.asked));
+    const swap = fig(); await s(swap, 'b');
+    const w3 = { postMessage: (m, ports) => ports[0].postMessage({ content: 'accsap-content-old' }) }; swap.env.worker = () => w3;
+    ok('another worker taking the page is asked its own cache', await s(swap, 'b') === 'img-old', String(await s(swap, 'b'))); }
 
   head('what the page says of its storage');
   { const safe = f => { try { return f(); } catch (err) { return 'THREW ' + err.message; } };
@@ -732,13 +767,19 @@ const figures = (async () => {
     const oldRef = w.job(); await M.download(w.env); const ps = paints(w.log);
     ok('it starts a new job: what was here carried, the new total, nothing bad, busy, not stopping, counted',
        w.job() !== oldRef && J(ps[0]) === J({ have: 7, total: 10, bad: 0, busy: true, stop: false, counted: true }) && w.log.indexOf('replace') < w.log.findIndex(l => l.startsWith('paint ')), J(ps[0]));
-    ok('it asks the cache for each figure, and fetches the eight not there as images, each once, past the cache',
-       J(w.fetched) === J(['u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9'].map(u => u + ' {"cache":"no-store"}')) && w.log.filter(l => l.startsWith('match ')).length === 10, J(w.fetched));
+    const asks = w.log.filter(l => l.startsWith('match ')).map(l => l.split(' ')[1]);
+    ok('it asks the cache for each figure, and fetches the eight not there as images, each once, past the cache; then asks it again for each, to count what was stored',
+       J(w.fetched) === J(['u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9'].map(u => u + ' {"cache":"no-store"}')) && new Set(asks.slice(0, 10)).size === 10 && J(asks.slice(10).sort()) === J(urls.slice().sort()), J(asks));
     ok('a reply that is not an image is counted bad and purged; one that fails is counted bad and not purged', J(w.purged) === J(['u3']) && w.job().bad === 2, J(w.purged) + ' bad ' + w.job().bad);
     ok('it paints once at the start, once a figure, and once at the end: ten', ps.length === 10, ps.length);
     ok('before the first fetch the count is what the cache had as images, two, and the workers are busy until the last', w.seen[0] === 2 && ps.slice(1, 9).every(p => p.busy), J(w.seen));
     ok('the purge comes before that figure\'s paint', w.log.indexOf('purge u3') >= 0 && w.log.indexOf('purge u3') < w.log.findIndex((l, k) => k > w.log.indexOf('purge u3') && l.startsWith('paint ')), w.log.indexOf('purge u3'));
-    ok('at the end, eight here, two bad, not busy, not stopping, painted so', J(ps[9]) === J({ have: 8, total: 10, bad: 2, busy: false, stop: false, counted: true }) && J(w.job()) === J(ps[9]), J(ps[9])); }
+    ok('at the end, eight here, two bad, none unsaved, not busy, not stopping, painted so', J(ps[9]) === J({ have: 8, total: 10, bad: 2, busy: false, stop: false, counted: true, unsaved: 0 }) && J(w.job()) === J(ps[9]), J(ps[9])); }
+  { const urls = ['k0', 'k1', 'k2', 'k3'];
+    const w = make({ urls, cache: { k0: 'img' }, nostore: ['k2', 'k3'] }); await M.download(w.env);
+    const end = paints(w.log).slice(-1)[0] || {};
+    ok('a figure that came back as an image but was not stored is not counted here: the end is a count of the cache',
+       w.job().have === 2 && w.job().unsaved === 2 && w.job().bad === 0 && end.have === 2 && end.unsaved === 2 && w.job().busy === false, J(w.job())); }
   { const urls = Array.from({ length: 20 }, (_, k) => 'n' + k);
     const w = make({ urls }); await M.download(w.env);
     ok('twenty to fetch: six at a time, never more, and all twenty fetched', w.fmost() === 6 && w.fetched.length === 20 && w.job().have === 20, w.fmost() + ' at most, ' + w.fetched.length); }
@@ -784,6 +825,8 @@ const figures = (async () => {
   ok('counted with no figures at all is not "all here"', paintWith({ counted: true, have: 0, total: 0 }).all === false && paintWith({ counted: true, have: 0, total: 0 }).v === '0 of 0 figures here', J(paintWith({ counted: true, have: 0, total: 0 })));
   ok('while running with two bad: Stop, tappable, and the trouble said out loud',
      J(paintWith({ counted: true, have: 4, total: 8, bad: 2, busy: true })) === J({ w: '50%', v: '4 of 8 figures here', n: '2 did not come back as an image — if this is behind a sign-in, open it in a browser tab, sign in again, and retry.', b: 'Stop', x: false, all: false, bad: true }), J(paintWith({ counted: true, have: 4, total: 8, bad: 2, busy: true })));
+  ok('figures downloaded but not saved are said out loud, apart from bad replies',
+     (p => p.v === '2 of 4 figures here' && /2 downloaded but not saved for offline use/.test(p.n) && p.bad === true)(paintWith({ counted: true, have: 2, total: 4, unsaved: 2 })), J(paintWith({ counted: true, have: 2, total: 4, unsaved: 2 })));
   ok('all here while still running: the button stays Stop and tappable', (p => p.b === 'Stop' && p.x === false && p.all === true)(paintWith({ counted: true, have: 8, total: 8, busy: true })), J(paintWith({ counted: true, have: 8, total: 8, busy: true })));
   ok('a card without its parts is left alone, and nothing throws', run(() => M.paintFigures({ getElementById: () => ({ classList: { toggle() {} }, querySelector: () => null }) }, { offline: () => ({ job: { counted: true, have: 1, total: 2 } }) })) === 'undefined');
 
@@ -800,8 +843,8 @@ const figures = (async () => {
   ok('and their bodies are no longer in the page', GONE.every(t => count(t) === 0), GONE.map(t => count(t)).join(' '));
   const STATE = 'const OFFLINE_STATE={get job(){ return offlineJob; },set job(v){ offlineJob=v; }};';
   const ENV = "const OFFLINE_ENV={offline:()=>OFFLINE_STATE,capable:()=>offlineCapable(),figures:()=>offlineFigures(),isImage:r=>offlineIsImage(r),\n"
-    + "  purge:u=>offlinePurge(u),match:u=>caches.match(u),fetch:(u,o)=>fetch(u,o),paint:()=>offlinePaint(),\n"
-    + "  imgs:()=>typeof IMGS!=='undefined'?IMGS:undefined,caches:()=>caches};";
+    + "  purge:u=>offlinePurge(u),match:u=>StatsScreen.storedFigure(u,OFFLINE_ENV),fetch:(u,o)=>fetch(u,o),paint:()=>offlinePaint(),\n"
+    + "  imgs:()=>typeof IMGS!=='undefined'?IMGS:undefined,caches:()=>caches,worker:()=>navigator.serviceWorker&&navigator.serviceWorker.controller};";
   ok('OFFLINE_STATE and OFFLINE_ENV are written once, as here, after offlineJob and before the four lines',
      count(STATE) === 1 && count(ENV) === 1 && page.indexOf('let offlineJob=') < page.indexOf(STATE) && page.indexOf(ENV) < page.indexOf(LINES[0]), count(STATE) + ' ' + count(ENV));
   const at = page.indexOf(STATE);
@@ -811,7 +854,9 @@ const figures = (async () => {
   vm.runInContext(`var offlineJob={n:1};
     function offlineCapable(){ calls.push('capable'); return 'C'; } function offlineFigures(){ calls.push('figures'); return 'F'; }
     function offlineIsImage(r){ calls.push('isImage ' + r); return 'I'; } function offlinePurge(u){ calls.push('purge ' + u); return 'P'; }
-    function offlinePaint(){ calls.push('paint'); } var caches={ match(u){ calls.push('match ' + u + ' ' + arguments.length); return 'M'; } };
+    function offlinePaint(){ calls.push('paint'); } var caches={ match(u){ calls.push('caches.match ' + u); return 'ANY'; } };
+    var StatsScreen={ storedFigure(u,env){ calls.push('stored ' + u + ' ' + (env === OFFLINE_ENV) + ' ' + arguments.length); return 'M'; } };
+    var navigator={ serviceWorker: { controller: 'W' } };
     function fetch(u,o){ calls.push('fetch ' + u + ' ' + JSON.stringify(o) + ' ' + arguments.length); return 'N'; }\n` + src, c);
   const E = c.OFFLINE_ENV || {};
   const r = f => { try { return f(); } catch (err) { return 'THREW ' + err.message; } };
@@ -820,8 +865,9 @@ const figures = (async () => {
   ok('capable, figures, isImage, purge and paint are the page\'s functions of those names, their answers handed back',
      J([r(() => E.capable()), r(() => E.figures()), r(() => E.isImage('r')), r(() => E.purge('u')), r(() => E.paint())]) === J(['C', 'F', 'I', 'P', undefined]) && J(calls) === J(['capable', 'figures', 'isImage r', 'purge u', 'paint']), J(calls));
   calls.length = 0;
-  ok('match(u) is caches.match(u) alone, and fetch(u, o) the browser\'s fetch with both', r(() => E.match('a')) === 'M' && r(() => E.fetch('b', { cache: 'no-store' })) === 'N'
-     && J(calls) === J(['match a 1', 'fetch b {"cache":"no-store"} 2']), J(calls));
+  ok('match(u) is the module\'s storedFigure(u, OFFLINE_ENV), never caches.match over the origin, worker() the controlling worker, and fetch(u, o) the browser\'s fetch with both',
+     r(() => E.match('a')) === 'M' && r(() => E.worker()) === 'W' && r(() => E.fetch('b', { cache: 'no-store' })) === 'N'
+     && J(calls) === J(['stored a true 2', 'fetch b {"cache":"no-store"} 2']), J(calls));
 
   /* Export and import, over a page this file stands in for: each use written down in order, the state held behind
      getters and setters as BACKUP_STATE holds the page's, and every promise settled by this file. */

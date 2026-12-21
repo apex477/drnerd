@@ -122,7 +122,8 @@
                              any failed, and the button's words and whether it can be tapped
    env (OFFLINE_ENV): offline() the page's OFFLINE_STATE, whose job is its offlineJob; capable(), figures(),
    isImage(r) and purge(u) its offlineCapable(), offlineFigures(), offlineIsImage() and offlinePurge();
-   match(u) and fetch(u, o) the browser's caches.match() and fetch(); paint() its offlinePaint().
+   match(u) storedFigure(u, env), the figure in the content cache of the worker controlling the page, worker() that
+   worker, caches() the browser's caches, fetch(u, o) the browser's fetch(); paint() its offlinePaint().
 
    Then export and import, as the page wrote them; the page keeps exportMarkup() and importMarkup() as one line
    each, with their defaults, handing the document and BACKUP_ENV:
@@ -500,9 +501,35 @@ function figures(imgs){
   return out;
 }
 
-/* caches.match() with no cache named searches every cache the origin has, so
-   this asks the same question the worker's fetch handler asks, without needing
-   to know what the worker called its cache. */
+/* HERE MEANS IN THE WORKER'S OWN CONTENT CACHE. Its fetch handler serves a figure from that cache alone
+   (scripts/build-pwa.js), so a copy in any other cache on this origin, an older build's or another app's, is not here
+   offline, though caches.match() over the origin would find it. The page hands the module storedFigure() as match().
+   The cache's name is asked of the worker controlling the page, once for each worker (the lookups of a survey share the
+   one question). With none controlling it, or none naming a cache, nothing is here; that answer is kept five seconds,
+   so a survey does not wait on a silent older worker once a batch, and a later one asks again. */
+const ownCaches=new WeakMap();
+function askContent(w){
+  if(!w||typeof MessageChannel==='undefined') return Promise.resolve(null);
+  return new Promise(done=>{
+    const ch=new MessageChannel();
+    const end=n=>{clearTimeout(t);try{ch.port1.close();}catch(_){} done(n);};
+    const t=setTimeout(()=>end(null),3000);
+    ch.port1.onmessage=ev=>{const n=ev.data&&ev.data.content;end(typeof n==='string'&&n?n:null);};
+    try{w.postMessage({type:'systole-offline'},[ch.port2]);}catch(_){end(null);}
+  });
+}
+function ownCache(env){
+  const w=env.worker&&env.worker(), was=ownCaches.get(env);
+  if(was&&was.w===w&&!(was.none&&Date.now()-was.none>5000)) return was.p;
+  const now={w,none:0};
+  now.p=askContent(w).then(n=>n?env.caches().open(n):null).catch(()=>null).then(c=>{ if(!c) now.none=Date.now(); return c; });
+  ownCaches.set(env,now);
+  return now.p;
+}
+async function storedFigure(u,env){
+  const c=await ownCache(env);
+  return c?c.match(u):undefined;
+}
 async function countFigures(env){
   const O=env.offline();
   if(!env.capable()) return O.job;
@@ -531,6 +558,7 @@ async function download(env){
   for(const u of urls) if(!env.isImage(await env.match(u).catch(()=>null))) todo.push(u);
   O.job.have=urls.length-todo.length;
   let i=0;
+  const got=new Set();
   async function worker(){
     while(i<todo.length&&!O.job.stop){
       const u=todo[i++];
@@ -542,13 +570,22 @@ async function download(env){
          the other four hundred. */
       try{
         const r=await env.fetch(u,{cache:'no-store'});
-        if(env.isImage(r)) O.job.have++;
+        if(env.isImage(r)){ O.job.have++; got.add(u); }
         else { O.job.bad++; await env.purge(u); }
       }catch(_){ O.job.bad++; }
       env.paint();
     }
   }
   await Promise.all([worker(),worker(),worker(),worker(),worker(),worker()]);
+  /* A reply that is an image is not yet a stored one: the worker stores it in waitUntil, after answering, through
+     keepable(), and only while it controls the page. So the end is a count of the cache. A figure this download fetched
+     as an image and not found yet is looked for again a few times while that write lands (one never fetched, as after
+     Stop, is not); what is still not there was downloaded and not saved. */
+  const fetched=O.job.have;
+  const here=async u=>{ for(let k=0;k<4;k++){ if(env.isImage(await env.match(u).catch(()=>null))) return true; if(!got.has(u)) return false; if(k<3) await new Promise(r=>setTimeout(r,250)); } return false; };
+  let have=0;
+  for(let i=0;i<urls.length;i+=24) have+=(await Promise.all(urls.slice(i,i+24).map(here))).filter(Boolean).length;
+  O.job.have=have; O.job.unsaved=Math.max(0,fetched-have);
   O.job.busy=false; O.job.stop=false;
   env.paint();
 }
@@ -571,9 +608,10 @@ function paintFigures(doc, env){
   const note=card.querySelector('.off-note');
   if(note) note.textContent=O.job.bad
     ?`${O.job.bad} did not come back as an image — if this is behind a sign-in, open it in a browser tab, sign in again, and retry.`
+    :O.job.unsaved>0?`${O.job.unsaved} downloaded but not saved for offline use — close Systole, open it again, and retry.`
     :done?'This device has the whole bank. It works with no network at all.'
     :'Pull every figure down once and the bank works with no network at all.';
-  card.classList.toggle('has-trouble',O.job.bad>0);
+  card.classList.toggle('has-trouble',O.job.bad>0||O.job.unsaved>0);
   const btn=card.querySelector('.off-btn');
   if(btn){
     btn.textContent=O.job.busy?'Stop':done?'Up to date':'Download the rest';
@@ -904,6 +942,6 @@ async function purge(url,env){
   }catch(_){ }
 }
 
-root.StatsScreen = { screenHtml, calibHtml, retentionHtml, mockHtml, survey, confirmBackup, reset, go, countFigures, download, stop, storageLine, figures, paintFigures,
+root.StatsScreen = { screenHtml, calibHtml, retentionHtml, mockHtml, survey, confirmBackup, reset, go, countFigures, download, stop, storageLine, figures, paintFigures, storedFigure,
   exportBackup, importBackup, build, forecast, last30, safariTab, storageOK, storageNow, persist, passphrase, validate, capable, purge };
 })(typeof window !== 'undefined' ? window : this);
