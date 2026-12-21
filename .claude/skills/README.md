@@ -7,8 +7,13 @@ loads them from the repository. Each folder keeps its upstream MIT `LICENSE`.
 |--------|----------|--------|
 | `accessibility`, `best-practices`, `core-web-vitals`, `performance`, `seo`, `web-quality-audit` | https://github.com/addyosmani/web-quality-skills | `afa8da942115f2961fdbfa80807ea0b232ff6c00` |
 | `pwa-review` | https://github.com/NexFabric/pwa-review-skill | `ec6b9ef9dc19cc6cc6c4d9520e4fac31fa52a794` |
+| `ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt` | https://github.com/DietrichGebert/ponytail | `c01848810e995f356b91dfcf5d1d24fa8c5dda67` |
 
-Upstream test fixtures and example reports were left out. To update, copy a
+Upstream test fixtures and example reports were left out. From Ponytail only
+the skill files came: not its hooks or status band (code on every prompt),
+not `ponytail-task-to-pr` (needs `gh api graphql` and `gh pr`, which cloud
+sessions refuse, and pushes and posts in loops), `ponytail-help` (documents
+the plugin's band and config) or `ponytail-gain` (benchmark figures). To update, copy a
 newer commit over the folder, read the diff, and change the commit here.
 
 ## Using them on Systole
@@ -29,3 +34,7 @@ newer commit over the folder, read the diff, and change the commit here.
   `@media (hover:hover)`, CSS newer than the floor needs its listed fallback,
   and a finding becomes a fix only with a check seen to fail.
 - SEO and indexability findings do not apply: the app is private by design.
+- `ponytail` makes changes smaller; it does not lower the bar. Its "one small
+  test or self-check" means a regression seen to fail, its one-line closing
+  note does not replace the handoff note and the measured-versus-reused count,
+  and its `shortcut:` comments follow the repository's comment style.
