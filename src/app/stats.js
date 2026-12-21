@@ -594,7 +594,8 @@ async function exportBackup(encrypted, trigger, doc, env){
     const state=env.state();
     const stale=['sessionTotal','sessionCorrect','sinceBackup','lastBackup'].some(k=>
       (state[k]||0)!==(stats[k]||0));
-    const text=JSON.stringify({v:6,bankSeal:env.bankSession?env.bankSession().seal:undefined,ink:B.ink,notes:B.notes,assets,
+    const bank=env.bankSession?root.BankSeal.evidence(env.bankSession()):{};
+    const text=JSON.stringify({v:6,bankSeal:bank.bankSeal,bankAnchor:bank.bankAnchor,ink:B.ink,notes:B.notes,assets,
       refs:B.refs,
       log:B.log,
       chat,stats,
@@ -753,7 +754,8 @@ function importBackup(trigger, doc, env){
         }
         const progress=env.validate(d);
         if(!(await env.storeReady())){ env.toast('Storage is not responding, so nothing was restored. Reload and try again.'); return; }
-        const identity=env.bankSession?root.BankSeal.compare(d.bankSeal,env.bankSession().seal):'unknown';
+        /* Judged against this profile's anchor as well as its revision (src/core/bankseal.js, restorable()). */
+        const identity=env.bankSession?root.BankSeal.restorable(d,env.bankSession()):'unknown';
         if(identity==='mismatch'){
           env.toast('This backup belongs to a different bank. Open the original bank to restore it. Nothing changed.');
           return;

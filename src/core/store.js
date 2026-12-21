@@ -357,29 +357,63 @@ function open() {
 }
 
 /* localStorage may have been evicted independently. Check the database's
-   owner before migration, mirror recovery, or any managed write. */
+   owner before migration, mirror recovery, or any managed write.
+
+   THE CHECK IS BOUNDED, as a write is (WRITE_TIMEOUT_MS below). It runs inside
+   open(), so every managed write waits on it: a transaction WebKit never
+   finishes kept notes, ink and chats in memory alone, lost on reload. Past
+   IDENTIFY_TIMEOUT_MS it is aborted and answers false, whether or not the abort
+   is answered or even allowed, and open() then closes the connection and runs
+   on the bank's localStorage scope, stamped, as with no database. It answers
+   once: a read or a count that arrives after the decision prompts nobody and
+   writes no profile, so a late answer can neither adopt a database nor open
+   another bank's records. The bound waits on the database, not on the person:
+   it starts again once the adoption prompt is answered. Tests:
+   tests/verify-bankidentity-pure.js. */
+const IDENTIFY_TIMEOUT_MS = OPEN_TIMEOUT_MS;
 function identify(d) {
   return new Promise(resolve => {
-    let tx;
-    try { tx=d.transaction(STORE,'readwrite'); } catch (_) { return resolve(false); }
-    const kv=tx.objectStore(STORE),owner=kv.get('bankProfile');
-    let allowed=false;
-    tx.onabort=tx.onerror=()=>resolve(false);
-    tx.oncomplete=()=>resolve(allowed);
-    owner.onsuccess=()=>{
-      const p=session.profile;
-      if(owner.result && root.BankSeal.compare(owner.result,p.seal)==='match'){
-        allowed=true;
-        return;
-      }
-      const count=kv.count();
-      count.onsuccess=()=>{
-        if(!count.result || p.adopted || root.confirm('The study database has a different or unknown bank identity. Adopt it only if it belongs to this bank. Cancel to leave it untouched.')){
-          kv.put(p.seal,'bankProfile');
-          allowed=true;
-        }
-      };
+    let tx = null, timer = null, decided = false, allowed = false;
+    const done = ok => {
+      if (decided) return;
+      decided = true;
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      resolve(ok);
     };
+    const quit = () => { try { if (tx) tx.abort(); } catch (_) {} done(false); };
+    const arm = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; quit(); }, IDENTIFY_TIMEOUT_MS);
+    };
+    try {
+      tx = d.transaction(STORE, 'readwrite');
+      tx.onabort = tx.onerror = () => done(false);
+      tx.oncomplete = () => done(allowed);
+      arm();
+      const kv = tx.objectStore(STORE), owner = kv.get('bankProfile');
+      owner.onerror = () => done(false);
+      owner.onsuccess = () => {
+        if (decided) return;
+        try {
+          const p = session.profile;
+          if (owner.result && root.BankSeal.compare(owner.result, p.seal) === 'match') { allowed = true; return; }
+          const count = kv.count();
+          count.onerror = () => done(false);
+          count.onsuccess = () => {
+            if (decided) return;
+            try {
+              let adopt = !count.result || !!p.adopted;
+              if (!adopt) {
+                adopt = root.confirm('The study database has a different or unknown bank identity. Adopt it only if it belongs to this bank. Cancel to leave it untouched.');
+                if (decided) return;
+                arm();
+              }
+              if (adopt) { kv.put(p.seal, 'bankProfile'); allowed = true; }
+            } catch (_) { quit(); }
+          };
+        } catch (_) { quit(); }
+      };
+    } catch (_) { quit(); }
   });
 }
 
