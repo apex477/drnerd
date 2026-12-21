@@ -10,6 +10,8 @@ For offline access or a branch snapshot, choose **Code → Download ZIP** on tha
 
 [Detailed roadmap notes](ROADMAP-NOTES.md) · [Handoff rules](#claim-and-hand-off-work) · [Work to pick up](#work-to-pick-up) · [Shell map](SHELL-MAP.md)
 
+[Development dashboard](DEVELOPMENT-DASHBOARD.md) · [Development skills](DEVELOPMENT-SKILLS.md)
+
 ## Picking up work
 
 Use this page to pick up work from another account. The interactive map above shows progress and live PR overlap. The [roadmap notes](ROADMAP-NOTES.md) define individual items. GitHub PRs hold the source, decisions, and validation for

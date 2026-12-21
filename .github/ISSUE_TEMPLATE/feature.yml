@@ -1,0 +1,25 @@
+name: Propose a study improvement
+description: Define a bounded change and a way to check it.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Use invented examples only. Keep licensed material and personal data private.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What study task is difficult today?
+      description: Identify the screen and the step that interrupts the session.
+    validations:
+      required: true
+  - type: textarea
+    id: test
+    attributes:
+      label: What would count as success?
+      description: Give a concrete example and any offline, iPad or accessibility constraints.
+    validations:
+      required: true
+  - type: input
+    id: related
+    attributes:
+      label: Related roadmap item or issue
