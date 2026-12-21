@@ -3,9 +3,8 @@
 
      node tools/heart-parts.mjs <parts.glb from heart-parts.py> <the GLB it was cut from> <out.glb>
 
-   It needs @gltf-transform/core, /extensions and /functions 4.4.0 (the version scripts/medical-asset.js runs), which the
-   repository does not install: name the node_modules folder that holds them in SYSTOLE_GLTF_LIB, e.g.
-     npm i --prefix /tmp/gt @gltf-transform/cli@4.4.0 && SYSTOLE_GLTF_LIB=/tmp/gt/node_modules node tools/heart-parts.mjs …
+   Install the separate locked tools as described in docs/BUILD.md, then run
+     SYSTOLE_GLTF_LIB="$PWD/tools/model-prep/node_modules" node tools/heart-parts.mjs …
    Quantizing moves each mesh node by its own offset and scale; the pivots (Gear, Needle) hold no mesh, so they keep the
    hub and the dial's centre, and turning one turns its part in place. */
 import { createRequire } from 'node:module';

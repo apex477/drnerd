@@ -8,11 +8,9 @@
  * and is the licensed export here — which only the private commands need.
  * Each line says what is wrong and the command that fixes it.
  *
- * REQUIRED vs NOT. Node, npm and git are required: nothing works without
- * them, and the exit code is 1 when one fails. Everything else is a warning
- * for the commands that need it — `npm run test:pure` needs no browser, and
- * `npm test` needs no export — so a machine without the export is not
- * "broken", it is a machine for the no-export half.
+ * The default assembly and some pure suites bake the mechanical heart in
+ * headless Chromium. WebKit and the full Chromium path are separate checks
+ * for browser suites. Only private commands need the export.
  *
  * NOTHING LICENSED IS PRINTED. The export is counted, never named: a file
  * name can carry the bank's title. Same rule as every report here.
@@ -23,6 +21,7 @@ const path = require('path');
 const net = require('net');
 const { execFileSync } = require('child_process');
 
+const assembly = require('./assembly-browser');
 const ROOT = path.join(__dirname, '..');
 
 const run = (cmd, args, cwd) => {
@@ -38,7 +37,7 @@ const PROBES = {
   git: root => run('git', ['--version'], root),
   gitDirty: root => { const s = run('git', ['status', '--porcelain'], root); return s === null ? null : s.length > 0; },
   hooksPath: root => run('git', ['config', 'core.hooksPath'], root),
-  playwright: root => { try { return require(require.resolve('playwright', { paths: [root] })); } catch (_) { return null; } },
+  playwright: assembly.localPlaywright,
   exists: p => fs.existsSync(p),
   portFree: port => new Promise(res => {
     const s = net.createServer();
@@ -78,7 +77,12 @@ async function diagnose(opts) {
   }
 
   const pw = p.playwright(root);
-  add('test tools (playwright)', 'warn', !!pw, pw ? 'installed' : 'not installed', 'npm ci');
+  add('local Playwright and core', 'required', !!pw, pw ? 'pinned' : 'missing or wrong version', 'npm ci');
+  if (pw) {
+    const launched = await assembly.canLaunch(pw);
+    add('chromium for assembly and test:pure', 'required', launched, launched ? 'launched' : 'launch failed',
+        assembly.install + ' (on Linux check system libraries with npx playwright install-deps chromium)');
+  }
   for (const engine of ['chromium', 'webkit']) {
     let exe = null;
     try { exe = pw && pw[engine] && pw[engine].executablePath(); } catch (_) { exe = null; }
