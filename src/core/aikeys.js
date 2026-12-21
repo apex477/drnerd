@@ -37,13 +37,33 @@ const hasKey = slot => typeof slot.key === 'string' && slot.key !== '';
 /* As readSession, for a check that must not take what it could not read for
    empty: → { ok: false } when the store throws or holds what is not an object. */
 function readSessionChecked(session) {
-  if (session && session.unusable) return { ok: false };
+  if (session && session.unusable) return { ok: false, unreadable: true };
+  let t;
+  try { t = session.getItem(SESSION_KEY); } catch (_) { return { ok: false, unreadable: true }; }
+  if (t == null) return { ok: true, held: {} };
   try {
-    const t = session.getItem(SESSION_KEY);
-    if (t == null) return { ok: true, held: {} };
     const v = JSON.parse(t);
     return v && typeof v === 'object' && !Array.isArray(v) ? { ok: true, held: v } : { ok: false };
   } catch (_) { return { ok: false }; }
+}
+
+/* THE FIRST HALF OF A WRITE (src/core/progress.js write()). Before the device
+   copy changes, the session store takes every key that is to be kept for the
+   session, and keeps what it already held: a key moving from the device to
+   the session is therefore in the session before the device forgets it, and
+   one moving the other way is still in the session if the device refuses it.
+   keepSession() prunes to exactly the keys not remembered once the device
+   copy has landed. → false when a key to keep could not be put in the session
+   store, and then nothing is to be written. A copy that cannot be parsed holds
+   no key anyone can use, and is written over; one that cannot be read is not. */
+function stageSession(ai, session) {
+  const add = {};
+  for (const p of slots(ai)) if (ai[p].remember !== true && hasKey(ai[p])) add[p] = ai[p].key;
+  if (!Object.keys(add).length) return true;
+  const r = readSessionChecked(session);
+  if (r.unreadable) return false;
+  try { session.setItem(SESSION_KEY, JSON.stringify(Object.assign({}, r.ok ? r.held : {}, add))); return true; }
+  catch (_) { return false; }
 }
 
 function readSession(session) {
@@ -119,6 +139,6 @@ function gone(p, local, session) {
   return !(typeof r.held[p] === 'string' && r.held[p]);
 }
 
-root.AiKeys = { CFG_KEY, SESSION_KEY, session, forStorage, keepSession, load, where, gone };
+root.AiKeys = { CFG_KEY, SESSION_KEY, session, forStorage, stageSession, keepSession, load, where, gone };
 
 })(typeof window !== 'undefined' ? window : this);

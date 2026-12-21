@@ -14,7 +14,8 @@
  *     none;
  *   · a backup exported while a key is in use holds no key;
  *   · Remember, refused by the device, leaves the session's working key in
- *     place, so a reload of the tab keeps the connection.
+ *     place, so a reload of the tab keeps the connection; and Remember
+ *     unticked, refused by the session, leaves the device's key in place.
  * The keys are invented and nothing is sent anywhere: every request off the
  * page is refused.
  */
@@ -96,6 +97,19 @@ const SESSION = 'AIzaSESSION-invented-0001', KEPT = 'AIzaREMEMBER-invented-0002'
     const kept = await tab(ctx, 'aikeys-kept');
     ok('a new tab has it', await kept.evaluate(k => AI.gemini.key === k && AI.gemini.remember === true, KEPT));
     await kept.close();
+
+    section = 'unremember refused';
+    head('Remember unticked, while the session refuses the key (#748\'s second review)');
+    const unremembered = await pg.evaluate(k => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (n, v) { if (this === sessionStorage) throw new DOMException('quota', 'QuotaExceededError'); return set.call(this, n, v); };
+      try { AI.gemini = { key: k, model: 'gemini-2.5-flash', remember: false }; return saveJSON(AI_CFG, AI); }
+      finally { Storage.prototype.setItem = set; }
+    }, KEPT);
+    ok('the save says it failed', unremembered === false, String(unremembered));
+    ok('and the device still holds the remembered key', (await onDevice(pg, KEPT)).join() === 'accsap12.ai');
+    await pg.reload(); await booted(pg); await quiet(pg);
+    ok('so a reload of the same tab still has its connection', await pg.evaluate(k => AI.gemini.key === k && AI.gemini.remember === true, KEPT));
 
     section = 'remove';
     head('Remove, in Settings');

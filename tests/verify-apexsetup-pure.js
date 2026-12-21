@@ -81,7 +81,7 @@ function world(over = {}) {
     apexSessionLapsed: r => r.status === 401,
     apiError: async (r, p) => `the vendor said: ${r.body}`, e: esc,
     loadClaude: async () => ({ connect: async check => { if (over.claudeFails) throw new Error('No <session>'); log.push('check ' + typeof check); return ['opus']; } }),
-    checkClaudeSession: () => {}, saveJSON: (k, v) => saved.push([k, JSON.parse(JSON.stringify(v))]),
+    checkClaudeSession: () => {}, saveJSON: (k, v) => { saved.push([k, JSON.parse(JSON.stringify(v))]); return over.saveFails ? false : true; },
     cleanKey: k => String(k || '').trim(), validateKey: async (p, k, m) => (log.push(`validate ${p} ${k} ${m}`), over.validate || { ok: true }),
     networkErrorMsg: (err, n) => `could not reach ${n}`, icon: (n, c) => `<i:${n}>`,
     switchProvider: p => log.push('switch ' + p), buildAI: () => log.push('connected'),
@@ -180,6 +180,8 @@ const last = w => w.messages[w.messages.length - 1] || '';
     /* Roadmap T05: a key is remembered on the device only when Remember is ticked (src/core/aikeys.js). */
     const kept = world({ remember: true }); kept.bind(); kept.E.aiKey.value = 'AIzaNEW1'; await press(kept, 'aiSave');
     ok('Remember ticked: the key is saved as remembered', kept.saved[0] && kept.saved[0][1].gemini.remember === true, JSON.stringify(kept.saved[0] && kept.saved[0][1].gemini));
+    const unsaved = world({ saveFails: true }); unsaved.bind(); unsaved.E.aiKey.value = 'AIzaNEW1'; await press(unsaved, 'aiSave');
+    ok('settings that could not be stored are said after Connect, not called a plain success (#748\'s review)', /could not be stored/.test(last(unsaved)) && unsaved.E.keyMsg.className === 'key-msg bad', last(unsaved) + ' ' + unsaved.E.keyMsg.className);
     ok('it says Connected with the model\'s name, and the panel is drawn connected', last(w) === '<i:check> Connected — Model One' && w.E.keyMsg.className === 'key-msg good' && w.log.includes('connected') && w.timers.includes(700));
     const pick = world({ model: 'm9' }); pick.bind(); pick.E.aiKey.value = 'AIzaNEW1'; await press(pick, 'aiSave');
     ok('a model the key cannot use is replaced by the vendor\'s pick, and that is said', pick.saved[0][1].gemini.model === 'm2' && /Model Two <span class="err-raw">\(the model you picked is not on this key\)<\/span>/.test(last(pick)), last(pick));
@@ -207,6 +209,8 @@ const last = w => w.messages[w.messages.length - 1] || '';
   {
     const w = world({ AI: { provider: 'other' } }); w.bind(); w.E.aiKey.value = 'sk-abc'; await press(w, 'aiSave');
     ok('the key is checked with the model chosen, saved, and said to be connected', w.log[0] === 'validate other sk-abc m1' && JSON.stringify(w.saved[0][1].other) === '{"key":"sk-abc","model":"m1","remember":false}' && last(w) === '<i:check> Connected' && w.timers.includes(450));
+    const unsaved = world({ AI: { provider: 'other' }, saveFails: true }); unsaved.bind(); unsaved.E.aiKey.value = 'sk-abc'; await press(unsaved, 'aiSave');
+    ok('settings that could not be stored are said here too', /could not be stored/.test(last(unsaved)) && unsaved.E.keyMsg.className === 'key-msg bad', last(unsaved));
     const bad = world({ AI: { provider: 'other' }, validate: { ok: false, body: 'nope' } }); bad.bind(); bad.E.aiKey.value = 'sk-abc'; await press(bad, 'aiSave');
     ok('a refused key: the vendor\'s reason, and Connect is back', last(bad) === 'the vendor said: nope' && bad.E.aiSave.disabled === false && bad.saved.length === 0);
     const net = world({ AI: { provider: 'other' } }); net.env.validateKey = async () => { throw new Error('down'); }; net.bind(); net.E.aiKey.value = 'sk-abc'; await press(net, 'aiSave');

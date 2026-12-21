@@ -139,6 +139,26 @@ head('#748 review: the session copy changes only once the device holds the setti
       JSON.parse(device.m.get(AiKeys.CFG_KEY)).gemini.key === 'AIzaSESSION' && s.getItem(AiKeys.SESSION_KEY) === null && JSON.parse(device.m.get(AiKeys.CFG_KEY)).other.key === 'sk-KEEP');
     const refusing = store(true); K.sessionStorage = refusing;
     ok('a session store that refuses makes the write say so', write({ provider: 'gemini', gemini: { key: 'AIzaNEW', model: 'm' } }) === false);
+    /* The other direction (#748's second review): a remembered key, Remember
+       unticked, and a session store that refuses. The device must not have been
+       blanked first. */
+    device.m.set(AiKeys.CFG_KEY, JSON.stringify({ provider: 'gemini', gemini: { key: 'AIzaSESSION', model: 'm', remember: true }, other: { key: 'sk-KEEP', model: 'x', remember: true } }));
+    const before = device.m.get(AiKeys.CFG_KEY);
+    ok('(the device holds the remembered key)', JSON.parse(before).gemini.key === 'AIzaSESSION' && JSON.parse(before).gemini.remember === true);
+    const r2 = write({ ...promoted, gemini: { key: 'AIzaSESSION', model: 'm', remember: false } });
+    ok('Remember unticked that the session refuses: the write says so', r2 === false, String(r2));
+    ok('and the device is unchanged, so the key is still there after a reload', device.m.get(AiKeys.CFG_KEY) === before &&
+      AiKeys.load(JSON.parse(device.m.get(AiKeys.CFG_KEY)), refusing).ai.gemini.key === 'AIzaSESSION');
+    const garbled = store(); garbled.setItem(AiKeys.SESSION_KEY, '{not json'); K.sessionStorage = garbled;
+    ok('a session copy that cannot be parsed is replaced, not a reason to refuse', write({ provider: 'gemini', gemini: { key: 'AIzaFRESH', model: 'm' } }) === true &&
+      garbled.getItem(AiKeys.SESSION_KEY) === '{"gemini":"AIzaFRESH"}', String(garbled.getItem(AiKeys.SESSION_KEY)));
+    const s2 = store(); s2.setItem(AiKeys.SESSION_KEY, '{"gemini":"AIzaOLD"}'); K.sessionStorage = s2; device.refuse = true;
+    write({ provider: 'gemini', gemini: { key: 'AIzaNEWER', model: 'm' } });
+    ok('a session-only key replaced while the device refuses: the session holds the new key, not the old', JSON.parse(s2.getItem(AiKeys.SESSION_KEY)).gemini === 'AIzaNEWER', String(s2.getItem(AiKeys.SESSION_KEY)));
+    const s3 = store(); s3.setItem(AiKeys.SESSION_KEY, '{"gemini":"AIzaHELD"}'); K.sessionStorage = s3; device.refuse = true;
+    write({ provider: 'gemini', gemini: { key: 'AIzaHELD', model: 'm', remember: true }, other: { key: 'sk-SESSION', model: 'x' } });
+    ok('a refused write that also stages another provider\'s key keeps the key the session already held', JSON.parse(s3.getItem(AiKeys.SESSION_KEY)).gemini === 'AIzaHELD', String(s3.getItem(AiKeys.SESSION_KEY)));
+    device.refuse = null;
   } finally { delete P.AiKeys; delete K.sessionStorage; }
 }
 

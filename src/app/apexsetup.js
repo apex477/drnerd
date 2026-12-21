@@ -36,6 +36,9 @@
    here rather than through env.ApexWire(), which html()'s callers do not hand in; the rule is the same two clauses. */
 const noRelay=()=>location.protocol==='file:'||root.SYSTOLE_PUBLIC===true;
 
+/* Said after Connect when the settings could not be stored (src/core/progress.js write() answered false): the connection
+   works in this page, and a reload would not have it. */
+const NOT_STORED=' <span class="err-raw">(but it could not be stored on this device or in this tab, so a reload will not keep it)</span>';
 function bind(env, root=document, provider=()=>env.AI().provider, switched=env.switchProvider, connected=()=>env.buildAI(), detachCancels=false){
   const find=id=>root.querySelector('#'+id);
   const test=find('aiTestGeneration');
@@ -135,10 +138,11 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
         if(!have) model=d.pickDefault(found.models);
         if(env.aiAbort()) env.aiAbort().abort();
         env.APEX_SHARING().revoke();
-        env.AI().provider=p; env.AI()[p]=k?{key:k,model,remember}:{key:'',model,tiers:env.ApexWire().gemini.tiers(found.models,model)}; env.saveJSON(env.AI_CFG(),env.AI());
+        env.AI().provider=p; env.AI()[p]=k?{key:k,model,remember}:{key:'',model,tiers:env.ApexWire().gemini.tiers(found.models,model)};
+        const stored=env.saveJSON(env.AI_CFG(),env.AI());
         const label=(found.models.find(m=>m[0]===model)||[model,model])[1];
         keyMsg('Connected — '+env.e(label)
-              +(have?'':' <span class="err-raw">(the model you picked is not on this key)</span>'),'good');
+              +(have?'':' <span class="err-raw">(the model you picked is not on this key)</span>')+(stored===false?NOT_STORED:''),stored===false?'bad':'good');
         setTimeout(()=>{if(!detachCancels||btn.isConnected)connected();},700);
         return;
       }
@@ -146,8 +150,9 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
       if(!r.ok){ keyMsg(await env.apiError(r,p),'bad'); btn.disabled=false; btn.textContent='Connect'; return; }
       if(detachCancels&&!btn.isConnected)return;
       env.APEX_SHARING().revoke();
-      env.AI().provider=p; env.AI()[p]={key:k,model,remember}; env.saveJSON(env.AI_CFG(),env.AI());
-      keyMsg('Connected','good');
+      env.AI().provider=p; env.AI()[p]={key:k,model,remember};
+      const stored=env.saveJSON(env.AI_CFG(),env.AI());
+      keyMsg('Connected'+(stored===false?NOT_STORED:''),stored===false?'bad':'good');
       setTimeout(()=>{if(!detachCancels||btn.isConnected)connected();},450);
     }catch(err){
       keyMsg(env.networkErrorMsg(err,name),'bad');

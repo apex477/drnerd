@@ -110,13 +110,16 @@ function load(env){try{
 
 function write(k,v,env){
   /* The Apex settings go out with every key not remembered taken off and kept for this session (src/core/aikeys.js, roadmap
-     T05). Without AiKeys in the page, nothing is written rather than a key written in full. THE SESSION COPY CHANGES ONLY
-     ONCE THE DEVICE HOLDS THE SETTINGS: a Remember the device refuses (a full quota, a store that throws) would otherwise
-     have taken the session's working key away first, and a reload lost the connection (#748's review). A session store
-     that refuses is said too: the write is false, so Settings does not call a key kept or removed that is not. */
+     T05). Without AiKeys in the page, nothing is written rather than a key written in full. NEITHER STORE LOSES A WORKING
+     KEY TO A REFUSED WRITE (#748's review, both directions): the session store first takes the keys to keep for the
+     session without dropping what it held (stageSession), and if it refuses, nothing is written, so the device still
+     has a key that Remember unticked was moving; then the device copy; and only once that has landed is the session
+     copy pruned (keepSession), so a Remember the device refuses leaves the session's key. A refusal anywhere makes the
+     write false, so Settings and Connect do not call a key kept or removed that is not. */
   let ai=null;
   if(k==='accsap12.ai'&&v&&typeof v==='object'){
     if(!root.AiKeys){ env.warn(); return false; }
+    if(!root.AiKeys.stageSession(v,root.AiKeys.session())){ env.warn(); return false; }
     ai=v; v=root.AiKeys.forStorage(v);
   }
   let saved;
