@@ -30,6 +30,37 @@ function compare(a,b){
   if(a.count!==b.count||a.samples.length!==b.samples.length)return 'mismatch';
   return same===a.samples.length||(a.id&&a.id===b.id&&same>=a.samples.length*0.9)?'match':'mismatch';
 }
+/* WHAT A BACKUP CARRIES, AND WHEN IT MAY BE RESTORED. A profile keeps the seal
+   it was made with (its anchor); a later revision opens it when it matches that
+   anchor. Matching is not transitive: two revisions that each change three
+   different samples of 32 both match the anchor (29/32) yet not each other
+   (26/32), and they share one set of records. So a backup carries the
+   revision it was made at (bankSeal, as before) and, from a verified profile,
+   its anchor (bankAnchor); an adopted or temporary profile's seal is no
+   evidence and is not exported. restorable() accepts a backup when its own
+   revision is one hop (the 90% rule, unchanged) from this session's revision
+   or from this profile's anchor: revisions A and B of one profile each match
+   the anchor, so each one's backup restores into the other. A backup whose
+   revision does not match the anchor it carries is refused. No two weak
+   matches are chained: a revision two hops from ours, by way of some other
+   anchor, is refused, and the anchor a backup carries is never itself taken
+   as a match for ours.
+   → 'match' | 'mismatch' | 'unknown' (no seal to judge, as a legacy backup). */
+const verified=p=>p&&!p.adopted&&!p.temporary&&p.seal&&Array.isArray(p.seal.samples)&&p.seal.samples.length?p.seal:null;
+function evidence(session){
+  if(!session)return {};
+  const out={bankSeal:session.seal},anchor=verified(session.profile);
+  if(anchor)out.bankAnchor=anchor;
+  return out;
+}
+function restorable(d,session){
+  if(!session||!d)return 'unknown';
+  const anchor=verified(session.profile),seal=d.bankSeal;
+  if(d.bankAnchor&&compare(seal,d.bankAnchor)!=='match')return 'mismatch';
+  const verdicts=[compare(seal,session.seal),compare(seal,anchor)];
+  if(verdicts.includes('match'))return 'match';
+  return verdicts.includes('mismatch')?'mismatch':'unknown';
+}
 function read(){
   const data=JSON.parse(root.localStorage.getItem(KEY)||'{"profiles":[]}');
   if(!Array.isArray(data.profiles)||data.profiles.some(p=>!p||typeof p.scope!=='string'||!p.seal))
@@ -106,5 +137,5 @@ function start(bank,questions){
   };
   return {seal,profile:p,key,storage};
 }
-root.BankSeal={make,compare,start,plan,commit};
+root.BankSeal={make,compare,start,plan,commit,evidence,restorable};
 })(typeof window!=='undefined'?window:this);

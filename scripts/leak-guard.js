@@ -42,9 +42,13 @@
  *                `verify.js > 1.txt` produces identical content and rule 1
  *                only knows the one path.
  *   2. NAME      an ACCSAP export by its filename, wherever it has been moved.
- *   2b. SECRET   signing keystores and local environment files, even when
- *                force-staged. PEM, JKS and PKCS#12 are recognised by content.
- *                The named environment example templates may be tracked.
+ *   2b. SECRET   signing keystores, signing properties, local environment
+ *                files, Wrangler's local state and SQLite databases, even
+ *                when force-staged. PEM, JKS, PKCS#12 and SQLite are
+ *                recognised by content, and so is a credential in a
+ *                provider's own token format pasted into any file, which is
+ *                reported by file, line and kind, never by value. The named
+ *                environment example templates may be tracked.
  *   3. SIZE      anything over 1 MB. The largest file this repository legiti-
  *                mately tracks is app/systole.html, and CI runs --all-tracked,
  *                so the day anything tracked crosses the limit is a red check
@@ -193,7 +197,30 @@ const LOGHEAD = /^#\s*systole verify\s+—/;
  * carries the marker. It measured nothing this one does not.) */
 const PACKJSON = /"format"\s*:\s*"memorizer-pack"/;
 const NAME  = /ACCSAP|_super_v\d|question-bank|questions\.json$/i;
-const SECRET_NAME = /(?:\.(?:keystore|jks|p12|pem|key)$|^\.(?:env|dev\.vars)(?:\.|$))/i;
+const SECRET_NAME = /(?:\.(?:keystore|jks|p12|pem|key)$|^\.(?:env|dev\.vars)(?:\.|$)|^\.envrc$|\.env$|^(?:keystore|key|signing)\.properties$|\.(?:sqlite3?|db)(?:-(?:wal|shm|journal))?$)/i;
+/* A SQLite database by its header, whatever it is called: a local D1 copy holds
+   the identities and counts the Worker keeps (roadmap T20). */
+const SQLITE_HEAD = Buffer.from('SQLite format 3\0', 'latin1');
+/* CREDENTIALS SHAPED LIKE REAL ONES, in any file (roadmap T20). Each pattern is
+   a provider's own token format, long enough that a placeholder ("AIza...",
+   "your-key-here") or an invented short test key does not match. The report
+   names the file, the line and the kind, and never the value or any part of it. */
+const TOKEN = '[A-Za-z0-9_\\-]';
+const CREDENTIALS = [
+  ['a Google API key', new RegExp(`(?<!${TOKEN})AIza${TOKEN}{35}(?!${TOKEN})`)],
+  ['an Anthropic API key', /sk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_-]{80,}/],
+  ['an OpenAI API key', /sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}/],
+  ['a GitHub token', /(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,})(?![A-Za-z0-9_])/],
+  ['an AWS access key', /(?<![A-Z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])/],
+  ['a Cloudflare API token', /(?:CLOUDFLARE_API_TOKEN|CF_API_TOKEN)["']?\s*[:=]\s*["']?[A-Za-z0-9_-]{40}(?![A-Za-z0-9_-])/],
+];
+function credential(text) {
+  for (const [kind, re] of CREDENTIALS) {
+    const m = re.exec(text);
+    if (m) return { kind, line: text.slice(0, m.index).split('\n').length };
+  }
+  return null;
+}
 const SECRET_EXAMPLES = new Set(['.env.example', '.dev.vars.example']);
 const PRIVATE_PEM = /^-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----[ \t]*\r?$/m;
 const PAYLOAD = /const\s+(ALL_Q\s*=\s*\[|IMGS\s*=\s*\{)/;
@@ -614,8 +641,10 @@ function inspect(file, src) {
   if (NAME.test(path.basename(p)))
     return { rule: 'NAME', why: 'the filename is an ACCSAP export, wherever it has been moved to' };
   const base = path.basename(p);
+  if (p.split('/').includes('.wrangler'))
+    return { rule: 'SECRET', why: 'Wrangler\'s local state (its D1 copies, secrets and bundles) must stay outside Git' };
   if (SECRET_NAME.test(base) && !SECRET_EXAMPLES.has(base))
-    return { rule: 'SECRET', why: 'a signing keystore or local environment file must stay outside Git' };
+    return { rule: 'SECRET', why: 'a signing keystore, signing properties, a local database or a local environment file must stay outside Git' };
 
   const st = src === undefined ? diskSource(file) : src;
   if (!st) return null;
@@ -629,6 +658,8 @@ function inspect(file, src) {
     try { prefix = st.head(600); } catch (e) { cannot(`read ${file}`, e); }
     const keyType = keystoreSignature(prefix, st.size);
     if (keyType) return { rule: 'SECRET', why: `${keyType} must stay outside Git` };
+    if (prefix.length >= SQLITE_HEAD.length && prefix.subarray(0, SQLITE_HEAD.length).equals(SQLITE_HEAD))
+      return { rule: 'SECRET', why: 'a SQLite database (a local D1 copy holds identities and counts) must stay outside Git' };
     /* The first line that is not blank and not npm's own echo of the script
        (`npm run verify > 1.txt` starts with "> systole@… verify" lines). A
        file that only mentions the header further down is not a log. */
@@ -663,6 +694,9 @@ function inspect(file, src) {
 
   if (PRIVATE_PEM.test(text))
     return { rule: 'SECRET', why: 'a PEM private key must stay outside Git' };
+  const found = credential(text);
+  if (found)
+    return { rule: 'SECRET', why: `${found.kind} on line ${found.line} must stay outside Git (the value is not shown)` };
 
   /* FIGURES first, and unconditionally: it has no floor (rule 5's comment
      says why), so it runs on every file rule 3 let through, not just the

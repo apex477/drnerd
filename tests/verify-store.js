@@ -223,6 +223,67 @@ const RAW = `key => new Promise(resolve => {
        merged.empty.a === 1, JSON.stringify(merged.empty));
   }
 
+  head('an answer given while the database opens');
+  {
+    /* THE APP, NOT THE MERGE RULE. A row is saved 1.5 s after it is written, and when the database answers the page takes
+       the log up from the store. A row answered just before that, still waiting on the timer, was in no store: the page
+       took the store's log in place of its own and the timer then saved the log without the row. CI caught it as
+       verify-quiznav reading LOG.length 0 (master, 98be686). Here the database is held open on purpose and let go 200 ms
+       after the answer, inside the 1.5 s. Two moments: before the store has hydrated, and in the gap after it says it has
+       and before the page has taken its stores up (Store.ready() still finishes its writes), simulated by the store
+       saying so early. */
+    const race = async gap => {
+      const c = await browser.newContext();
+      const p = watch(await c.newPage(), events, gap ? 'race-gap' : 'race-before');
+      const errs = [];
+      p.on('pageerror', e => errs.push(e.message));
+      await p.addInitScript(() => {
+        const real = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (name) {
+          const req = real.apply(this, arguments);
+          /* The app's first open only: the test's own read of the database (RAW) must go straight through. */
+          if (name !== 'accsap12.store' || window.__held) return req;
+          window.__held = true;
+          let h = null;
+          Object.defineProperty(req, 'onsuccess', { configurable: true, get: () => h, set: fn => { h = fn; } });
+          req.addEventListener('success', ev => { window.__release = () => h && h.call(req, ev); });
+          return req;
+        };
+      });
+      await p.goto(URL, { waitUntil: 'load', timeout: 200000 });
+      await p.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined' && !!window.__release,
+        null, { timeout: 120000 });
+      const r = await p.evaluate(async gap => {
+        const held = !Store.isHydrated();
+        if (gap) Store.isHydrated = () => true;
+        const q = ALL_Q.find(x => !x.bad);
+        logReview(q, 1, false, 'opening-race');
+        const logged = LOG.filter(x => x.m === 'opening-race').length;
+        await new Promise(res => setTimeout(res, 200));
+        window.__release();
+        await Store.ready();
+        await new Promise(res => setTimeout(res, 2500));        // past the 1.5 s save
+        return { held, logged, kept: LOG.filter(x => x.m === 'opening-race').length };
+      }, gap);
+      const raw = await p.evaluate(`(${RAW})('accsap12.log')`);
+      r.stored = (raw || []).filter(x => x && x.m === 'opening-race').length;
+      r.errs = errs;
+      await c.close();
+      return r;
+    };
+    const before = await race(false);
+    ok('before hydration: the database was held open while the answer was logged',
+       before.held && before.logged === 1, JSON.stringify(before));
+    ok('the row is still in the log once the store is taken up', before.kept === 1, JSON.stringify(before));
+    ok('and it is in the database', before.stored === 1, JSON.stringify(before));
+    const gapped = await race(true);
+    ok('in the gap after hydration: the row is still in the log once the store is taken up',
+       gapped.held && gapped.logged === 1 && gapped.kept === 1, JSON.stringify(gapped));
+    ok('and it is in the database', gapped.stored === 1, JSON.stringify(gapped));
+    ok('no page error in either', !before.errs.length && !gapped.errs.length,
+       before.errs.concat(gapped.errs).slice(0, 2).join(' | '));
+  }
+
   head('the review log describes an FSRS card');
   {
     const row = await page.evaluate(() => {
