@@ -234,18 +234,19 @@ function screenHtml(S, LOG, CH_COLORS, kit){
       </div></div>`;
   }
 
+  /* A retry in a review is not rated again: the first answer was. It moves on like a practice question. */
+  const reviewing = answered && S.mode==='due' && !alreadyRated && !isRetry(questions,qIdx);
   const isMobile=window.innerWidth<768;
   const letters=q.o.map(o=>`<kbd>${o.l}</kbd>`).join('');
   const kbHint=!answered
     ?`<div class="kb-hint kbd-row${isMobile?'':' kb-keys'}">${isMobile?'Tap to answer':`Press ${letters} to answer · <kbd>←</kbd> <kbd>→</kbd> to move · <kbd>F</kbd> to flag`}</div>`
+    :reviewing?`<div class="kb-hint${isMobile?'':' kb-keys'}">${isMobile?'Rate it below to continue':'Rate it below to continue · <kbd>F</kbd> to flag'}</div>`   /* no Next until it is rated */
     :`<div class="kb-hint${isMobile?'':' kb-keys'}">${isMobile?'Tap Next to continue':'Press <kbd>Enter</kbd> or <kbd>Space</kbd> for next · <kbd>F</kbd> to flag'}</div>`;
 
   /* The flag is a toggle: its name stays "Flag" and aria-pressed says whether it is on, as the mock block's does. */
   const flagOn=S.flagged.has(q.id);
   const flagBtn=`<button class="btn btn-flag${flagOn?' on':''}" id="qFlag" type="button" data-action="toggleFlag" aria-pressed="${flagOn}"
     title="Flag this question to come back to it (F)">${icon('flag','icon-sm')}<span class="btn-flag-l">Flag</span></button>`;
-  /* A retry in a review is not rated again: the first answer was. It moves on like a practice question. */
-  const reviewing = answered && S.mode==='due' && !alreadyRated && !isRetry(questions,qIdx);
   const certainMiss = reviewing && certainMissHere(S);
   /* A review session's action row is empty until the card is rated, and rating moves on: the Flag button is in the prompt,
      where "right, but I do not trust it" is felt. */

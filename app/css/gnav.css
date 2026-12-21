@@ -292,19 +292,21 @@ html:not([data-palette="contrast"]) .gnav-it[aria-current="page"]{color:var(--on
 #navbar{--nav-session-idle:var(--teal-ink);--nav-session-good:var(--green-ink);--nav-session-mid:var(--amber-ink);--nav-session-low:var(--red-ink)}
 .score-pill,body:not(.on-home) .score-pill{background:var(--card);border:1px solid var(--border2)}
 
-/* Keep all four quiz controls on the island at phone widths. The brand
-   stays named, and the score's accessible label always includes the count. */
+/* Keep every control on the island at phone widths, on every screen: once a question was answered the score's pill pushed
+   Settings off the bar's end. The brand stays named to a screen reader, and the score's label always includes the count.
+   Home keeps its byline (its search is the icon alone here), and gives up only the pill's count. */
+.nav-logo{flex:none}
 @media(max-width:599px){
-  .nav[data-quiz] .nav-sub{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .nav[data-quiz] .nav-right{flex:none}
+  body:not(.on-home) .nav .nav-sub{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .nav .nav-right{flex:none}
 }
 @media(max-width:539px){
-  .nav[data-quiz] .score-pill{padding:5px 7px}
-  .nav[data-quiz] .score-pill span:not(:last-child){display:none}
+  .nav .score-pill{padding:5px 7px}
+  .nav .score-pill span:not(:last-child){display:none}
 }
 @media(max-width:419px){
-  .nav[data-quiz="scored"] .nav-brand{width:44px}
-  .nav[data-quiz="scored"] .nav-brand>div:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .nav[data-quiz="start"] .nav-title{font-size:var(--t-lead)}
-  .nav[data-quiz="start"] .nav-brand{gap:6px}
+  body:not(.on-home) .nav[data-score="shown"] .nav-brand{width:44px}
+  body:not(.on-home) .nav[data-score="shown"] .nav-brand>div:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  body:not(.on-home) .nav[data-score="none"] .nav-title{font-size:var(--t-lead)}
+  body:not(.on-home) .nav[data-score="none"] .nav-brand{gap:6px}
 }

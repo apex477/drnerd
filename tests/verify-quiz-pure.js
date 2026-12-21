@@ -215,6 +215,10 @@ head('the actions and the keys');
   const three = draw({ qIdx: 1, questions: [question('q1'), question('q2', { o: [{ l: 'A', t: 'x' }, { l: 'B', t: 'y' }, { l: 'C', t: 'z' }] })] });
   ok('the letters are those of the question on screen', three.includes('Press <kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> to answer'));
   ok('a screen narrower than 768 is told to tap', draw({}, { window: { innerWidth: 767 } }).includes('>Tap to answer</div>') && draw({ answered: true }, { window: { innerWidth: 390 } }).includes('>Tap Next to continue</div>') && !draw({}, { window: { innerWidth: 768 } }).includes('Tap to answer'));
+  /* A review's card has no Next until it is rated, and the hint told the reader to tap one. */
+  ok('a review waiting for its rating is told to rate it, not to press a Next that is not there', [390, 1000].every(innerWidth => {
+    const h = draw({ answered: true, mode: 'due' }, { window: { innerWidth } });
+    return h.includes('class="rate-btn"') && !h.includes('data-action="nextQ"') && h.includes('Rate it below to continue') && !/Tap Next|for next/.test(h); }));
   /* The keys are offered only once a key is pressed (the page's data-keys; app/css/home-quiz.css): an iPad with no keyboard
      showed "Press A to answer" to a finger. So the hints that name keys say so (kb-keys), and a phone's tap hint does not. */
   ok('the hints that name keys are marked as keys (kb-keys), and a phone\'s hint to tap is not',

@@ -2,13 +2,12 @@
 
 /* question card: subtle depth + chapter-tinted wash, refined tag */
 .q-card{position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(15,30,61,.04),0 8px 22px rgba(15,30,61,.06)}
-.q-card::before{content:'';position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;pointer-events:none;opacity:.5;
-  background:radial-gradient(120% 90% at 0% 0%,var(--teal4),transparent 60%)}
-html[data-theme="dark"] .q-card::before{opacity:.22}
-@media(prefers-color-scheme:dark){html:not([data-theme]) .q-card::before{opacity:.22}}
-/* A card with sticky notes lets them stand in the margin beside it (src/ui/rail.js, noteSpan); the wash keeps to the
-   card's corners by its own radius rather than the card's clipping. */
-.q-card::before{border-radius:inherit}
+/* The wash is a layer of the card's own background. As a ::before it lay over the stem, which is bare text and so cannot be
+   lifted above it, and the first words of every question read greyed. Older engines, with no color-mix(), draw a plain card. */
+.q-card{--wash:50%;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--teal4) var(--wash),transparent),transparent 60%),var(--card)}
+@supports not (color:color-mix(in srgb,red,blue)){.q-card{background:var(--card)}}
+html[data-theme="dark"] .q-card{--wash:22%}
+@media(prefers-color-scheme:dark){html:not([data-theme]) .q-card{--wash:22%}}
 .q-card>*{position:relative;z-index:1}
 .q-tag{padding:3px 0}
 .q-tag-dot{width:7px;height:7px;box-shadow:0 0 0 3px currentColor;opacity:.9}

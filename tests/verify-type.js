@@ -103,6 +103,17 @@ const LADDER = [9, 11, 13, 16, 19, 23, 28, 33, 40, 48, 58];
       return c ? parseFloat(getComputedStyle(c).fontSize) : null;
     });
     ok(`the question stem is 16px at ${vw}px wide`, fs2 === 16, `${fs2}px`);
+    if (vw === 834) {
+      /* A control whose class names no face takes the browser's own, not the app's. */
+      const faces = () => page.evaluate(() => { const el = [...document.querySelectorAll('button,input,select,textarea')].filter(e => e.getBoundingClientRect().width > 0);
+        return { n: el.length, off: [...new Set(el.filter(e => !/DM Sans|DM Serif|JetBrains/.test(getComputedStyle(e).fontFamily)).map(e => String(e.className || e.id || e.type)))] }; });
+      const quiz = await faces();
+      await page.evaluate(() => openSettings());
+      await page.waitForFunction(() => document.getElementById('generalSettings')?.open, null, { timeout: 15000 });
+      const set = await faces();
+      ok('every control on the question screen and in Settings is drawn in the app\'s own typefaces', quiz.n >= 8 && set.n > quiz.n && !quiz.off.length && !set.off.length,
+        `${quiz.n} and ${set.n} controls; not: ${[...quiz.off, ...set.off].join(', ') || 'none'}`);
+    }
     await page.close();
   }
   ok('no page errors while checking', errors.length === 0, errors.slice(0, 2).join(' | '));

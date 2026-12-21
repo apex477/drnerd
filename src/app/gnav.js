@@ -126,7 +126,7 @@ function buildNav(env){
   const icon=env.icon;
   const p=env.S().sessionTotal>0?Math.round(env.S().sessionCorrect/env.S().sessionTotal*100):null;
   const col=env.S().screen==='home'?(p===null?'var(--teal-ink)':p>=70?'var(--green-ink)':p>=50?'var(--amber-ink)':'var(--red-ink)'):(p===null?'var(--nav-session-idle)':p>=70?'var(--nav-session-good)':p>=50?'var(--nav-session-mid)':'var(--nav-session-low)');
-  return `<nav class="nav"${env.S().screen==='quiz'?` data-quiz="${p===null?'start':'scored'}"`:''}>
+  return `<nav class="nav" data-score="${p===null?'none':'shown'}">
     <div class="nav-brand" data-action="goHome" role="button" tabindex="0">
       <div class="nav-logo">${icon("heart-pulse")}</div>
       <div>
