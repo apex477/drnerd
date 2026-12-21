@@ -171,6 +171,71 @@ function reload(prev, opts) {
       JSON.parse(back.ls.get(LOG))[0].q==='first');
   }
 
+  head('an offline review log folded back, and what must not be');
+  {
+    /* The fallback copy carries the snapshot it grew from (accsap12.log.base); a launch folds its later rows back only
+       when the database still holds that snapshot. Four ways that can go wrong, each seen in review (#760). */
+    const FELL = 'accsap12.store.fellback', BASE = 'accsap12.log.base';
+    const offline = (db, clock, local, base) => {
+      const opts = { seed: { [LOG]: db, reviewClock: clock } };
+      const web = makeWeb(opts);
+      web.ls.set(LOG, JSON.stringify(local));
+      web.ls.set(FELL, JSON.stringify([LOG]));
+      web.ls.set(BASE, JSON.stringify(base));
+      return { web, opts };
+    };
+    const openStore = web => { const host = loadModule(fs, path, 'src/core/store.js', web); host.__asked = 0;
+      host.confirm = () => { host.__asked++; return true; }; return host; };
+
+    // 1. A fold interrupted after the database took it, before the copy left localStorage, is not applied twice.
+    const one = offline([{ q: 'a' }], { revision: 1, generation: 1, length: 1 }, [{ q: 'a' }, { q: 'b' }],
+      { generation: 1, revision: 1, length: 1, cap: 100, id: 'fold-1' });
+    await openStore(one.web).Store.ready(); await settle();
+    const folded = JSON.stringify(one.web.db.get(LOG));
+    const again = reload(one.web, {});
+    again.ls.set(LOG, JSON.stringify([{ q: 'a' }, { q: 'b' }]));          // as if the page closed before removing it
+    again.ls.set(FELL, JSON.stringify([LOG]));
+    again.ls.set(BASE, JSON.stringify({ generation: 1, revision: 1, length: 1, cap: 100, id: 'fold-1' }));
+    const second = openStore(again);
+    await second.Store.ready(); await settle();
+    ok('a fold interrupted before the copy was removed is not applied a second time',
+       folded === '[{"q":"a"},{"q":"b"}]' && JSON.stringify(again.db.get(LOG)) === folded && !again.ls.has(LOG),
+       folded + ' then ' + JSON.stringify(again.db.get(LOG)));
+
+    // 2. After a fold, a later write the database refuses still falls back, rather than reading as another tab's.
+    const two = offline([{ q: 'a' }], { revision: 1, generation: 1, length: 1 }, [{ q: 'a' }, { q: 'b' }],
+      { generation: 1, revision: 1, length: 1, cap: 100, id: 'fold-2' });
+    const h2 = openStore(two.web);
+    await h2.Store.ready(); await settle();
+    two.opts.putFails = true;
+    h2.Store.set(LOG, [{ q: 'a' }, { q: 'b' }, { q: 'c' }]);
+    await settle(); await h2.Store.flush();
+    ok('after a fold, a write the database refuses falls back to localStorage and does not block the log',
+       !h2.Store.logConflict() && JSON.parse(two.web.ls.get(LOG) || '[]').length === 3,
+       JSON.stringify({ blocked: h2.Store.logConflict(), ls: two.web.ls.get(LOG) }));
+
+    // 3. A copy a failed replacement wrote (no cap) is not folded into other windows' history.
+    const three = offline([{ q: 'a' }, { q: 'other-window' }], { revision: 2, generation: 1, length: 2 },
+      [{ q: 'a' }, { q: 'restored' }], { generation: 1, revision: 1, length: 1, cap: 0, id: 'fold-3' });
+    const h3 = openStore(three.web);
+    await h3.Store.ready(); await settle();
+    ok('a copy written by a replacement is kept and asked about, not folded in as appends',
+       h3.__asked === 1 && JSON.stringify(three.web.db.get(LOG)) === '[{"q":"a"},{"q":"other-window"}]' && three.web.ls.has(LOG),
+       JSON.stringify({ asked: h3.__asked, db: three.web.db.get(LOG) }));
+
+    // 4. A copy kept for export (another generation, the page's OK) is not overwritten by a later failed write.
+    const four = offline([{ q: 'restored' }], { revision: 3, generation: 2, length: 1 }, [{ q: 'offline-only' }],
+      { generation: 1, revision: 1, length: 0, cap: 100, id: 'fold-4' });
+    const h4 = openStore(four.web);
+    await h4.Store.ready(); await settle();
+    four.opts.putFails = true;
+    h4.Store.set(LOG, [{ q: 'restored' }, { q: 'new' }]);
+    await settle(); await h4.Store.flush();
+    ok('a copy kept for export survives a later failed write, which blocks the log instead',
+       h4.__asked === 1 && JSON.parse(four.web.ls.get(LOG) || '[]')[0].q === 'offline-only' && h4.Store.logConflict(),
+       JSON.stringify({ asked: h4.__asked, ls: four.web.ls.get(LOG), blocked: h4.Store.logConflict() }));
+  }
+
   head('the review log is folded, not chosen');
   {
     /* The array-shaped key. Choosing either side would drop reviews; merge()

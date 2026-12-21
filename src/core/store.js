@@ -430,6 +430,10 @@ let logClock = initialClock, logBlocked = false, onConflict = null;
    whether the database still holds that snapshot, and then fold back only the rows the copy added (foldOffline()). Without
    it, or with another generation, the copy is kept and the page asks, as before. */
 const LOG_BASE = 'accsap12.log.base';
+/* THE FOLDS ALREADY APPLIED, in the database beside the log and written in the same transaction as the folded log: the
+   ids of the last few offline copies folded back. A launch that folded a copy and was closed before it removed it from
+   localStorage finds the copy's id here, and removes the copy instead of adding its rows a second time. */
+const LOG_FOLDS = 'reviewFolds';
 function deferLog() {
   logBlocked = true;
   if (onConflict) onConflict();
@@ -446,7 +450,7 @@ function onLogConflict(fn) { onConflict = fn; }
    (an error, an abort, the write timeout). A conflict blocks the log, as it always did; a failure is the database's, and
    the rows fall back to localStorage like every other store's (logFallback()). Per call, so two writes in flight cannot
    read each other's reason. */
-function putLog(d, rows, cap, migrationClock, why) {
+function putLog(d, rows, cap, migrationClock, why, foldId) {
   return new Promise(resolve => {
     const tx = d.transaction(STORE, 'readwrite'), kv = tx.objectStore(STORE);
     let next, extra, at;
@@ -468,7 +472,15 @@ function putLog(d, rows, cap, migrationClock, why) {
       if (disk.generation !== seen.generation) return refuse();
       function commit(value) {
         next = {revision:disk.revision+1,generation:disk.generation+(cap?0:1),length:value.length};
-        try { kv.put(value, LOG); kv.put(next, LOG_CLOCK); } catch (_) { abort(); }
+        try {
+          kv.put(value, LOG); kv.put(next, LOG_CLOCK);
+          if (foldId) {
+            const f = kv.get(LOG_FOLDS);
+            f.onsuccess = () => {
+              try { kv.put((Array.isArray(f.result) ? f.result : []).concat(foldId).slice(-20), LOG_FOLDS); } catch (_) { abort(); }
+            };
+          }
+        } catch (_) { abort(); }
       }
       if (disk.revision === seen.revision) return commit(rows);
       if (!cap || !root.ReviewLog) return refuse();
@@ -663,11 +675,14 @@ async function migrate(d) {
     /* An offline fallback is folded back only when its snapshot is the database's still (foldOffline()); otherwise both
        copies are kept, and it is never replayed over a restore. */
     if (key === LOG && read.clock.revision && stamped.includes(key)) {
-      const fold = foldOffline(read.value, local, read.clock);
+      const base = lsGet(LOG_BASE);
+      const applied = base && base.id && (await idbGet(d, LOG_FOLDS) || []).indexOf(base.id) > -1;
+      const fold = applied ? { rows: null } : foldOffline(read.value, local, read.clock, base);
       if (!fold) continue;
-      if (fold.rows && !(await putLog(d, fold.rows, fold.cap, read.clock))) continue;
+      if (fold.rows && !(await putLog(d, fold.rows, fold.cap, read.clock, undefined, base.id))) continue;
       try { device().removeItem(key); device().removeItem(LOG_BASE); } catch (_) {}
       clearFellBack(key);
+      fallbackLog = null;        // the copy is gone: a later fallback this session starts from nothing, not from it
       moved.push(key);
       continue;
     }
@@ -898,10 +913,14 @@ function landed(d, key, logCap, rows) {
    ask about rather than folded. The first fallback of a session sets it: later rows grow from the same snapshot. */
 function logFallback(rows, cap) {
   if (!fellThisSession[LOG]) {
+    /* A copy kept from an earlier session, which this one could not fold and the page has kept for export ("Both copies
+       will be kept"), is not this session's to overwrite: the rows only it holds would be in neither place. The log is
+       blocked instead, as it was before it had a fallback. */
+    if (fellBack().indexOf(LOG) > -1 && lsRaw(LOG) !== null) return deferLog();
     try {
       if (hydrated && !unread[LOG] && logClock.revision) {
         device().setItem(LOG_BASE, JSON.stringify({ generation: logClock.generation, revision: logClock.revision,
-          length: logClock.length, cap: cap || 0 }));
+          length: logClock.length, cap: cap || 0, id: Date.now().toString(36) + Math.random().toString(36).slice(2) }));
       } else device().removeItem(LOG_BASE);
     } catch (_) {}
   }
@@ -912,17 +931,18 @@ function logFallback(rows, cap) {
    snapshot the copy grew from (same generation, the same rows up to its length): then the copy's rows after that
    snapshot are new, and go after whatever the database has gained since, trimmed to the cap from the front as append()
    trims. Returns null when that cannot be shown, {rows:null} when the copy added nothing, else {rows, cap}. */
-function foldOffline(stored, local, clock) {
-  const base = lsGet(LOG_BASE);
-  if (!base || !Array.isArray(stored) || !Array.isArray(local) || !Number.isSafeInteger(base.length) ||
+function foldOffline(stored, local, clock, base) {
+  /* A copy written by a replacement (a restore, an undo: no cap) is not rows to append: folding it would merge a restore
+     into other windows' history. It goes to the page, as before. */
+  if (!base || !base.cap || !Array.isArray(stored) || !Array.isArray(local) || !Number.isSafeInteger(base.length) ||
       base.length < 0 || base.generation !== clock.generation || stored.length < base.length || local.length < base.length) return null;
   const str = x => { try { return JSON.stringify(x); } catch (_) { return String(x); } };
   for (let i = 0; i < base.length; i++) if (str(stored[i]) !== str(local[i])) return null;
   if (local.length === base.length) return { rows: null };
-  const cap = base.cap || 0;
+  const cap = base.cap;
   let rows = stored.concat(local.slice(base.length));
-  if (cap && rows.length > cap) rows = rows.slice(rows.length - cap);
-  return { rows, cap: cap || 1 };
+  if (rows.length > cap) rows = rows.slice(rows.length - cap);
+  return { rows, cap };
 }
 
 /* localStorage as the fallback rather than as the store: the same write, plus
