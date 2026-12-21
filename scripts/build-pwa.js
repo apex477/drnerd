@@ -1760,7 +1760,7 @@ async function offlineReport() {
   const figures = (await cc.keys()).filter(k => k.url.indexOf('/content/figures/') > -1).length;
   return { build: BUILD_ID, required: PRECACHE.length, missing: await missing(PRECACHE),
            optional: NICE_TO_HAVE.length, optionalMissing: await missing(NICE_TO_HAVE), figures,
-           paired: await paired(c) };
+           paired: await paired(c), content: CONTENT };
 }
 self.addEventListener('fetch', e => {
   const req = e.request;
