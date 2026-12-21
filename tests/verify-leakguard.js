@@ -100,6 +100,99 @@ head('local signing keys and secret files stay out of Git');
   }
 }
 
+head('local Worker state, signing properties and credentials pasted into a file (roadmap T20)');
+{
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'leakguard-t20-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    execFileSync('git', ['config', 'user.email', 'guard@example.invalid'], { cwd: repo });
+    execFileSync('git', ['config', 'user.name', 'guard'], { cwd: repo });
+    fs.copyFileSync(path.join(ROOT, '.gitignore'), path.join(repo, '.gitignore'));
+    const excludes = path.join(repo, 'empty-excludes');
+    fs.writeFileSync(excludes, '');
+    const ignored = file => spawnSync('git', ['-c', 'core.excludesFile=' + excludes, 'check-ignore', '-q', '--', file], { cwd: repo }).status;
+    const put = (file, body) => { const abs = path.join(repo, file); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, body); };
+    const guard = (...args) => spawnSync(process.execPath, [GUARD, ...args], { cwd: repo, encoding: 'utf8' });
+    /* Every file a local Worker, a local D1 database or a signing setup leaves
+       behind: ignored, and refused when force-staged, by its name or place. */
+    const SQLITE = Buffer.concat([Buffer.from('SQLite format 3\0', 'latin1'), Buffer.alloc(84)]);
+    for (const [file, body] of [
+      ['.wrangler/state/v3/d1/miniflare-D1DatabaseObject/0123.sqlite', SQLITE],
+      ['.wrangler/tmp/bundle/index.js', 'invented bundle'],
+      ['local/counters.sqlite3', SQLITE], ['local/counters.db', SQLITE], ['local/counters.sqlite-wal', 'invented'],
+      ['android/keystore.properties', 'storePassword=invented\n'], ['android/key.properties', 'keyPassword=invented\n'],
+      ['signing.properties', 'invented=1\n'], ['.envrc', 'export INVENTED=1\n'], ['site/production.env', 'INVENTED=1\n'],
+    ]) {
+      ok(`Git ignores ${file}`, ignored(file) === 0);
+      put(file, body);
+      execFileSync('git', ['add', '-f', '--', file], { cwd: repo });
+      const r = guard();
+      ok(`the guard refuses force-staged ${file}`, r.status === 1 && r.stderr.includes('SECRET   ' + file), r.stderr.split('\n').find(l => l.includes(file)) || String(r.status));
+      execFileSync('git', ['rm', '--cached', '-q', '-f', '--', file], { cwd: repo });
+    }
+    put('data/neutral.bin', SQLITE);
+    execFileSync('git', ['add', '-f', '--', 'data/neutral.bin'], { cwd: repo });
+    const db = guard();
+    ok('a SQLite database under a neutral name is refused by its header', db.status === 1 && db.stderr.includes('SECRET   data/neutral.bin'), db.stderr.trim().split('\n')[0]);
+    execFileSync('git', ['rm', '--cached', '-q', '-f', '--', 'data/neutral.bin'], { cwd: repo });
+    for (const file of ['android/keystore.properties.example', 'site/production.env.example', '.dev.vars.example']) {
+      ok(`Git permits the ${file} template`, ignored(file) === 1);
+      put(file, 'INVENTED_KEY=your-key-here\n');
+      ok(`the guard permits the ${file} template`, guard(path.join(repo, file)).status === 0);
+    }
+
+    /* Credentials shaped like real ones, in an ordinary source file. Each is
+       built here, so this file never holds one; each is invented. */
+    const rep = (c, n) => c.repeat(n);
+    const canaries = [
+      ['a Google API key', 'AI' + 'za' + rep('Q', 20) + rep('7', 15)],
+      ['an Anthropic API key', 'sk-' + 'ant-' + 'api03-' + rep('Q', 60) + rep('x', 30)],
+      ['an OpenAI API key', 'sk-' + 'proj-' + rep('Q', 48)],
+      ['a GitHub token', 'gh' + 'p_' + rep('Q', 36)],
+      ['an AWS access key', 'AK' + 'IA' + rep('Q', 16)],
+      ['a Cloudflare API token', 'CLOUDFLARE_' + 'API_TOKEN=' + rep('Q', 40)],
+    ];
+    for (const [kind, value] of canaries) {
+      const file = 'src/settings-' + kind.split(' ').pop().toLowerCase() + '.js';
+      put(file, `// invented\nconst cfg = { k: "${value}" };\n`);
+      execFileSync('git', ['add', '--', file], { cwd: repo });
+      put(file, '// the working copy is clean now\n');
+      const r = guard();
+      const secretPart = value.replace(/^CLOUDFLARE_API_TOKEN=/, '');
+      ok(`the staged copy is judged: ${kind} in ${file} is refused, by file and line, and the value is never printed`,
+        r.status === 1 && r.stderr.includes('SECRET   ' + file) && /line 2/.test(r.stderr) && r.stderr.includes(kind) &&
+        !r.stderr.includes(secretPart) && !r.stdout.includes(secretPart) && !r.stderr.includes(secretPart.slice(4, 20)), r.stderr.split('\n').find(l => l.includes(file)) || String(r.status));
+      execFileSync('git', ['rm', '--cached', '-q', '-f', '--', file], { cwd: repo });
+    }
+    put('src/clean.js', 'const k = "x";\n');
+    execFileSync('git', ['add', '--', 'src/clean.js'], { cwd: repo });
+    put('src/clean.js', 'const k = "' + canaries[0][1] + '";\n');
+    ok('a key in the working copy only, not staged, is not what a commit takes', guard().status === 0);
+    execFileSync('git', ['rm', '--cached', '-q', '-f', '--', 'src/clean.js'], { cwd: repo });
+    for (const [label, text] of [
+      ['a placeholder', 'GEMINI_API_KEY=your-key-here\nconst k = "AIza...";\n'],
+      ['an invented key too short to be real', 'const k = "AIzaSESSION-invented-0001";\n'],
+      ['a key name with no value', 'const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;\n'],
+    ]) ok(`${label} passes`, guard(path.join(repo, (put('src/ok.js', text), 'src/ok.js'))).status === 0);
+
+    /* Added in one commit and deleted in the next: the push still carries it. */
+    fs.writeFileSync(path.join(repo, 'base.txt'), 'base\n');
+    execFileSync('git', ['add', 'base.txt'], { cwd: repo });
+    execFileSync('git', ['commit', '-q', '--no-verify', '-m', 'base'], { cwd: repo });
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+    put('src/oops.js', 'const k = "' + canaries[3][1] + '";\n');
+    execFileSync('git', ['add', 'src/oops.js'], { cwd: repo });
+    execFileSync('git', ['commit', '-q', '--no-verify', '-m', 'add'], { cwd: repo });
+    execFileSync('git', ['rm', '-q', 'src/oops.js'], { cwd: repo });
+    execFileSync('git', ['commit', '-q', '--no-verify', '-m', 'remove'], { cwd: repo });
+    const hist = guard('--range', base + '..HEAD');
+    ok('a credential added and then deleted is still refused in the commits a push sends, without its value',
+      hist.status === 1 && hist.stderr.includes('src/oops.js') && !hist.stderr.includes(canaries[3][1].slice(4)), hist.stderr.split('\n').find(l => l.includes('oops')) || String(hist.status));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+}
+
 head('bank-shaped exports under generic filenames');
 {
   const csv = '"Question text","Choice A","Option B","Correct answer"\r\n"Invented stem, with a ""quote""\r\nand a line break",One,Two,A\r\n';
