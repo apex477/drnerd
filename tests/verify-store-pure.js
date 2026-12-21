@@ -150,6 +150,27 @@ function reload(prev, opts) {
     ok('and the leftover local copy is cleared', web.ls.get(KEY) === undefined);
   }
 
+  head('review log fallback after an offline session');
+  {
+    const web=makeWeb({openFails:true});
+    const first=loadStore(web), stale=loadStore(web);
+    await Promise.all([first.ready(),stale.ready()]);
+    first.set(LOG,[{q:'first'}]);
+    const accepted=stale.set(LOG,[{q:'stale'}]);
+    ok('a stale fallback writer defers instead of replacing another tab',
+       !accepted&&stale.logConflict()&&JSON.parse(web.ls.get(LOG))[0].q==='first');
+    const back=reload(web,{});
+    back.db.set(LOG,[{q:'restored'}]);
+    back.db.set('reviewClock',{revision:2,generation:1,length:1});
+    const host=loadModule(fs,path,'src/core/store.js',back);
+    let asked=false;
+    host.confirm=()=>{asked=true;return true;};
+    await host.Store.ready();
+    ok('the saved generation can reopen while the offline copy stays recoverable',
+      asked&&!host.Store.logConflict()&&host.Store.get(LOG)[0].q==='restored'&&
+      JSON.parse(back.ls.get(LOG))[0].q==='first');
+  }
+
   head('the review log is folded, not chosen');
   {
     /* The array-shaped key. Choosing either side would drop reviews; merge()

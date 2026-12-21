@@ -1,0 +1,27 @@
+name: Review a teaching claim
+description: Check a physiology model, clinical explanation or ECG finding.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use a public reference or fictional scenario. Keep licensed bank material, private notes and patient information out of this public issue.
+  - type: input
+    id: location
+    attributes:
+      label: Screen, model or preset
+      placeholder: Circulation lab, constrictive physiology during inspiration
+    validations:
+      required: true
+  - type: textarea
+    id: claim
+    attributes:
+      label: Observation and proposed correction
+      description: Give the expected direction of change, comparator, timing, assumptions and units where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Public evidence and uncertainty
+      description: Link a guideline section, DOI or PMID if available. Flag any exceptions or unresolved questions.

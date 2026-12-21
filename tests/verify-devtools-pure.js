@@ -200,16 +200,51 @@ const node = (args, env) => spawnSync(process.execPath, args, { cwd: ROOT, encod
     fs.writeFileSync(path.join(fakeRoot, 'package.json'), JSON.stringify({ engines: { node: '>=20' } }));
     fs.writeFileSync(path.join(fakeRoot, 'source', 'ACCSAP_zqsecret_title.html'), 'x');
     const base = { npmVersion: () => '10.0.0', git: () => 'git version 2', gitDirty: () => false, hooksPath: () => '.githooks',
-                   playwright: () => ({ chromium: { executablePath: () => '/c' }, webkit: { executablePath: () => '/w' } }),
+                   playwright: () => ({ chromium: { executablePath: () => '/c', launch: async () => ({ close: async () => {} }) }, webkit: { executablePath: () => '/w' } }),
                    exists: p => p === '/c' || p === '/w' || fs.existsSync(p), portFree: async () => true, env: () => undefined };
     const good = format(await diagnose({ root: fakeRoot, probes: Object.assign({}, base, { nodeVersion: () => '20.11.0' }) }));
     ok('a ready machine exits 0 and says so', good.code === 0 && /Ready: npm test/.test(good.text), good.text.split('\n').pop());
     const old = format(await diagnose({ root: fakeRoot, probes: Object.assign({}, base, { nodeVersion: () => '18.19.0' }) }));
     ok('Node older than package.json wants is required: exit 1, with the fix', old.code === 1 && /✗ Node .*18\.19\.0/.test(old.text) && /fix: install Node 20/.test(old.text), old.text.split('\n')[0]);
-    const noPw = format(await diagnose({ root: fakeRoot, probes: Object.assign({}, base, { nodeVersion: () => '22.0.0', playwright: () => null }) }));
-    ok('no test tools is a warning, not a failure, and names npm ci', noPw.code === 0 && /! test tools \(playwright\)\s+not installed\n\s+fix: npm ci/.test(noPw.text));
-    const noWk = format(await diagnose({ root: fakeRoot, probes: Object.assign({}, base, { nodeVersion: () => '22.0.0', exists: p => p === '/c' || fs.existsSync(p) }) }));
-    ok('a missing browser names the install command for that browser', /! webkit for the browser suites\s+not installed\n\s+fix: npx playwright install webkit/.test(noWk.text));
+    const check = async overrides => format(await diagnose({ root: fakeRoot, probes: { ...base, ...overrides } }));
+    const noPw = await check({ playwright: () => null });
+    ok('missing local Playwright blocks pure readiness and names npm ci',
+       noPw.code === 1 && !/Ready/.test(noPw.text) && /fix: npm ci/.test(noPw.text));
+    const noWk = await check({ exists: p => p === '/c' || fs.existsSync(p) });
+    ok('WebKit is optional for pure checks and names its own install command',
+       noWk.code === 0 && /Ready for npm run test:pure/.test(noWk.text) &&
+       /! webkit for the browser suites\s+not installed\n\s+fix: npx playwright install webkit/.test(noWk.text));
+    const broken = await check({ playwright: () => ({ ...base.playwright(), chromium: {
+      executablePath: () => '/c', launch: async () => { throw new Error('private diagnostic'); }
+    } }) });
+    ok('a Chromium launcher failure blocks readiness even when the executable exists',
+       broken.code === 1 && !/Ready|private diagnostic/.test(broken.text) && /npx playwright install chromium/.test(broken.text));
+    const shell = await check({ exists: p => p === '/w' || fs.existsSync(p) });
+    ok('a successful headless launch alone enables assembly and pure checks without promising full browser tests',
+       shell.code === 0 && /Ready for npm run test:pure/.test(shell.text) && /chromium.*launched/.test(shell.text));
+    // A parent node_modules is resolvable like NODE_PATH, but is not the pinned checkout.
+    const install = (dir, version, coreVersion) => {
+      for (const name of ['playwright', 'playwright-core']) {
+        const mod = path.join(dir, 'node_modules', name);
+        fs.mkdirSync(mod, { recursive: true });
+        fs.writeFileSync(path.join(mod, 'package.json'), JSON.stringify({ name, version: name === 'playwright' ? version : coreVersion }));
+        fs.writeFileSync(path.join(mod, 'index.js'), 'module.exports = { chromium: { launch: async () => ({ close: async () => {} }) } };');
+      }
+    };
+    const { PROBES } = require('../scripts/doctor.js');
+    install(TMP, '1.2.3', '1.2.3');
+    for (const [kind, pw, core] of [['parent only'], ['wrong package', '1.2.4', '1.2.3'], ['wrong core', '1.2.3', '1.2.4'], ['local pin', '1.2.3', '1.2.3']]) {
+      const dir = path.join(fakeRoot, kind);
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ devDependencies: { playwright: '1.2.3' } }));
+      if (pw) install(dir, pw, core);
+      const result = format(await diagnose({ root: dir, probes: { ...base, playwright: PROBES.playwright } }));
+      ok('Playwright resolution: ' + kind, kind === 'local pin' ? result.code === 0 && /chromium.*launched/.test(result.text)
+        : result.code === 1 && /npm ci/.test(result.text) && !/Ready/.test(result.text));
+    }
+    const failed = node(['scripts/medical-asset.js', 'hero'], { PLAYWRIGHT_BROWSERS_PATH: path.join(TMP, 'missing-browsers') });
+    ok('the asset child reports the Chromium setup command before rendering', failed.status === 1 &&
+       /npx playwright install chromium/.test(failed.stderr) && !/EPIPE/.test(failed.stderr));
     ok('the export is counted, never named', /licensed export.*1 found in source\//.test(good.text) && !/zqsecret/.test(good.text + old.text + noPw.text));
   }
 

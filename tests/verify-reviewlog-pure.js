@@ -154,5 +154,20 @@ head('writing a row for an answer, and saving the log (moved from the page, E1 p
   ok('the module is written into the page once', slot >= 0 && page.indexOf('@@SLOT[src:src/core/reviewlog.js]@@', slot + 1) < 0, slot < 0 ? 'no slot' : 'slot at ' + slot);
 }
 
+head('independent review log tails');
+{
+  const common={q:'shared',t:1,why:null}, row={q:'same',t:2};
+  const disk=[common,row],local=[{...common},{...row}];
+  const extra=L.concurrentTail(disk,local,1,3);
+  ok('matching question, time and answers in two tabs still count twice',
+     J(extra)===J([row])&&J(local.slice(0,1).concat(extra,local.slice(1)))===J([common,row,row]));
+  ok('a changed miss reason in the prefix defers the write',
+     L.concurrentTail(disk,[{...common,why:'changed'},row],1,3)===null);
+  ok('overlapping saves cannot extend the log beyond its cap',
+     L.concurrentTail(disk,local,1,2)===null);
+  ok('a snapshot without a new local row cannot replace the longer log',
+     L.concurrentTail(disk,[common],1,3)===null);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
