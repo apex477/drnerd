@@ -98,6 +98,89 @@ const restore = `(text) => new Promise((resolve, reject) => {
   page.on('pageerror', e => { errors.push(e.message); ok('no uncaught page error', false, e.message); });
   await boot(page);
 
+  head('two banks with identical ids keep separate study records');
+  {
+    const ctx=await browser.newContext(), a=await ctx.newPage();
+    await boot(a);
+    await a.evaluate(async () => {
+      const id=ALL_Q[0].id;
+      S.flagged.add(id);
+      S.srs[id]={reps:3,due:'2026-11-01',stability:4,difficulty:5};
+      save();
+      for(const [key,value] of [[AI_CHAT,{[id]:[{role:'user',content:'fixture-A'}]}],
+        [INK_KEY,{[id+':0']:[{p:[1]}]}],[NOTE_KEY,{[id]:[{text:'fixture-A'}]}],
+        [LOG_KEY,[{id,ts:1,correct:true}]]]) Store.set(key,value);
+      if(!await Store.flush())throw new Error("Seed writes failed");
+    });
+    // The open panel creates an empty general thread. Count actual messages.
+    const counts=()=>[S.flagged.size,Object.keys(S.srs).length,Object.values(CHATS).reduce((n,h)=>n+h.length,0),
+      Object.keys(INK).length,Object.keys(NOTES).length,LOG.length].join(',');
+    const b=await ctx.newPage();
+    await b.addInitScript(()=>{
+      Object.defineProperty(window,'TextKit',{configurable:true,set(kit){
+        const repair=kit.repairAnswerMetadata;
+        kit.repairAnswerMetadata=qs=>{
+          repair(qs);
+          for(const q of qs)q.s='Synthetic replacement '+q.id;
+        };
+        Object.defineProperty(window,'TextKit',{value:kit,configurable:true});
+      }});
+    });
+    await b.route('**/generativelanguage.googleapis.com/**',route=>route.abort());
+    await require('./_apex-sharing').approveMockSharing(b);
+    b.on('dialog',d=>d.accept());
+    // WebKit's offline emulation also blocks file navigation. Block all
+    // HTTP(S) instead, so both banks must open from the standalone file.
+    if(URL.startsWith('file:'))await ctx.route(/^https?:/,route=>route.abort());
+    await b.goto(URL);
+    await b.waitForFunction(()=>typeof S!=="undefined"&&typeof Store!=="undefined");
+    await b.evaluate(()=>Store.ready());
+    ok('a colliding bank starts without flags, schedules, chat, ink, notes or log',await b.evaluate(counts)==='0,0,0,0,0,0');
+    const original=await a.evaluate(()=>window.BankSession&&BankSession.seal);
+    await b.evaluate(({fn,text})=>(new Function('return '+fn)())(text),{
+      fn:restore,text:JSON.stringify({bankSeal:original,chat:{other:[{role:'user',content:'fixture-A'}]}})});
+    ok('a foreign backup cannot inject chat even with restore confirmation enabled',
+      await b.evaluate(()=>Object.keys(CHATS).length===0&&document.getElementById('toast').textContent.includes('different bank')));
+    // Exercise the real panel and adapter with no network. Do not log payloads.
+    await b.evaluate(()=>{
+      AI.provider='gemini';
+      AI.gemini={key:'fixture',model:'gemini-2.5-flash'};
+      jumpTo(ALL_Q[0].id);
+      if(!document.getElementById('shell').classList.contains('ai-open'))toggleAI();
+      buildAI();
+    });
+    await b.waitForFunction(()=>S.screen==='quiz'&&document.getElementById('aiIn'));
+    await b.evaluate(()=>{
+      window.__isolationProbe={sent:false,leak:document.body.textContent.includes('fixture-A')};
+      const real=window.fetch;
+      window.fetch=(url,opts)=>{
+        if(!String(url).includes('generativelanguage.googleapis.com'))return real(url,opts);
+        const body=String(opts.body);
+        window.__isolationProbe.sent=body.includes('fixture-B');
+        window.__isolationProbe.leak=window.__isolationProbe.leak||body.includes('fixture-A');
+        return Promise.resolve(new Response('data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}}));
+      };
+      fire('fixture-B');
+    });
+    await b.waitForFunction(()=>!aiBusy);
+    const probe=await b.evaluate(()=>window.__isolationProbe);
+    ok('the new panel and intercepted Apex request exclude the original marker',probe.sent&&!probe.leak);
+    await b.evaluate(()=>{S.flagged.clear();save();saveJSON(AI_CHAT,{});});
+    await b.close();
+    a.off('dialog',answerRestore).on('dialog',d=>d.message().startsWith('Return to')?d.accept():d.dismiss());
+    await a.reload();
+    await a.waitForFunction(()=>typeof S!=="undefined"&&typeof Store!=="undefined");
+    await a.evaluate(()=>Store.ready());
+    const recovered=await a.evaluate(counts);
+    const originalMarkers=await a.evaluate(()=>{
+      const id=ALL_Q[0].id;
+      return S.flagged.has(id)&&S.srs[id]?.reps===3&&CHATS[id]?.[0]?.content==='fixture-A'&&
+        NOTES[id]?.[0]?.text==='fixture-A'&&INK[id+':0']?.[0]?.p[0]===1&&LOG[0]?.id===id;
+    });
+    ok('offline return recovers each original record exactly once',recovered==='1,1,1,1,1,1'&&originalMarkers,recovered);
+    await ctx.close();
+  }
+
   head('a well-formed backup is restored — live view and store together');
 
   const BACKUP = {
@@ -350,6 +433,74 @@ const restore = `(text) => new Promise((resolve, reject) => {
     (S.daily['2026-10-01'] || {}).a === 4 && !('2026-10-02' in S.daily) && !!INK['BKUP_1:0'],
     left: JSON.stringify({ chStats: S.chStats, practice: S.practice, daily: S.daily, ink: Object.keys(INK) }) }));
   ok('with its usable statistics and its annotations', devLeft.ok === true, devLeft.left);
+
+  head('restart after staging only new reference images');
+  {
+    const ctx=await browser.newContext(),p=await ctx.newPage();
+    await boot(p);
+    const fixture=await page.evaluate(async()=>{
+      const assets={},refs=[];
+      for(const n of [1,2,3]){
+        const key=RefAssets.add(new Uint8Array([41,n]),'fixture.png');
+        assets[key]=RefAssets.get(key);
+        refs.push({id:'r'+n,body:'![test](refimg://'+key+')'});
+      }
+      return {v:6,assets,refs,notes:{}};
+    });
+    const keys=Object.keys(fixture.assets);
+    const retry=()=>p.evaluate(({fn,text})=>(new Function('return '+fn)())(text),{fn:restore,text:JSON.stringify(fixture)});
+    const reopen=async()=>{
+      await p.reload();
+      await p.waitForFunction(()=>typeof RefAssets!=='undefined'&&typeof Store!=='undefined');
+      await p.evaluate(()=>Promise.all([Store.ready(),RefAssets.ready()]));
+    };
+    await p.evaluate(async()=>{
+      RefAssets.add(new Uint8Array([41,1]),'shared.png');
+      await RefAssets.flush();
+      const put=IDBObjectStore.prototype.put;
+      window.writes=[];
+      IDBObjectStore.prototype.put=function(value,key){
+        if(this.name==='refimg'){
+          window.writes.push(key);
+          if(window.writes.length===2)throw new Error('Simulated interruption');
+        }
+        return put.apply(this,arguments);
+      };
+    });
+    await retry();
+    const writes=await p.evaluate(()=>window.writes);
+    ok('the interrupted batch attempts only the two missing images',writes.join()===keys.slice(1).join());
+    await reopen();
+    const snapshot=()=>p.evaluate(keys=>({
+      present:keys.map(k=>RefAssets.has(k)), pending:!!localStorage.getItem('accsap12.restorePending'),
+      staged:keys.filter(k=>RefAssets.isStaged&&RefAssets.isStaged(k)),
+      refs:REF.filter(r=>keys.some(k=>r.body.includes(k))).length
+    }),keys);
+    const aborted=await snapshot();
+    ok('an interrupted batch commits neither new image and keeps the shared one',
+      aborted.pending&&aborted.present.join()==='true,false,false'&&!aborted.refs);
+    await p.evaluate(()=>{
+      const stage=RefAssets.restoreBackup;
+      RefAssets.restoreBackup=async assets=>{await stage(assets);return false;};
+    });
+    await retry();
+    await reopen();
+    const staged=await snapshot();
+    ok('restart before record writes recovers only new staged images',
+      staged.pending&&!staged.refs&&staged.staged.join()===keys.slice(1).join()&&staged.present.every(Boolean));
+    await p.evaluate(()=>{Store.flush=async()=>false;});
+    await retry();
+    await reopen();
+    const failed=await snapshot();
+    ok('a failed record flush retains staged images for retry and leaves the shared copy intact',
+      failed.pending&&!failed.refs&&failed.staged.join()===keys.slice(1).join()&&failed.present.every(Boolean));
+    await retry();
+    await reopen();
+    const done=await snapshot();
+    ok('retry publishes each reference once and finishes the staged images',
+      failed.staged.length===2&&!done.pending&&!done.staged.length&&done.refs===3&&done.present.every(Boolean));
+    await ctx.close();
+  }
 
   head('reference images survive a backup on a different device');
   const exported=await page.evaluate(async()=>{

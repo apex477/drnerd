@@ -13,6 +13,46 @@ decisions (9 December 2026):
 - **Google Play first**, as a Trusted Web Activity around the public site.
   The App Store comes later and needs a Mac.
 
+## Keeping study records separate
+
+Back up your work before changing banks. Keep the original bank file too.
+A study backup contains your records and a bank identifier, so you still
+need the bank itself. Store the backup privately, preferably encrypted.
+
+When you open a bank, Systole compares a sample of its questions with
+fingerprints saved on this device. Renaming a file alone does not change
+a match. A small correction can still match under the same bank ID.
+Sampling helps prevent accidental mix-ups but cannot prove that every
+question is identical.
+
+- Choose **Start fresh** to keep old progress, chat, notes, ink, review
+  history and exam sessions separate. To get them back, reopen the original
+  bank on this device and confirm the return to its saved records.
+- To reuse records after a larger revision, decline the fresh start and
+  confirm adoption only if you know these are the same questions. Systole
+  records that choice as an adoption. Cancel both prompts to stop.
+- Older records and backups may have no bank identity. Confirm their origin
+  before adopting them. Restore a backup with a different identity in the
+  original bank.
+
+The reference library and Apex memories remain shared. Separate records
+consume space on the same device. Clearing site data can remove them all,
+including the local index used to find records set aside earlier.
+
+## Recovering an interrupted restore
+
+Keep the original backup until the restore succeeds. If Systole reports an
+incomplete restore, reopen the same bank, import the original file again
+and review the replacement preview. For an encrypted backup, enter the
+passphrase again. You can still download an emergency copy while recovery
+is pending. Systole will not count that copy as a confirmed backup.
+
+New reference images stay on this device while the app saves the records
+that cite them. A retry reuses matching images and finishes the interrupted
+work. Systole keeps pending images out of automatic cleanup, so they can
+occupy space until you retry. Existing images remain available to other
+notes. Avoid clearing site data during recovery.
+
 ## Building it
 
 ```sh

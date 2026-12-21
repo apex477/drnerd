@@ -471,7 +471,8 @@ const LOADER = `<script>
           return;
         }
         status.textContent = 'Storing ' + verdict.questions.length + ' questions and ' + verdict.figures.length + ' figures…';
-        var saved = await BankStore.save(verdict);
+        var saved = await BankStore.importBank(verdict);
+        if(!saved){ status.textContent = 'Import cancelled. Nothing was changed.'; return; }
         status.textContent = 'Imported ' + saved.questions + ' questions and ' + saved.figures + ' figures. Opening…';
         setTimeout(function(){ location.reload(); }, 400);
       }catch(e){
@@ -611,8 +612,10 @@ step('swap the inline payloads for the content loader', () => {
   /* The code-only deploy's loader needs the package reader, the checker and
      the store before app.js exists — they run on the import screen, which is
      shown INSTEAD of app.js. A normal build carries none of it. */
+  // In the code-only build the identity check also runs before app.js.
+  if(NO_CONTENT) appCode = appCode.replace(fs.readFileSync(path.join(ROOT,'src','core','bankseal.js'),'utf8').trim(), '');
   const bankModules = NO_CONTENT
-    ? '<script>\n' + ['zipread.js', 'bankpack.js', 'bankimport.js', 'bankstore.js']
+    ? '<script>\n' + ['zipread.js', 'bankpack.js', 'bankimport.js', 'bankseal.js', 'bankstore.js']
         .map(f => {
           const source = fs.readFileSync(path.join(ROOT, 'src', 'core', f), 'utf8');
           if (!PUBLIC) return source;

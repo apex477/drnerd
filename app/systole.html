@@ -224,6 +224,8 @@ const BANK_BY=BANK.by?BANK.by+' ':'';
    without them shows none, rather than "undefined%". */
 @@SLOT[src:src/core/textkit.js]@@
 TextKit.repairAnswerMetadata(ALL_Q);
+@@SLOT[src:src/core/bankseal.js]@@
+window.BankSession=BankSeal.start(BANK,ALL_Q);
 const hasPeers=q=>TextKit.hasPeers(q);
 /* ═══════════ custom line-icon system — no CDN, no external assets ═══════════
    24x24 viewBox, 1.8px stroke, round caps/joins. Chapter icons render in
@@ -320,7 +322,7 @@ function loadSeen(k,d){ return Progress.readSeen(k,d,PROGRESS_ENV); }
 const KEY=Progress.KEY, DATA_SCHEMA_VERSION=Progress.SCHEMA_VERSION, SCHEMA_KEYS=Progress.SCHEMA_KEYS, NEWER_DATA_NOTE=Progress.NEWER_NOTE;
 let FOREIGN={}, loadedSchemaVersion=DATA_SCHEMA_VERSION, reloadingForRestore=false;
 let newerNoted=false;        // a record from a newer copy was taken and the window has said so
-const PROGRESS_ENV={storage:()=>localStorage,store:()=>Store,seen:()=>SEEN,
+const PROGRESS_ENV={storage:()=>typeof BankSession==='undefined'?localStorage:BankSession.storage,store:()=>Store,seen:()=>SEEN,
   get foreign(){ return FOREIGN; },set foreign(v){ FOREIGN=v; },get version(){ return loadedSchemaVersion; },set version(v){ loadedSchemaVersion=v; },
   get noted(){ return newerNoted; },set noted(v){ newerNoted=v; },
   halted:()=>reloadingForRestore||(typeof Store!=='undefined'&&Store.isRestoring&&Store.isRestoring()),
@@ -520,7 +522,7 @@ function requestBackupPassphrase(encrypt,trigger){ return StatsScreen.passphrase
 const BACKUP_STATE={get busy(){ return backupBusy; },set busy(v){ backupBusy=v; },set pending(v){ pendingBackupSave=v; },
   get ink(){ return INK; },set ink(v){ INK=v; },get notes(){ return NOTES; },set notes(v){ NOTES=v; },get refs(){ return REF; },set refs(v){ REF=v; },
   get log(){ return LOG; },set log(v){ LOG=v; },get chats(){ return CHATS; },set chats(v){ CHATS=v; },get foreign(){ return FOREIGN; },set foreign(v){ FOREIGN=v; }};
-const BACKUP_ENV={progressEnv:()=>PROGRESS_ENV,backup:()=>BACKUP_STATE,state:()=>S,passphrase:(enc,trigger)=>requestBackupPassphrase(enc,trigger),storeReady:()=>storeReadyOrNull(),
+const BACKUP_ENV={bankSession:()=>BankSession,progressEnv:()=>PROGRESS_ENV,backup:()=>BACKUP_STATE,state:()=>S,passphrase:(enc,trigger)=>requestBackupPassphrase(enc,trigger),storeReady:()=>storeReadyOrNull(),
   toast:m=>toast(m),render:()=>render(),flushLog:()=>flushLog(),flushInk:()=>flushInk(),refAssets:()=>RefAssets,memory:()=>Memory,store:()=>Store,
   crypto:()=>BackupCrypto,load:(k,d)=>loadJSON(k,d),usable:raw=>usableStats(raw),validate:d=>validateAnnotationBackup(d),saveInk:()=>saveInkNow(),
   saveJSON:(k,v)=>saveJSON(k,v),invalidate:()=>invalidateIndex(),applyTheme:()=>applyTheme(),noteKey:()=>NOTE_KEY,logKey:()=>LOG_KEY,
@@ -2593,7 +2595,7 @@ let _mockLost=false;            // a block was open when the page closed and cou
 /* Reading, writing, taking up and keeping the block are src/core/mockexam.js's (E1, part 7o), handed MOCK_STORE_ENV: storage, the
    toast, the two keys, the two flags above by getter and setter (sessionsKit reads _mockLost), and an arrow into each page name
    called. It stands above the line below, which runs them as the script loads. */
-const MOCK_STORE_ENV={storage:()=>localStorage,toast:m=>toast(m),KEY:()=>MOCK_KEY,LAST_KEY:()=>MOCK_LAST_KEY,S:()=>S,
+const MOCK_STORE_ENV={storage:()=>typeof BankSession==='undefined'?localStorage:BankSession.storage,toast:m=>toast(m),KEY:()=>MOCK_KEY,LAST_KEY:()=>MOCK_LAST_KEY,S:()=>S,
   get warned(){ return _mockWarned; },set warned(v){ _mockWarned=v; },get lost(){ return _mockLost; },set lost(v){ _mockLost=v; },
   mockRead:k=>mockRead(k),mockWrite:(k,v)=>mockWrite(k,v),mockEnv:last=>mockEnv(last)};
 function mockRead(k){ return MockExam.readStored(k,MOCK_STORE_ENV); }
