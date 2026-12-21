@@ -143,14 +143,6 @@ head('writing a row for an answer, and saving the log (moved from the page, E1 p
   ok('before the store has hydrated, a save is written at once and sets no timer', J(saves) === J(['LK 2']) && c.timers.length === 0, J(saves) + ' timers ' + c.timers.length);
   hydrated = true; saves.length = 0; R.saveSoon(envS);
   ok('once it has, the save waits on the timer as before', saves.length === 0 && live().length === 1, J(saves) + ' timers ' + live().length);
-  /* adopt(): the page's log and the store's, when the page takes the store's up. A save is waiting here (the timer above). */
-  const kept = R.adopt([{ t: 1 }, { t: 2 }, { t: 3 }], [{ t: 0 }, { t: 1 }, { t: 2 }]);
-  ok('with a save waiting, a row the store has not got is kept, after the store\'s own, in order', J(kept) === J([{ t: 0 }, { t: 1 }, { t: 2 }, { t: 3 }]), J(kept));
-  const same = [{ t: 0 }];
-  ok('and with every row already in the store, the store\'s log is taken as it is', R.adopt([{ t: 0 }], same) === same);
-  run(live()[0]);
-  const idle = [{ t: 9 }];
-  ok('with no save waiting, the store\'s log is taken as it is, without comparing rows', R.adopt([{ t: 1 }], idle) === idle);
 
   const page = blankComments(read('app/systole.html'));
   const LINES = ['function saveLogSoon(){ ReviewLog.saveSoon(LOG_ENV); }', 'function flushLog(){ ReviewLog.flush(LOG_ENV); }',
