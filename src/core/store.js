@@ -480,6 +480,9 @@ function putLog(d, rows, cap, migrationClock, why, foldId) {
         rows.length = 0;
         for (const r of plan.value) rows.push(r);
         for (const r of later) rows.push(r);
+        /* plan.value is at the cap already, so a row added in flight takes it over: trimmed from the front, as append()
+           trims, or the next save without a new row would commit the longer log as it stands. */
+        if (cap && rows.length > cap) rows.splice(0, rows.length - cap);
       }
       resolve(true);
     };

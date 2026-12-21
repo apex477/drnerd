@@ -277,6 +277,36 @@ function reload(prev, opts) {
     ok('and the database holds both reviews, trimmed to the cap from the front', JSON.stringify(web.db.get(LOG)) === want,
        JSON.stringify(web.db.get(LOG)));
     ok('and the second window\'s own log is what was committed', JSON.stringify(rowsB) === want, JSON.stringify(rowsB));
+
+    /* A review answered while that merged write is in flight: it is kept, after the merge, and the log is still trimmed to
+       its cap, so the next save, with no new row, cannot commit a longer one. The row is added at the moment the merged
+       log is put, before the transaction completes. */
+    const rowsA = A.Store.get(LOG);
+    A.ReviewLog.append(rowsA, { q: 'a2', t: 9 }, CAP);
+    B.ReviewLog.append(B.Store.get(LOG), { q: 'b2', t: 8 }, CAP);
+    B.ReviewLog.saveSoon({ saveJSON: (k, v) => B.Store.set(k, v), key: () => LOG, log: () => B.Store.get(LOG), cap: () => CAP,
+                           store: () => ({ isHydrated: () => false }) });
+    await settle(); await B.Store.flush();
+    /* Now A's save meets B's and is merged; the hook adds A's next review while that merged write is being put. */
+    const putB = web.db.set;
+    let added = false;
+    web.db.set = (k, v) => {
+      const out = putB(k, v);
+      if (k === LOG && !added) { added = true; A.ReviewLog.append(rowsA, { q: 'a3', t: 10 }, CAP); }
+      return out;
+    };
+    A.ReviewLog.saveSoon({ saveJSON: (k, v) => A.Store.set(k, v), key: () => LOG, log: () => rowsA, cap: () => CAP,
+                           store: () => ({ isHydrated: () => false }) });
+    await settle(); await A.Store.flush();
+    web.db.set = putB;
+    const inFlight = JSON.stringify(rowsA.map(x => x.q));
+    ok('a review added while a merged write is in flight is kept, and the log stays at its cap',
+       added && rowsA.length === CAP && rowsA[CAP - 1].q === 'a3' && !A.Store.logConflict(), inFlight);
+    A.ReviewLog.saveSoon({ saveJSON: (k, v) => A.Store.set(k, v), key: () => LOG, log: () => rowsA, cap: () => CAP,
+                           store: () => ({ isHydrated: () => false }) });
+    await settle(); await A.Store.flush();
+    ok('and the next save, with no new row, commits no more than the cap',
+       (web.db.get(LOG) || []).length === CAP, JSON.stringify((web.db.get(LOG) || []).map(x => x.q)));
   }
 
   head('the review log is folded, not chosen');
