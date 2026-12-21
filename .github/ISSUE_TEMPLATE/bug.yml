@@ -1,0 +1,29 @@
+name: Report a reproducible bug
+description: Describe a Systole problem using invented data.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Use invented examples. Omit licensed questions, images, study records, patient information, raw logs, private addresses and credentials.
+  - type: input
+    id: setup
+    attributes:
+      label: Device, OS, browser and build
+      placeholder: iPadOS version, Safari or Home Screen, version or commit if known
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the starting screen, connection state and the smallest sequence that reproduces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed behavior
+      description: What changed, how often does it happen and does reloading help?
+    validations:
+      required: true
