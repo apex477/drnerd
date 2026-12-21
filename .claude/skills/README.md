@@ -8,14 +8,15 @@ loads them from the repository. Each folder keeps its upstream `LICENSE`
 |--------|----------|--------|
 | `accessibility`, `best-practices`, `core-web-vitals`, `performance`, `web-quality-audit` | https://github.com/addyosmani/web-quality-skills | `afa8da942115f2961fdbfa80807ea0b232ff6c00` |
 | `pwa-review` | https://github.com/NexFabric/pwa-review-skill | `ec6b9ef9dc19cc6cc6c4d9520e4fac31fa52a794` |
-| `ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt` | https://github.com/DietrichGebert/ponytail | `c01848810e995f356b91dfcf5d1d24fa8c5dda67` |
+| `ponytail`, `ponytail-review`, `ponytail-audit` | https://github.com/DietrichGebert/ponytail | `c01848810e995f356b91dfcf5d1d24fa8c5dda67` |
 | `impeccable` (`SKILL.md` and `reference/` only) | https://github.com/pbakaus/impeccable | `ba1ff6f` (skill 4.13.16) |
 
 Upstream test fixtures and example reports were left out. From Ponytail only
 the skill files came: not its hooks or status band (code on every prompt),
 not `ponytail-task-to-pr` (needs `gh api graphql` and `gh pr`, which cloud
 sessions refuse, and pushes and posts in loops), `ponytail-help` (documents
-the plugin's band and config) or `ponytail-gain` (benchmark figures). The
+the plugin's band and config), `ponytail-gain` (benchmark figures) or
+`ponytail-debt` (it lists `shortcut:` markers, and the repository has none). The
 `seo` skill was dropped: the app is private, and `web-quality-audit`'s link
 to it is dead on purpose. From Impeccable only the instructions came: its
 `scripts/` launcher downloads a prebuilt engine binary at run time and
@@ -48,4 +49,5 @@ newer commit over the folder, read the diff, and change the commit here.
 - `ponytail` makes changes smaller; it does not lower the bar. Its "one small
   test or self-check" means a regression seen to fail, its one-line closing
   note does not replace the handoff note and the measured-versus-reused count,
-  and its `shortcut:` comments follow the repository's comment style.
+  and a `shortcut:` comment, if it writes one, follows the repository's
+  comment style.
