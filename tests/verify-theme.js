@@ -183,6 +183,19 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   ok('clicking an option applies that theme', picked.theme === 'contrast' && picked.attr === 'contrast');
   ok('and keeps Settings open', picked.menuOpen === true);
 
+  await atRest(page, { timeout: 15000 });
+  const reset = await page.evaluate(() => {
+    const button = document.querySelector('#generalSettings [data-action="resetDisplaySettings"]');
+    const swatch = document.createElement('span');
+    swatch.style.cssText = 'background:var(--card);color:var(--text)';
+    button.parentElement.append(swatch);
+    const colors = el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color].join('/');
+    const result = { actual: colors(button), expected: colors(swatch) };
+    swatch.remove();
+    return result;
+  });
+  ok('Contrast paints Reset display settings with the card and text colors', reset.actual === reset.expected, JSON.stringify(reset));
+
   /* The key itself, pressed with focus inside the dialog: a synthetic cancel event would pass with Escape broken. */
   const wasOpen = await page.evaluate(async () => { openSettings(); await new Promise(r => setTimeout(r, 60));
     return !!document.getElementById('generalSettings')?.open && document.getElementById('generalSettings').contains(document.activeElement); });
