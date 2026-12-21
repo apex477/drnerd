@@ -707,6 +707,11 @@ async function heapAfterBoot(page, url) {
     ok('web app manifest is installable-shaped',
        man.display === 'standalone' && Array.isArray(man.icons) && man.icons.length >= 2 && !!man.start_url,
        `${man.display}, ${man.icons.length} icons`);
+    /* With no rel=icon a browser asks for /favicon.ico, which is not shipped: a 404 in the console at every first load. */
+    const icon = (/<link rel="icon"[^>]* href="([^"]+)"/.exec(await (await fetch(target)).text()) || [])[1];
+    const got = icon ? await fetch(new URL(icon, target)) : null;
+    ok('the page names a tab icon, and it is served as an image',
+       !!got && got.ok && /^image\//.test(got.headers.get('content-type') || ''), icon ? `${icon} ${got.status}` : 'no rel=icon');
   }
 
   head('figures load by URL, on demand — not all of them, up front');

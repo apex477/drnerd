@@ -70,6 +70,15 @@ head('one policy, not three copies of one');
   ok('the shell is stamped with the meta policy, then given its script-src', buildPwa.includes('CSP.META') && buildPwa.includes('CSP.scriptMeta(hashes)'));
   ok('and the build refuses to ship a Worker that has drifted',
      buildPwa.includes('CSP.HEADER_POLICY'));
+
+  /* The public build has no Worker, only _headers: a header set in one and not the other is a header one site lacks. */
+  const block = (/const SECURITY_HEADERS = \{([\s\S]*?)\n\};/.exec(worker) || ['', ''])[1];
+  const sent = [...block.matchAll(/^  '([\w-]+)': (["'])(.*)\2,$/gm)].map(m => `${m[1]}: ${m[3]}`).sort();
+  const file = CSP.HEADERS_FILE.split('\n').slice(1).map(l => l.trim()).filter(Boolean).sort();
+  const differ = [...sent.filter(h => !file.includes(h)).map(h => 'Worker only: ' + h),
+                  ...file.filter(h => !sent.includes(h)).map(h => '_headers only: ' + h)];
+  ok('_headers, which the public build ships in place of the Worker, sets the same headers it does',
+     sent.length > 1 && differ.length === 0, differ.map(d => d.slice(0, 80)).join('; ') || `${sent.length} headers`);
 }
 
 /* ── nothing contacts a host the policy does not allow ───────────────────── */
