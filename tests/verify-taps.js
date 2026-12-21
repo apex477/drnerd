@@ -183,6 +183,18 @@ const FITS = `(sel) => [...document.querySelectorAll(sel)].map(el => {
     await page.evaluate(() => { const q = S.questions[S.qIdx]; selectOpt((q.ci + 1) % q.o.length); });
     await page.waitForFunction(() => document.querySelectorAll('.miss-chip').length > 0, null, { timeout: 5000 }).then(() => true, () => false);
     await quiet(page);
+    const actions = await page.evaluate(() => {
+      const nav = document.querySelector('#navbar .nav'), frame = nav.getBoundingClientRect();
+      const buttons = [...nav.querySelectorAll('.nav-right button')];
+      const visible = buttons.filter(b => {
+        const r = b.getBoundingClientRect();
+        return r.left >= frame.left && r.right <= Math.min(frame.right, innerWidth) &&
+          b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      return { visible: visible.length, score: nav.querySelector('.score-pill')?.getAttribute('aria-label') };
+    });
+    ok('at ' + w + ' px all four quiz actions remain tappable beside the score',
+       actions.visible === 4 && !!actions.score, JSON.stringify(actions));
     const miss = await fits('.miss-chip');
     ok(`at ${w} px the "How sure?" chips are inside the phone and the card that holds them`, cf.length >= 3 && !cf.some(c => c.out), cf.length < 3 ? `${cf.length} chips` : JSON.stringify(cf.filter(c => c.out)));
     ok(`and so are the "Why did you miss it?" chips after a wrong answer`, miss.length >= 3 && !miss.some(c => c.out), miss.length < 3 ? `${miss.length} chips` : JSON.stringify(miss.filter(c => c.out)));

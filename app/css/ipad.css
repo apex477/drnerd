@@ -76,6 +76,7 @@ html[data-read] .opt .opt-text{min-width:0}   /* a flex item will not shrink bel
 #generalSettings .setup{padding:0}
 #generalSettings .setup-hero{display:none}
 #generalSettings .btn{white-space:normal}
+html[data-palette="contrast"] #generalSettings [data-action="resetDisplaySettings"]{background:var(--card);color:var(--text);border:1px solid var(--border)}
 #generalSettings .theme-opt{width:100%}
 /* --reading-measure, the reading line each Reading width sets, is in tokens.css. */
 .reading-question,.reading-explanation{min-width:0}
