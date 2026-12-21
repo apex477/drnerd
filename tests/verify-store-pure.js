@@ -339,10 +339,61 @@ function reload(prev, opts) {
 
     const twice = await pair({ [KEY]: { q: [] } });
     const t = twice.A.get(KEY);
+    let puts = 0; const put = twice.web.db.set;
+    twice.web.db.set = (k, v) => { if (k === KEY) puts++; return put(k, v); };
     t.q.push({ id: 1, text: 'a' }); twice.A.set(KEY, t); t.q.push({ id: 2, text: 'b' }); twice.A.set(KEY, t);
     await settle(); await twice.A.flush();
-    ok('two saves in a row from one window are not taken for two windows', twice.held(KEY).q.length === 2 && twice.held('rev:' + KEY) === 2,
-       JSON.stringify([twice.held(KEY), twice.held('rev:' + KEY)]));
+    ok('two saves in a row from one window are not taken for two windows', twice.held(KEY).q.length === 2 && puts === 2,
+       JSON.stringify([twice.held(KEY), puts + ' puts']));
+
+    /* Two saves queued before either is answered, behind another window's. Each expected the count its own last write had
+       left, so the first was undone and the second matched the other window's count by accident and wrote over it. */
+    const open2 = async (seed, n = 2) => {
+      const web = makeWeb({ seed, serial: true }), S = Array.from({ length: n }, () => loadStore(web));
+      for (const s of S) await s.ready();
+      return { web, S, m: S.map(s => s.get(KEY, {})), done: async () => { for (const s of S) await s.flush(); for (const s of S) await s.flush(); } };
+    };
+    const q2 = await open2({ [KEY]: { q: [] } });
+    q2.m[1].q.push({ id: 'b', text: 'theirs' }); q2.S[1].set(KEY, q2.m[1]); await q2.done();
+    for (const id of ['a1', 'a2', 'a3']) { q2.m[0].q.push({ id, text: 'mine' }); q2.S[0].set(KEY, q2.m[0]); }
+    await q2.done();
+    ok('saves queued together keep what another window had saved before them', q2.web.db.get(KEY).q.map(x => x.id).sort().join() === 'a1,a2,a3,b',
+       JSON.stringify(q2.web.db.get(KEY)));
+
+    /* The same, in every order a fixed generator finds: three windows adding, and deleting only what they wrote. */
+    let seed = 20261221, worst = '', saves = 0;
+    const rnd = n => (seed = (seed * 1664525 + 1013904223) >>> 0) % n;
+    for (let run = 0; run < 40 && !worst; run++) {
+      const w = await open2({ [KEY]: { q: [{ id: 'old' }] } }, 3), live = new Set(['old']);
+      for (let step = 0; step < 14; step++) {
+        const i = rnd(3), map = w.m[i], own = (map.q || []).filter(x => x.by === i);
+        if (own.length && !rnd(4)) { const x = own[rnd(own.length)]; map.q.splice(map.q.indexOf(x), 1); live.delete(x.id); }
+        else { const id = run + '.' + step; (map.q = map.q || []).push({ id, by: i }); live.add(id); }
+        w.S[i].set(KEY, map); saves++;
+        for (let t = rnd(5); t > 0; t--) await new Promise(r => setTimeout(r, 0));
+      }
+      await w.done();
+      const got = (w.web.db.get(KEY).q || []).map(x => x.id).sort().join(), want = [...live].sort().join();
+      if (got !== want) worst = `run ${run}: ${got} for ${want}`;
+    }
+    ok('three windows saving in every order lose no note and bring none back', !worst && saves === 560, worst || saves + ' saves');
+
+    /* The same question asked in both windows is two exchanges, and each keeps its reply. */
+    const CH = CHAT, U = c => ({ role: 'user', content: c }), R = c => ({ role: 'assistant', content: c });
+    const say = db => (db.q || []).map(x => (x.role === 'user' ? 'Q' : 'A') + ':' + x.content).join(' ');
+    for (const [name, had] of [['an empty thread', []], ['a thread that asked it before', [U('again'), R('first')]]]) {
+      const c = await pair({ [CH]: { q: had } }), ca = c.A.get(CH), cb = c.B.get(CH), was = had.map(x => (x.role === 'user' ? 'Q' : 'A') + ':' + x.content + ' ').join('');
+      ca.q.push(U('again'), R('to A')); await save(c.A, CH, ca);
+      cb.q.push(U('again'), R('to B')); await save(c.B, CH, cb);
+      ok('one question asked in two windows on ' + name + ' keeps both, each before its own reply',
+         say(c.held(CH)) === was + 'Q:again A:to A Q:again A:to B' && say(cb) === say(c.held(CH)), say(c.held(CH)));
+      ok('and no message is one object twice in the page\'s thread (' + name + ')', new Set(cb.q).size === cb.q.length);
+    }
+    /* Saved when it is asked, and again when it is answered. */
+    const s = await pair({ [CH]: { q: [] } }), sa = s.A.get(CH), sb = s.B.get(CH);
+    sa.q.push(U('again')); await save(s.A, CH, sa); sb.q.push(U('again')); await save(s.B, CH, sb);
+    sb.q.push(R('to B')); await save(s.B, CH, sb); sa.q.push(R('to A')); await save(s.A, CH, sa);
+    ok('and a reply that comes after the merge goes under its own question', say(s.held(CH)) === 'Q:again A:to A Q:again A:to B' || say(s.held(CH)) === 'Q:again A:to B Q:again A:to A', say(s.held(CH)));
   }
 
   head('two windows saving a review log at its cap');

@@ -449,6 +449,13 @@ const RAW = `key => new Promise(resolve => {
        got.notes === 'from-a,from-b' && got.ink === 'start,from-a,from-b' && got.chat === 'start,from-a,from-b', JSON.stringify(got));
     const seen = await b.evaluate(() => [NOTES.q.map(x => x.id).join(), INK['q:0'].map(x => x.by).join(), CHATS.q.map(x => x.content).join()]);
     ok('and the window that saved last shows the same', seen.join('|') === [got.notes, got.ink, got.chat].join('|'), JSON.stringify(seen));
+    /* A has not seen B's save, and makes two of its own before either is answered. */
+    await a.evaluate(async () => {
+      for (const id of ['a-again', 'a-more']) { NOTES.q.push({ id, text: id }); saveJSON(NOTE_KEY, NOTES); }
+      await Store.flush();
+    });
+    const last = (await a.evaluate(`(${RAW})('accsap12.notes')`)).q.map(x => x.id).join();
+    ok('two saves queued together keep what the other window had saved before them', last === 'from-a,from-b,a-again,a-more', last);
     ok('no page error in either window', !errs.length, errs.slice(0, 2).join(' | '));
     await c.close();
   }

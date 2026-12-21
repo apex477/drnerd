@@ -576,9 +576,16 @@ function idbPut(d, key, value) {
    against `base`, the map as this window last read or wrote it: that is what tells an entry this window deleted from one
    it has never seen.
 
+   A REVISION IS A NAME, NOT A COUNT: this window's own, and never used twice. It was a count, and two saves queued
+   together could still erase the other window's entries: the first expected 0, found 1 and was undone, and the second
+   expected its own 1 and found the other window's.
+
    THE WRITE IS QUEUED WHOLE, NOT AFTER THE READ. A save made as the page hides may never hear from the database, so the
    revision is asked for and the map put in one go, and a write that turns out to be stale is aborted. */
 const REV = 'rev:';
+const who = Date.now().toString(36) + Math.random().toString(36).slice(2);
+let nthWrite = 0;
+const newRev = () => who + ':' + (++nthWrite);
 const issued = Object.create(null);        // key → the revision of this window's last write, sent or landed
 const base = Object.create(null);          // key → a snapshot of the map at the last revision this window read or wrote
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -596,15 +603,21 @@ const openSnap = snap => (typeof snap === 'string' ? JSON.parse(snap) : snap || 
 
 /* One entry's list: what is stored, less what this window took out, with what it changed, and then what it added. An item
    both have is this window's own object, brought up to date when only the other window changed it. A note is known by its
-   id, anything else by what it holds. */
+   id, anything else by what it holds: but the same question asked in both windows is two questions, each with its reply,
+   and a reply goes after the message it answers. */
 function mergeList(was, stored, mine) {
   const idOf = x => (isPlainObj(x) && (typeof x.id === 'string' || typeof x.id === 'number') ? 'id:' + x.id : 'v:' + json(x));
   const count = list => { const m = new Map(); for (const x of list) { const k = idOf(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
-  const before = count(was), here = count(mine), there = count(stored), out = [];
+  /* An object in both lists is one this window already merged: itself, and not to be counted as another's. */
+  const mineToo = new Set(mine), both = new Set(stored.filter(x => isPlainObj(x) && mineToo.has(x)));
+  const before = count(was), here = count(mine.filter(x => !both.has(x))), there = count(stored.filter(x => !both.has(x))), out = [];
+  for (const x of both) (before.get(idOf(x)) || []).shift();
+  const twice = (x, b) => b === undefined && isPlainObj(x) && !!x.role;              // a message each window added
   const taken = new Map();
   for (const x of stored) {
+    if (both.has(x)) { out.push(x); continue; }
     const k = idOf(x), n = taken.get(k) || 0; taken.set(k, n + 1);
-    const m = (here.get(k) || [])[n], b = (before.get(k) || [])[n];
+    const b = (before.get(k) || [])[n], m = twice(x, b) ? undefined : (here.get(k) || [])[n];
     if (m === undefined) { if (b === undefined) out.push(x); continue; }           // theirs to add, or ours to have removed
     if (b !== undefined && json(m) === json(b) && json(x) !== json(b) && isPlainObj(m) && isPlainObj(x)) {
       for (const f of Object.keys(m)) if (!own(x, f)) delete m[f];
@@ -613,12 +626,15 @@ function mergeList(was, stored, mine) {
     out.push(m);
   }
   const placed = new Map();
-  for (const x of mine) {
+  mine.forEach((x, i) => {
+    if (both.has(x)) return;
     const k = idOf(x), n = placed.get(k) || 0; placed.set(k, n + 1);
-    if (n < (there.get(k) || []).length) continue;
     const b = (before.get(k) || [])[n];
-    if (b === undefined || json(b) !== json(x)) out.push(x);                       // added here, or changed here and removed there
-  }
+    if (n < (there.get(k) || []).length && !twice(x, b)) return;
+    if (b !== undefined && json(b) === json(x)) return;                            // removed there; else added here, or changed here
+    const after = isPlainObj(x) && x.role && x.role !== 'user' ? out.indexOf(mine[i - 1]) : -1;
+    if (after < 0) out.push(x); else out.splice(after + 1, 0, x);
+  });
   return out;
 }
 /* The whole map, by the same rule for each entry. */
@@ -648,29 +664,23 @@ function takeInto(map, next) {
 function putMap(d, key, map) {
   if (!isPlainObj(map)) return idbPut(d, key, map);
   return mapWrite(d, (kv, tx) => {
-    const expect = issued[key] || 0, sent = snapshot(key, map), ask = kv.get(REV + key);
-    kv.put(map, key); kv.put(expect + 1, REV + key);
-    issued[key] = expect + 1;
+    const expect = issued[key] || 0, next = newRev(), sent = snapshot(key, map), ask = kv.get(REV + key);
+    kv.put(map, key); kv.put(next, REV + key);
+    issued[key] = next;
     ask.onsuccess = () => { if ((ask.result || 0) !== expect) { tx.stale = true; tx.abort(); } };
     return () => { base[key] = sent; };
   }).then(r => (r === 'stale' ? joinMap(d, key, map) : r));
 }
 /* A migration's write: the value as it is, and the revision moved so that an open window sees it. */
 function replaceMap(d, key, value) {
-  return mapWrite(d, kv => {
-    const ask = kv.get(REV + key);
-    ask.onsuccess = () => { kv.put((ask.result || 0) + 1, REV + key); };
-    kv.put(value, key);
-    return () => {};
-  });
+  return mapWrite(d, kv => { kv.put(value, key); kv.put(newRev(), REV + key); return () => {}; });
 }
 function joinMap(d, key, map) {
   return mapWrite(d, (kv, tx) => {
-    let next, joined, mine;
-    const ask = kv.get(REV + key), held = kv.get(key);
+    let joined, mine;
+    const next = newRev(), held = kv.get(key);
     held.onsuccess = () => {
       try {
-        next = (ask.result || 0) + 1;
         mine = snapshot(key, map);
         joined = mergeMaps(openSnap(base[key]), isPlainObj(held.result) ? held.result : {}, map);
         kv.put(joined, key); kv.put(next, REV + key);
@@ -1185,6 +1195,6 @@ function readyOrNull(ms){
 }
 
 root.Store = { logConflict, onLogConflict, onHydrate, ready, get, set, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
-               MANAGED, MIRRORED, MIRROR_PREFIX, DB_NAME, STORE, FALLBACK_KEY, readyOrNull };
+               MANAGED, MIRRORED, MIRROR_PREFIX, DB_NAME, STORE, readyOrNull };
 
 })(typeof window !== 'undefined' ? window : this);
