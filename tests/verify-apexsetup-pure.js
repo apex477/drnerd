@@ -47,8 +47,9 @@ function el(id, o = {}) {
   return x;
 }
 function world(over = {}) {
-  const ids = ['aiTestGeneration', 'aiTestResult', 'aiSave', 'aiKey', 'aiPaste', 'keyMsg', 'aiKeyVisibility', 'claudeConnect', 'aiModel'];
+  const ids = ['aiTestGeneration', 'aiTestResult', 'aiSave', 'aiKey', 'aiPaste', 'keyMsg', 'aiKeyVisibility', 'claudeConnect', 'aiModel', 'aiRemember'];
   const E = Object.fromEntries(ids.filter(i => !(over.without || []).includes(i)).map(i => [i, el(i)]));
+  if (E.aiRemember) E.aiRemember.checked = over.remember === true;
   if (E.aiModel) E.aiModel.value = over.model || 'm1';
   const provs = [el('p1', { dataset: { prov: 'gemini' } }), el('p2', { dataset: { prov: 'other' } })];
   const rootEl = { querySelector: s => E[s.slice(1)] || null, querySelectorAll: s => s === '[data-prov]' ? provs : [] };
@@ -80,7 +81,7 @@ function world(over = {}) {
     apexSessionLapsed: r => r.status === 401,
     apiError: async (r, p) => `the vendor said: ${r.body}`, e: esc,
     loadClaude: async () => ({ connect: async check => { if (over.claudeFails) throw new Error('No <session>'); log.push('check ' + typeof check); return ['opus']; } }),
-    checkClaudeSession: () => {}, saveJSON: (k, v) => saved.push([k, JSON.parse(JSON.stringify(v))]),
+    checkClaudeSession: () => {}, saveJSON: (k, v) => { saved.push([k, JSON.parse(JSON.stringify(v))]); return over.saveFails ? false : true; },
     cleanKey: k => String(k || '').trim(), validateKey: async (p, k, m) => (log.push(`validate ${p} ${k} ${m}`), over.validate || { ok: true }),
     networkErrorMsg: (err, n) => `could not reach ${n}`, icon: (n, c) => `<i:${n}>`,
     switchProvider: p => log.push('switch ' + p), buildAI: () => log.push('connected'),
@@ -175,7 +176,12 @@ const last = w => w.messages[w.messages.length - 1] || '';
     const w = world(); w.bind(); w.E.aiKey.value = 'AIzaNEW1'; await press(w, 'aiSave');
     ok('the vendor is asked which models the key can use', w.log[0] === 'discover AIzaNEW1' && w.messages.includes('Asking Google…'));
     ok('they are kept, and cached for the next launch', JSON.stringify(w.MODELS.gemini) === JSON.stringify([['m1', 'Model One'], ['m2', 'Model Two']]) && w.stored.mk === JSON.stringify(w.MODELS.gemini));
-    ok('the key and the model asked for are saved, a reply in flight stopped', JSON.stringify(w.saved[0]) === JSON.stringify(['cfg', { provider: 'gemini', gemini: { key: 'AIzaNEW1', model: 'm1' } }]) && w.abort.n === 1);
+    ok('the key and the model asked for are saved, a reply in flight stopped', JSON.stringify(w.saved[0]) === JSON.stringify(['cfg', { provider: 'gemini', gemini: { key: 'AIzaNEW1', model: 'm1', remember: false } }]) && w.abort.n === 1);
+    /* Roadmap T05: a key is remembered on the device only when Remember is ticked (src/core/aikeys.js). */
+    const kept = world({ remember: true }); kept.bind(); kept.E.aiKey.value = 'AIzaNEW1'; await press(kept, 'aiSave');
+    ok('Remember ticked: the key is saved as remembered', kept.saved[0] && kept.saved[0][1].gemini.remember === true, JSON.stringify(kept.saved[0] && kept.saved[0][1].gemini));
+    const unsaved = world({ saveFails: true }); unsaved.bind(); unsaved.E.aiKey.value = 'AIzaNEW1'; await press(unsaved, 'aiSave');
+    ok('settings that could not be stored are said after Connect, not called a plain success (#748\'s review)', /could not be stored/.test(last(unsaved)) && unsaved.E.keyMsg.className === 'key-msg bad', last(unsaved) + ' ' + unsaved.E.keyMsg.className);
     ok('it says Connected with the model\'s name, and the panel is drawn connected', last(w) === '<i:check> Connected — Model One' && w.E.keyMsg.className === 'key-msg good' && w.log.includes('connected') && w.timers.includes(700));
     const pick = world({ model: 'm9' }); pick.bind(); pick.E.aiKey.value = 'AIzaNEW1'; await press(pick, 'aiSave');
     ok('a model the key cannot use is replaced by the vendor\'s pick, and that is said', pick.saved[0][1].gemini.model === 'm2' && /Model Two <span class="err-raw">\(the model you picked is not on this key\)<\/span>/.test(last(pick)), last(pick));
@@ -202,7 +208,9 @@ const last = w => w.messages[w.messages.length - 1] || '';
   head('Connect, for a vendor that cannot be asked for its models');
   {
     const w = world({ AI: { provider: 'other' } }); w.bind(); w.E.aiKey.value = 'sk-abc'; await press(w, 'aiSave');
-    ok('the key is checked with the model chosen, saved, and said to be connected', w.log[0] === 'validate other sk-abc m1' && JSON.stringify(w.saved[0][1].other) === '{"key":"sk-abc","model":"m1"}' && last(w) === '<i:check> Connected' && w.timers.includes(450));
+    ok('the key is checked with the model chosen, saved, and said to be connected', w.log[0] === 'validate other sk-abc m1' && JSON.stringify(w.saved[0][1].other) === '{"key":"sk-abc","model":"m1","remember":false}' && last(w) === '<i:check> Connected' && w.timers.includes(450));
+    const unsaved = world({ AI: { provider: 'other' }, saveFails: true }); unsaved.bind(); unsaved.E.aiKey.value = 'sk-abc'; await press(unsaved, 'aiSave');
+    ok('settings that could not be stored are said here too', /could not be stored/.test(last(unsaved)) && unsaved.E.keyMsg.className === 'key-msg bad', last(unsaved));
     const bad = world({ AI: { provider: 'other' }, validate: { ok: false, body: 'nope' } }); bad.bind(); bad.E.aiKey.value = 'sk-abc'; await press(bad, 'aiSave');
     ok('a refused key: the vendor\'s reason, and Connect is back', last(bad) === 'the vendor said: nope' && bad.E.aiSave.disabled === false && bad.saved.length === 0);
     const net = world({ AI: { provider: 'other' } }); net.env.validateKey = async () => { throw new Error('down'); }; net.bind(); net.E.aiKey.value = 'sk-abc'; await press(net, 'aiSave');
@@ -242,8 +250,11 @@ const last = w => w.messages[w.messages.length - 1] || '';
     ok('on the site its settings, as a file the one-time setup', site.includes('<h2>Provider settings</h2>') && file.includes('<h2>One-time setup</h2>'));
     ok('the key\'s field: the vendor\'s shape as its hint, or a plain one, and the saved key escaped', site.includes('placeholder="AQ...."') && H({ p: 'openai' }).includes('placeholder="sk-..."') && H({ p: 'openai' }).includes('value="sk-&lt;saved&gt;"'));
     ok('Paste, named, with its clipboard; Show; the message line; the test and its result', site.includes('<button class="key-paste" id="aiPaste" title="Paste from clipboard"><i:clipboard></button>') && site.includes('id="aiKeyVisibility" aria-pressed="false">Show key<') && site.includes('<div id="keyMsg" class="key-msg" role="status"></div>') && site.includes('id="aiTestGeneration"') && site.includes('<p id="aiTestResult" role="status">'));
-    ok('what is in use: a saved key, the site\'s, or none, and the model', H({ p: 'openai' }).includes('Active connection: This device’s saved key · gpt') && site.includes('Active connection: Hosted key · m2') && file.includes('Active connection: No key configured · m2'));
-    ok('the provider\'s models, the one in use selected, then Connect and the provider\'s note', site.includes('<option value="m1">Model One</option><option value="m2" selected>Model Two</option>') && site.includes('id="aiSave"') && site.includes('Gemini note. Stored only in this device'));
+    ok('what is in use: a key for this session, one remembered on the device, the site\'s, or none, and the model', H({ p: 'openai' }).includes('Active connection: This session’s key · gpt') &&
+      H({ p: 'openai', AI: { openai: { key: 'sk-<saved>', model: 'gpt', remember: true } } }).includes('Active connection: This device’s saved key · gpt') && site.includes('Active connection: Hosted key · m2') && file.includes('Active connection: No key configured · m2'));
+    ok('the provider\'s models, the one in use selected, then Connect and the provider\'s note', site.includes('<option value="m1">Model One</option><option value="m2" selected>Model Two</option>') && site.includes('id="aiSave"') && site.includes('Gemini note. Kept in this tab for this session, not on the device') && !/forgotten when|deleted when|cleared when/i.test(site));
+    ok('Remember, unticked unless the key in use was remembered', site.includes('<input type="checkbox" id="aiRemember"> Remember this key on this device') &&
+      H({ AI: { gemini: { key: 'AIzaK', model: 'm2', remember: true } } }).includes('id="aiRemember" checked>'));
     /* The list is the vendor's (ListModels) or one saved on this device, so its ids and names are text, not markup. */
     const odd = H({ MODELS: { gemini: [['m"><img src=x onerror=alert(1)>', 'Pro <b>new</b> & "fast"'], ['m2', 'Model Two']] } });
     ok('a model\'s id and name are escaped, so neither can close the option or add an element',

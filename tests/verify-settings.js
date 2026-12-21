@@ -182,7 +182,7 @@ const negative=process.env.NEGATIVE_CHECK||'';
  await check('This device names the build, how it runs, the bank and its size, the storage and the space used',async()=>await page.evaluate(()=>{const rows=Object.fromEntries([...document.querySelectorAll('#settingsDevice > div')].map(d=>[d.querySelector('dt').textContent,d.querySelector('dd').textContent]));
    return ['Systole','Running as','Question bank','Storage','Space used','Screen'].every(k=>rows[k]&&rows[k].trim())&&rows['Question bank'].includes(TOTAL_Q+' questions')&&rows['Storage']===storageLine();}),async()=>{await page.evaluate(()=>{document.getElementById('settingsDevice').innerHTML='';});},37);
  await check('and keeps the backup: export, encrypted export and import, by the same actions as Progress',async()=>await page.evaluate(()=>JSON.stringify([...document.querySelectorAll('#generalSettings .set-actions button')].map(b=>[b.dataset.action,b.dataset.encrypted||''])))==='[["exportMarkup",""],["exportMarkup","true"],["importMarkup",""]]',async()=>{await page.evaluate(()=>document.querySelector('#generalSettings .set-actions button').remove());},38);
- await page.evaluate(()=>{closeSettings();AI.provider='gemini';AI.gemini={key:'AIza-synthetic-health',model:'gemini-test'};openSettings('apex');});
+ await page.evaluate(()=>{closeSettings();AI.provider='gemini';AI.gemini={key:'AIza-synthetic-health',model:'gemini-test',remember:true};openSettings('apex');});
  const health=await page.evaluate(async()=>{
    const button=document.querySelector('#aiTestGeneration');if(!button)return {present:false};
    const saved=window.fetch;let calls=0,request;

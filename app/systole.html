@@ -310,6 +310,7 @@ const SEEN=Object.create(null);
 /* A whole record another window may write, read at launch: parsed from the text read, and that text is what this window has seen of it. Reading it
    a second time for SEEN, later in the script, would take in a write made in between and call it seen, and the window would never take it. */
 function loadSeen(k,d){ return Progress.readSeen(k,d,PROGRESS_ENV); }
+@@SLOT[src:src/core/aikeys.js]@@
 @@SLOT[src:src/core/progress.js]@@
 /* The progress record itself is src/core/progress.js: its key, shape and fields (the page keeps the names), S as a launch
    builds it, load(), save(), saveJSON() and adoptProgress(). The page keeps S, the same object every ENV's state:()=>S hands
@@ -330,6 +331,8 @@ function save(){ return Progress.save(S,PROGRESS_ENV); }
 function load(){ return Progress.load(PROGRESS_ENV); }
 /* Any store written: said when it fails, and seen only when it lands, is src/core/progress.js's Progress.write. */
 function saveJSON(k,v){ return Progress.write(k,v,PROGRESS_ENV); }
+/* Whether provider p's key is in neither localStorage nor this session's store, read back (src/core/aikeys.js). */
+function apexKeyGone(p){ return AiKeys.gone(p,localStorage,AiKeys.session()); }
 let storageWarned=false;
 function warnStorage(){ Progress.warn(PROGRESS_ENV); }
 if(typeof Store!=='undefined'&&Store.onFailure) Store.onFailure(warnStorage);
@@ -1455,13 +1458,16 @@ function glassSync(){ Page.glassSync(GLASS_ENV); }
 /* ══════════════ Apex — cardiology reasoning panel ══════════════ */
 'use strict';
 
+/* Where a personal key is kept (roadmap T05): this session only unless remembered, src/core/aikeys.js. saveJSON() below
+   hands accsap12.ai through it on every write, so no caller of saveJSON(AI_CFG, AI) can put an unremembered key on the device. */
 const AI_CFG='accsap12.ai', AI_CHAT='accsap12.chat';
 /* Gemini is the default: hosted, so a fresh install needs nothing typed. */
 const AI_DEFAULT={provider:'gemini',
   gemini:{key:'',model:'gemini-3.8-flash'},
   claude:{models:{}},
 };
-let AI = loadJSON(AI_CFG, AI_DEFAULT);
+const AI_LOADED=AiKeys.load(loadJSON(AI_CFG, AI_DEFAULT),AiKeys.session());
+let AI = AI_LOADED.ai;
 /* A stored config naming a provider this build does not have — a downgrade, a
    hand-edited backup, a half-written localStorage entry — used to throw inside
    buildAI() before anything rendered, which left no settings screen to correct
@@ -1483,7 +1489,7 @@ if(AI.provider==='provider' || !AI_DEFAULT[AI.provider]){ AI.provider=AI_DEFAULT
 if(!AI.claude.models||typeof AI.claude.models!=='object'||'key' in AI.claude){ AI.claude={models:{}}; aiFixed=true; }
 /* Hosted Claude needs the relay; a file:// page and the public build have none (ApexWire.noRelay, whose slot comes later). */
 if(AI.provider==='claude'&&(location.protocol==='file:'||window.SYSTOLE_PUBLIC===true)){ AI.provider='gemini'; aiFixed=true; }
-if(aiFixed) saveJSON(AI_CFG,AI);
+if(aiFixed||AI_LOADED.migrated) saveJSON(AI_CFG,AI);
 let CHATS = loadJSON(AI_CHAT,{});
 @@SLOT[src:src/core/apexturn.js]@@
 /* ═══════════ the turn's state has one owner ═══════════
@@ -2162,7 +2168,7 @@ function refreshSettingsThemes(){ SettingsScreen.refreshSettingsThemes(SETTINGS_
    are the module's. */
 const SETTINGS_ENV={APEX_SHARING:()=>APEX_SHARING,READ_WIDTHS:()=>READ_WIDTHS,READ_SIZES:()=>READ_SIZES,DISPLAY_KEY:()=>DISPLAY_KEY,READ_KEY:()=>READ_KEY,WIDTH_DEFAULT:()=>WIDTH_DEFAULT,
   AI_GROUNDED:()=>AI_GROUNDED,atlasPaused:()=>atlasPaused,Wallpaper:()=>Wallpaper,BANK:()=>BANK,TOTAL_Q:()=>TOTAL_Q,CHAPTERS:()=>CHAPTERS,THEMES:()=>THEMES,
-  AI:()=>AI,AI_CFG:()=>AI_CFG,S:()=>S,APEX_OPENS:()=>APEX_OPENS,icon,e:s=>e(s),
+  AI:()=>AI,AI_CFG:()=>AI_CFG,apexKeyGone:p=>apexKeyGone(p),S:()=>S,APEX_OPENS:()=>APEX_OPENS,icon,e:s=>e(s),
   readWidth:()=>readWidth(),readSize:()=>readSize(),setReadWidth:n=>setReadWidth(n),setReadSize:n=>setReadSize(n),readingAnchor:()=>readingAnchor(),
   displaySettings:()=>displaySettings(),applyDisplaySettings:()=>applyDisplaySettings(),apexOpensFull:()=>apexOpensFull(),prefersSteampunk:()=>prefersSteampunk(),
   homeWallpaper:()=>homeWallpaper(),syncHomeMotion:()=>syncHomeMotion(),toggleAtlasMotion:()=>toggleAtlasMotion(),buildStamp:()=>buildStamp(),
