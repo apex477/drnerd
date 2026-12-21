@@ -2,7 +2,21 @@
   "mcpServers": {
     "chrome-devtools": {
       "command": "node",
-      "args": ["scripts/chrome-devtools-mcp.js"]
+      "args": [
+        "scripts/chrome-devtools-mcp.js"
+      ]
+    },
+    "browser-compat": {
+      "command": "npx",
+      "args": [
+        "--yes",
+        "--ignore-scripts",
+        "@cyanheads/browser-compat-mcp-server@0.3.2"
+      ]
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
     }
   }
 }
