@@ -611,6 +611,65 @@ Linux WebKit in CI shares an engine with Safari; it is not an iPad. What CI and
 the cloud sessions measured before a trial is in
 [the device preflight](#device-preflight).
 
+### Paired measurements for two builds
+
+Copy this sheet locally for each device, launch mode and network condition.
+Use a dedicated synthetic profile with no personal progress. Run both builds
+on the same iPad. Alternate the order (A then B, B then A) and allow the
+device to cool between trials. Keep Safari and the installed Home Screen app
+in separate sheets. Include the oldest available supported version and
+record gaps against the iPadOS 13.4 / Safari 13.1 floor.
+
+| Conditions held constant | Value |
+| --- | --- |
+| iPad model, iPadOS, browser version, launch mode | not run |
+| Orientation, Split View width, motion setting, brightness | not run |
+| Network profile, battery mode, charger state, thermal state | not run |
+| Synthetic fixture version, questions, figures, reference count and bytes | not run |
+| Fixed idle and active intervals, screens visited, frame meter on/off | not run |
+
+Record only the aggregate fields from the build's `shell gzip level 6` line.
+Keep private measurements on the owner's computer. Compare like targets.
+Each total adds the two files compressed separately. A private shell must
+be strictly below 368,640 bytes. Public size is report-only. A dirty or
+unknown revision cannot establish a release baseline.
+
+| Build | Target, commit and build ID | indexBytes | appBytes | totalBytes |
+| --- | --- | ---: | ---: | ---: |
+| A, known good | not run | — | — | — |
+| B, candidate | not run | — | — | — |
+| B minus A, bytes | — | — | — | — |
+
+For each launch condition collect at least five complete pairs. Start the
+clock on tap and stop when an answer control accepts input. Record failed
+launches separately. For an empty profile time the usable import picker
+instead. For warm offline trials, first complete installation and import,
+then close the app, disconnect and reopen. Keep the cache. Report median
+and range for each build, never a tail percentile from five launches.
+
+| Condition | A seconds, trials 1–5 | B seconds, trials 1–5 | A and B medians and ranges | Failures and requested bytes A / B |
+| --- | --- | --- | --- | --- |
+| Cold online launch | — | — | — | — |
+| Warm offline reopen | — | — | — | — |
+| Empty public profile | — | — | — | — |
+| After large synthetic import | — | — | — | — |
+
+| Same route and duration in each build | A | B |
+| --- | --- | --- |
+| Import and encrypted restore, elapsed time, storage before and after | — | — |
+| Navigate figures, open references, count requests, bytes and missing media offline | — | — |
+| Peak process memory if observable, pressure warnings and unexpected reloads | — | — |
+| Background and resume, failed saves and missing records after reopen | — | — |
+| #frames idle, active, offscreen and hidden counts | — | — |
+| Battery start/end %, percentage points used and minutes with and without #frames | — | — |
+
+Use the [battery protocol](#measuring-battery-the-frames-line) for matched
+sessions of at least 30 minutes. Mark missing readings unavailable with
+the reason. A reload is an observation, never a memory estimate. Repeat
+anomalies alone. Stop on lost state, sustained hidden drawing or a new
+compatibility regression. Set speed and battery thresholds from paired
+device evidence before changing defaults. Synthetic CI cannot fill these rows.
+
 ### Before you leave the desk
 
 - [ ] The build is the one T5.7 deployed: write down its commit and the release
