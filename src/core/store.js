@@ -303,6 +303,7 @@ function clearFellBack(key) {
 let mem = Object.create(null);      // key -> parsed value
 let hydrated = false;
 let dirty = Object.create(null);    // keys written before hydration finished
+let dirtyLogCap;                     // the log's: undefined (unwritten), a cap (appends only) or 0 (a replacement)
 let db = null;
 let opened = null;
 let usable = null;                  // null = unknown, false = fall back to localStorage
@@ -733,11 +734,12 @@ function ready() {
     /* Anything written during hydration is now flushed against the merged
        value rather than the one it was written against. */
     const pending = Object.keys(dirty);
-    dirty = Object.create(null);
+    const pendingLogCap = dirtyLogCap || 0;
+    dirty = Object.create(null); dirtyLogCap = undefined;
     /* A refused flush falls back like any refused write: these are the
        writes made before hydration, and they were the ones lost silently. */
     for (const key of pending) {
-      if (!(await landed(d, key))) {
+      if (!(await landed(d, key, key === LOG ? pendingLogCap : 0))) {
         if (key === LOG) deferLog();
         else if (onFail) { try { onFail(key); } catch (_) {} }
       }
@@ -800,7 +802,13 @@ function set(key, value) {
   if (key === LOG && logBlocked) return deferLog();
   mem[key] = value;
   if (usable === false) return lsFallback(key, value);  // no database: as before
-  if (!hydrated) dirty[key] = 1;
+  if (!hydrated) {
+    dirty[key] = 1;
+    /* The log keeps whether every save before hydration was an append (savingCap), for the flush in ready(): written
+       there as a replacement, it bumps the generation and every other open window's next save is refused. One
+       replacement among them (a restore, an undo) makes the flush a replacement. */
+    if (key === LOG) dirtyLogCap = (logCap && dirtyLogCap !== 0) ? logCap : 0;
+  }
   const write = open().then(d => {
     if (!d) return lsFallback(key, value);
     if (!hydrated) return true;          // ready() will flush it against the merge

@@ -284,6 +284,69 @@ const RAW = `key => new Promise(resolve => {
        before.errs.concat(gapped.errs).slice(0, 2).join(' | '));
   }
 
+  head('a second window answering while its database opens');
+  {
+    /* An append made before hydration is flushed when the store hydrates. That flush has to stay an append: written as a
+       whole-log replacement it bumps the log's generation, and every other open window's next save then sees a generation
+       it did not load, aborts, and blocks the log for the rest of its session ("Review log not saved"). Window A is open
+       and hydrated; window B, in the same profile, writes while its database is held open, then lets it go; then A
+       answers. A replacement written there (a restore, an undo) must still bump it: A's history is no longer the log. */
+    const twoWindows = async replace => {
+      const c = await browser.newContext();
+      const a = watch(await c.newPage(), events, 'window-a');
+      const errs = [];
+      a.on('pageerror', e => errs.push(e.message));
+      await a.goto(URL, { waitUntil: 'load', timeout: 200000 });
+      await a.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+      await a.evaluate(() => Store.ready());
+      const b = watch(await c.newPage(), events, 'window-b');
+      b.on('pageerror', e => errs.push(e.message));
+      await b.addInitScript(() => {
+        const real = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (name) {
+          const req = real.apply(this, arguments);
+          if (name !== 'accsap12.store' || window.__held) return req;
+          window.__held = true;
+          let h = null;
+          Object.defineProperty(req, 'onsuccess', { configurable: true, get: () => h, set: fn => { h = fn; } });
+          req.addEventListener('success', ev => { window.__release = () => h && h.call(req, ev); });
+          return req;
+        };
+      });
+      await b.goto(URL, { waitUntil: 'load', timeout: 200000 });
+      await b.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined' && !!window.__release,
+        null, { timeout: 120000 });
+      const fromB = await b.evaluate(async replace => {
+        const held = !Store.isHydrated();
+        if (replace) saveJSON(LOG_KEY, [{ t: 1, q: 'restored', m: 'window-b-restore' }]);   // as a restore writes it
+        else logReview(ALL_Q.find(x => !x.bad), 1, false, 'window-b-early');
+        window.__release();
+        await Store.ready();
+        await Store.flush();
+        return { held, blocked: Store.logConflict() };
+      }, replace);
+      const fromA = await a.evaluate(async () => {
+        logReview(ALL_Q.find(x => !x.bad), 3, true, 'window-a-after');
+        flushLog();
+        await Store.flush();
+        return { blocked: Store.logConflict() };
+      });
+      const raw = (await a.evaluate(`(${RAW})('accsap12.log')`)) || [];
+      const has = m => raw.filter(x => x && x.m === m).length;
+      await c.close();
+      return { fromB, fromA, b: has(replace ? 'window-b-restore' : 'window-b-early'), a: has('window-a-after'), errs };
+    };
+    const app = await twoWindows(false);
+    ok('window B answered while its database was held open', app.fromB.held && !app.fromB.blocked, JSON.stringify(app.fromB));
+    ok('window A, already open, can still save the log afterwards', !app.fromA.blocked, JSON.stringify(app.fromA));
+    ok('and the database holds both answers', app.b === 1 && app.a === 1, JSON.stringify({ b: app.b, a: app.a }));
+    const rep = await twoWindows(true);
+    ok('a replacement written there instead (a restore) still stops window A appending to the old history',
+       rep.fromB.held && rep.fromA.blocked && rep.b === 1 && rep.a === 0, JSON.stringify({ B: rep.fromB, A: rep.fromA, b: rep.b, a: rep.a }));
+    ok('no page error in either window, in either case', !app.errs.length && !rep.errs.length,
+       app.errs.concat(rep.errs).slice(0, 2).join(' | '));
+  }
+
   head('the review log describes an FSRS card');
   {
     const row = await page.evaluate(() => {
