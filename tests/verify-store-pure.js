@@ -236,6 +236,49 @@ function reload(prev, opts) {
        JSON.stringify({ asked: h4.__asked, ls: four.web.ls.get(LOG), blocked: h4.Store.logConflict() }));
   }
 
+  head('two windows saving a review log at its cap');
+  {
+    /* At the cap append() takes a row off the front for each row it adds, in each window on its own, so the two windows'
+       logs no longer share their first rows by position. #753 merged by position and refused this every time: the second
+       window to save blocked its log for the session. Two windows here, each with the real ReviewLog, both read a full
+       log of five with a cap of five, add one review each and save, A first. */
+    const CAP = 5;
+    const r = [1, 2, 3, 4, 5].map(n => ({ q: 'r' + n, t: n }));
+    const web = makeWeb({ seed: { [LOG]: r, reviewClock: { revision: 1, generation: 1, length: 5 } } });
+    /* IndexedDB hands every reader its own copy (a structured clone); the fake hands out the stored object itself, which
+       would give the two windows one shared log. Copy on the way in and out, as the database does. */
+    const copy = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+    const dbGet = web.db.get.bind(web.db), dbSet = web.db.set.bind(web.db);
+    web.db.get = k => copy(dbGet(k));
+    web.db.set = (k, v) => dbSet(k, copy(v));
+    const win = () => {
+      const host = loadModule(fs, path, 'src/core/store.js', web);
+      host.ReviewLog = loadModule(fs, path, 'src/core/reviewlog.js', web).ReviewLog;
+      return host;
+    };
+    const A = win(), B = win();
+    await Promise.all([A.Store.ready(), B.Store.ready()]);
+    const save = (w, review) => {
+      const rows = w.Store.get(LOG);
+      w.ReviewLog.append(rows, review, CAP);
+      /* saveSoon() writes at once when the store says it has not hydrated: the same persist() a save always goes
+         through, with the log's cap, without waiting on its timer. */
+      w.ReviewLog.saveSoon({ saveJSON: (k, v) => w.Store.set(k, v), key: () => LOG, log: () => rows, cap: () => CAP,
+                             store: () => ({ isHydrated: () => false }) });
+      return rows;
+    };
+    save(A, { q: 'a1', t: 6 });
+    await settle(); await A.Store.flush();
+    const rowsB = save(B, { q: 'b1', t: 7 });
+    await settle(); await B.Store.flush();
+    const want = JSON.stringify([r[2], r[3], r[4], { q: 'a1', t: 6 }, { q: 'b1', t: 7 }]);
+    ok('the second window to save at the cap is not blocked', !A.Store.logConflict() && !B.Store.logConflict(),
+       JSON.stringify({ A: A.Store.logConflict(), B: B.Store.logConflict() }));
+    ok('and the database holds both reviews, trimmed to the cap from the front', JSON.stringify(web.db.get(LOG)) === want,
+       JSON.stringify(web.db.get(LOG)));
+    ok('and the second window\'s own log is what was committed', JSON.stringify(rowsB) === want, JSON.stringify(rowsB));
+  }
+
   head('the review log is folded, not chosen');
   {
     /* The array-shaped key. Choosing either side would drop reviews; merge()

@@ -173,17 +173,32 @@ head('writing a row for an answer, and saving the log (moved from the page, E1 p
 
 head('independent review log tails');
 {
+  /* mergeTails(stored, local, anchor, hasAnchor, cap): the anchor is the last row of the snapshot both windows grew from. */
   const common={q:'shared',t:1,why:null}, row={q:'same',t:2};
   const disk=[common,row],local=[{...common},{...row}];
-  const extra=L.concurrentTail(disk,local,1,3);
+  const m=L.mergeTails(disk,local,local[0],true,3);
   ok('matching question, time and answers in two tabs still count twice',
-     J(extra)===J([row])&&J(local.slice(0,1).concat(extra,local.slice(1)))===J([common,row,row]));
-  ok('a changed miss reason in the prefix defers the write',
-     L.concurrentTail(disk,[{...common,why:'changed'},row],1,3)===null);
-  ok('overlapping saves cannot extend the log beyond its cap',
-     L.concurrentTail(disk,local,1,2)===null);
-  ok('a snapshot without a new local row cannot replace the longer log',
-     L.concurrentTail(disk,[common],1,3)===null);
+     m&&J(m.value)===J([common,row,row])&&m.upto===local[1]);
+  const keptRow={...row};
+  ok('a changed miss reason before the anchor defers the write',
+     L.mergeTails(disk,[{...common,why:'changed'},keptRow,{q:'mine'}],keptRow,true,4)===null);
+  ok('a changed miss reason on the anchor itself defers the write',
+     L.mergeTails(disk,[{...common,why:'changed'},row],{...common,why:'changed'},true,3)===null);
+  const none=L.mergeTails(disk,[common],common,true,3);
+  ok('a snapshot without a new local row cannot replace the longer log', none&&J(none.value)===J(disk));
+  ok('with no snapshot known, nothing is put together', L.mergeTails(disk,local,common,false,3)===null);
+
+  /* AT THE CAP. Both windows read r1..r5 with a cap of 5; each appended one row, and append() took r1 off the front of
+     each. concurrentTail matched by position and refused this every time, so the second window to save blocked its log. */
+  const r=[1,2,3,4,5].map(n=>({q:'r'+n,t:n}));
+  const stored=[r[1],r[2],r[3],r[4],{q:'b1',t:7}];           // window B committed first
+  const mine=L.append(r.map(x=>({...x})),{q:'a1',t:6},5);   // window A: r2..r5, a1
+  const anchorA=mine[3];                                     // r5 as A holds it
+  const atCap=L.mergeTails(stored,mine,anchorA,true,5);
+  ok('at the cap, two windows\' rows are put together, and trimmed to the cap from the front',
+     atCap&&J(atCap.value)===J([r[2],r[3],r[4],{q:'b1',t:7},{q:'a1',t:6}])&&atCap.upto===mine[4], J(atCap&&atCap.value));
+  const far=L.mergeTails([{q:'x',t:9}],mine,anchorA,true,5);
+  ok('when the other window has trimmed the anchor away, nothing is put together', far===null);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

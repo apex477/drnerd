@@ -425,6 +425,10 @@ const LOG = 'accsap12.log', LOG_CLOCK = 'reviewClock';
 const initialClock = {revision:0,generation:0,length:0};
 let fallbackLog = lsRaw(LOG);
 let logClock = initialClock, logBlocked = false, onConflict = null;
+/* The last row of the snapshot logClock describes: the one this session read at hydration or last committed. Two windows'
+   tails are put together on it (ReviewLog.mergeTails). anchorKnown false: no snapshot read yet. */
+let logAnchor, anchorKnown = false;
+const lastOf = a => (Array.isArray(a) && a.length ? a[a.length - 1] : undefined);
 /* THE SNAPSHOT A FALLBACK COPY GREW FROM. Kept beside the log's own localStorage copy: the generation, revision and
    length of the database log this session last committed or read, and the log's cap. With it the next launch can tell
    whether the database still holds that snapshot, and then fold back only the rows the copy added (foldOffline()). Without
@@ -453,7 +457,7 @@ function onLogConflict(fn) { onConflict = fn; }
 function putLog(d, rows, cap, migrationClock, why, foldId) {
   return new Promise(resolve => {
     const tx = d.transaction(STORE, 'readwrite'), kv = tx.objectStore(STORE);
-    let next, extra, at;
+    let next, plan = null, committedLast;
     const abort = () => { try { tx.abort(); } catch (_) {} resolve(false); };
     const refuse = () => { if (why) why.conflict = true; abort(); };
     const timer = setTimeout(abort, WRITE_TIMEOUT_MS);
@@ -462,7 +466,21 @@ function putLog(d, rows, cap, migrationClock, why, foldId) {
       clearTimeout(timer);
       if (!next) return resolve(false);
       logClock = next;
-      if (extra) rows.splice(at, 0, ...extra);
+      logAnchor = committedLast; anchorKnown = true;
+      if (plan) {
+        /* The page's log becomes what was committed, and keeps any row it added while the write was in flight: those come
+           after the last of its rows the commit holds. Pushed one at a time: a spread of twenty thousand arguments is past
+           what some engines take. */
+        let i = plan.upto === undefined ? -1 : rows.lastIndexOf(plan.upto);
+        if (i < 0 && plan.upto !== undefined) {
+          const u = JSON.stringify(plan.upto);
+          for (let k = rows.length - 1; k >= 0; k--) if (JSON.stringify(rows[k]) === u) { i = k; break; }
+        }
+        const later = rows.slice(i + 1);
+        rows.length = 0;
+        for (const r of plan.value) rows.push(r);
+        for (const r of later) rows.push(r);
+      }
       resolve(true);
     };
     const read = kv.get(LOG_CLOCK);
@@ -471,6 +489,7 @@ function putLog(d, rows, cap, migrationClock, why, foldId) {
       const disk = read.result || initialClock, seen = migrationClock || logClock;
       if (disk.generation !== seen.generation) return refuse();
       function commit(value) {
+        committedLast = lastOf(value);
         next = {revision:disk.revision+1,generation:disk.generation+(cap?0:1),length:value.length};
         try {
           kv.put(value, LOG); kv.put(next, LOG_CLOCK);
@@ -486,10 +505,10 @@ function putLog(d, rows, cap, migrationClock, why, foldId) {
       if (!cap || !root.ReviewLog) return refuse();
       const current = kv.get(LOG);
       current.onsuccess = () => {
-        at = seen.length;
-        extra = root.ReviewLog.concurrentTail(current.result, rows, at, cap);
-        if (!extra) return refuse();
-        commit(current.result.concat(rows.slice(at)));
+        /* A migration's clock is not this session's snapshot, and its anchor is not known here. */
+        plan = migrationClock ? null : root.ReviewLog.mergeTails(current.result, rows, logAnchor, anchorKnown, cap);
+        if (!plan) return refuse();
+        commit(plan.value);
       };
     };
   }).catch(() => false);
@@ -744,6 +763,7 @@ function ready() {
       if (read.failed) { unread[key] = 1; continue; }
       if (key === LOG) {
         logClock = read.clock;
+        logAnchor = lastOf(read.value); anchorKnown = true;
         if (stamped.includes(key) && logClock.revision && lsRaw(key) !== null) {
           // A separate offline copy is recoverable even after choosing the
           // current database. Do not remove it or merge it on a later write.
