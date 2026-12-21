@@ -342,7 +342,7 @@ if(typeof Store!=='undefined'&&Store.onFailure) Store.onFailure(warnStorage);
 const LOG_KEY='accsap12.log', LOG_CAP=20000;
 let LOG=loadJSON(LOG_KEY,[]);
 /* Saving it (soon, or at once when the page hides) and writing a row are src/core/reviewlog.js's, handed LOG_ENV. */
-const LOG_ENV={saveJSON:(k,v)=>saveJSON(k,v),key:()=>LOG_KEY,log:()=>LOG,cap:()=>LOG_CAP,S:()=>S,today:()=>todayISO(),answerMs:()=>answerMs(),
+const LOG_ENV={saveJSON:(k,v)=>saveJSON(k,v),key:()=>LOG_KEY,log:()=>LOG,cap:()=>LOG_CAP,store:()=>Store,S:()=>S,today:()=>todayISO(),answerMs:()=>answerMs(),
   saveSoon:()=>saveLogSoon()};
 function saveLogSoon(){ ReviewLog.saveSoon(LOG_ENV); }
 function flushLog(){ ReviewLog.flush(LOG_ENV); }
@@ -3281,7 +3281,7 @@ Store.ready().then(r=>{
                  Object.keys(CHATS).join()+'|'+LOG.length;
   const was=mark();
   INK=Store.get(INK_KEY,{}); NOTES=Store.get(NOTE_KEY,{});
-  CHATS=Store.get(AI_CHAT,{}); LOG=Store.get(LOG_KEY,[]);
+  CHATS=Store.get(AI_CHAT,{}); LOG=ReviewLog.adopt(LOG,Store.get(LOG_KEY,[]));
   if(mark()===was) return;
   try{ render(); }catch(_){}
   try{ if(document.getElementById('shell').classList.contains('ai-open')) buildAI(); }catch(_){}
