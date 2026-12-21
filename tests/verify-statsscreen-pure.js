@@ -458,6 +458,14 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
     ok('survey: where the figures cannot be kept, it does not ask whether a download runs, and does nothing', J(w.log) === J(['capable']) && w.timers.length === 0, J(w.log)); }
 
   /* confirmBackup */
+  {
+    const S={sinceBackup:5},w=make(S,{pending:{at:3,reviews:5}});
+    wctx.Store={logConflict:()=>true};
+    W.confirmBackup(w.env);
+    delete wctx.Store;
+    ok('a later log conflict prevents confirmation of an earlier export',
+       S.sinceBackup===5&&!w.pending()&&!w.saved.length&&w.log.some(l=>l.includes('Review log not saved')));
+  }
   { const S={sinceBackup:5},w=make(S,{pending:{at:3,reviews:5},interrupted:'notes'});
     W.confirmBackup(w.env);
     ok('a restore started in another tab prevents stale confirmation',S.sinceBackup===5 && !w.pending() && !w.saved.length,J(w.log)); }
@@ -857,6 +865,14 @@ const figures = (async () => {
   const trig = { id: 'T' };
 
   head('export');
+  {
+    const w=page2(),host=require('../src/app/stats.js');
+    host.Store={logConflict:()=>true};
+    try { await M.exportBackup(false,trig,w.doc,w.env); }
+    finally { delete host.Store; }
+    ok('the local review log remains exportable without certifying the shared log',
+      w.st.pending===null&&w.env.blobs.length===1&&J(JSON.parse(w.env.blobs[0].parts[0]).log)===J(w.st.log));
+  }
   { const w = page2({ busy: true }); const got = await M.exportBackup(false, trig, w.doc, w.env);
     ok('while a backup is being written or restored, export does nothing and says it did not', got === false && J(w.log) === J([]) && w.st.busy === true, J(w.log)); }
   { const w = page2(); const got = await M.exportBackup(false, trig, w.doc, w.env);

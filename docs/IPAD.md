@@ -16,9 +16,18 @@ Split View) share one progress record and one set of reference notes, and each
 takes what the other wrote as it is written, or when it is next looked at if it
 was suspended; the question on screen is left alone. Two answers given in the
 two windows within a moment of each other, before either has heard of the other,
-are still decided by whichever wrote last. The ink, the sticky notes, the chats
-and the review log are kept in the database, which does not tell the other
-window: for those, whichever window wrote last wins, so annotate in one.
+can still compete for the progress record. The review log checks for other
+writers when saving and combines new reviews when the earlier entries agree.
+If another window restored a backup or changed earlier entries, the app can
+refuse a conflicting log save. If you see “Review log not saved”, export
+that window’s copy before reloading. The export preserves your local rows,
+but cannot confirm that the shared log is backed up. Ink, sticky notes and
+chats still use the latest write, so annotate in one window.
+
+If IndexedDB was unavailable, a separate offline review log may remain
+on this device. When Systole finds both copies, choose Cancel to view and
+export the offline copy. Reload and choose OK to continue with the saved
+log. Systole keeps the copies separate and may ask again on later launches.
 
 Under **Progress → Your data**, choose **Export encrypted backup** to protect
 your backup with a passphrase. Save the file and keep its passphrase somewhere
