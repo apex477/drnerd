@@ -643,7 +643,11 @@ function mergeMaps(was, stored, mine) {
   for (const k of new Set([...Object.keys(stored), ...Object.keys(mine)])) {
     const b = own(was, k) ? was[k] : undefined, t = own(stored, k) ? stored[k] : undefined, m = own(mine, k) ? mine[k] : undefined;
     let v;
-    if (Array.isArray(t) && Array.isArray(m)) v = mergeList(Array.isArray(b) ? b : [], t, m);
+    const list = x => (x === undefined ? [] : x);                                  // a list that is gone is one with nothing in it
+    if (Array.isArray(list(t)) && Array.isArray(list(m))) {
+      v = mergeList(Array.isArray(b) ? b : [], list(t), list(m));
+      if (!v.length && (m === undefined || (t === undefined && b !== undefined))) v = undefined;
+    }
     else if (json(m) === json(b)) v = t;                                           // not touched here: as stored, or gone
     else if (m === undefined && json(t) !== json(b)) v = t;                        // deleted here, changed there: kept
     else v = m;
@@ -669,11 +673,21 @@ function putMap(d, key, map) {
     issued[key] = next;
     ask.onsuccess = () => { if ((ask.result || 0) !== expect) { tx.stale = true; tx.abort(); } };
     return () => { base[key] = sent; };
-  }).then(r => (r === 'stale' ? joinMap(d, key, map) : r));
+  }).then(r => (r !== 'stale' ? r : mem[key] === map ? joinMap(d, key, map) : true));   // replaced meanwhile: nothing to join
 }
-/* A migration's write: the value as it is, and the revision moved so that an open window sees it. */
+/* A migration's write and a restore's: the value as it is, put together with nothing, and the revision moved so that an
+   open window sees it. A restore says so of the value it is about to save: replacing(value) gives it back, marked, for
+   one save. Its undo is an ordinary save: over a restore that landed it is written as it is, and beside one that did not
+   it keeps what another window had saved. */
+const marked = new WeakSet();
+function replacing(value) { if (value && typeof value === 'object') marked.add(value); return value; }
 function replaceMap(d, key, value) {
-  return mapWrite(d, kv => { kv.put(value, key); kv.put(newRev(), REV + key); return () => {}; });
+  return mapWrite(d, kv => {
+    const next = newRev(), sent = snapshot(key, value);
+    kv.put(value, key); kv.put(next, REV + key);
+    issued[key] = next;
+    return () => { base[key] = sent; };
+  });
 }
 function joinMap(d, key, map) {
   return mapWrite(d, (kv, tx) => {
@@ -1030,6 +1044,7 @@ function onFailure(fn) { onFail = typeof fn === 'function' ? fn : null; }
 function set(key, value) {
   const logCap = key === LOG && root.ReviewLog ? root.ReviewLog.savingCap(value) : 0;
   if (MANAGED.indexOf(key) < 0) return lsSet(key, value);
+  const whole = isPlainObj(value) && marked.delete(value);
   if (key === LOG && logBlocked) return deferLog();
   mem[key] = value;
   if (usable === false) return lsFallback(key, value);  // no database: as before
@@ -1043,7 +1058,7 @@ function set(key, value) {
   const write = open().then(d => {
     if (!d) return lsFallback(key, value);
     if (!hydrated) return true;          // ready() will flush it against the merge
-    return landed(d, key, logCap, value);
+    return landed(d, key, logCap, value, whole);
   }).catch(() => key === LOG ? logFallback(mem[key], logCap) : lsFallback(key, mem[key])).then(ok => {
     if (!ok && key === LOG) return deferLog();
     if (!ok && onFail) { try { onFail(key); } catch (_) {} }
@@ -1074,7 +1089,7 @@ const fellThisSession = Object.create(null);
    database's copy (migrate(), merge()) instead of putting it over the top. An
    entry deleted in such a session can come back; none written before it is lost. */
 const unread = Object.create(null);
-function landed(d, key, logCap, rows) {
+function landed(d, key, logCap, rows, whole) {
   // A stale snapshot must never become a stamped localStorage replacement
   // on the next launch. Keep it available in this tab for emergency export.
   if (key === LOG) {
@@ -1094,7 +1109,7 @@ function landed(d, key, logCap, rows) {
     });
   }
   if (unread[key]) return lsFallback(key, mem[key]);
-  return putMap(d, key, mem[key]).then(stored => {
+  return (whole ? replaceMap(d, key, rows) : putMap(d, key, mem[key])).then(stored => {
     if (!stored) return lsFallback(key, mem[key]);
     if (fellThisSession[key]) {
       try { device().removeItem(key); } catch (_) {}
@@ -1194,7 +1209,7 @@ function readyOrNull(ms){
   return Promise.race([ready(),new Promise(r=>setTimeout(()=>r(null),ms))]);
 }
 
-root.Store = { logConflict, onLogConflict, onHydrate, ready, get, set, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
+root.Store = { logConflict, onLogConflict, onHydrate, ready, get, set, replacing, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
                MANAGED, MIRRORED, MIRROR_PREFIX, DB_NAME, STORE, readyOrNull };
 
 })(typeof window !== 'undefined' ? window : this);

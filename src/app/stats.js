@@ -685,7 +685,7 @@ async function restoreRecords(d,progress,env){
   }
   function managed(key,value,previous){
     undo.push(()=>env.saveJSON(key,previous));
-    if(env.saveJSON(key,value)===false)throw new Error('Storage refused');
+    if(env.saveJSON(key,env.store().replacing(value))===false)throw new Error('Storage refused');   // all of it, not merged with another window's
   }
   const images=d.assets!=null&&Object.keys(d.assets).length>0;
   let storage,prior=[],marked=false,remaining=[];

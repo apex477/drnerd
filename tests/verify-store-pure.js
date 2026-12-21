@@ -378,6 +378,34 @@ function reload(prev, opts) {
     }
     ok('three windows saving in every order lose no note and bring none back', !worst && saves === 560, worst || saves + ' saves');
 
+    /* A restore replaces a section, an empty one clears it, whatever another window has saved since this one loaded. */
+    const back = async (value, before) => {
+      const w = await open2({ [KEY]: { q: [{ id: 'old' }] } });
+      w.m[1].q.push({ id: 'theirs' }); w.S[1].set(KEY, w.m[1]); await w.done();
+      if (before) { w.m[0].q.push({ id: 'mine' }); w.S[0].set(KEY, w.m[0]); for (let i = 0; i < 8; i++) await null; }      // on its way, not answered
+      w.S[0].set(KEY, w.S[0].replacing(value)); await w.done();
+      return w;
+    };
+    const emptied = await back({}), filled = await back({ r: [{ id: 'restored' }] }, true);
+    ok('a restore of an empty section clears it, though another window had saved', JSON.stringify(emptied.web.db.get(KEY)) === '{}' && JSON.stringify(emptied.S[0].get(KEY)) === '{}', JSON.stringify(emptied.web.db.get(KEY)));
+    ok('a save still queued when the restore is made brings nothing back into it', JSON.stringify(filled.web.db.get(KEY)) === '{"r":[{"id":"restored"}]}', JSON.stringify(filled.web.db.get(KEY)));
+    const restored = filled.S[0].get(KEY);
+    restored.r.push({ id: 'after' }); filled.S[0].set(KEY, restored); await filled.done();
+    filled.m[1].q.push({ id: 'theirs-2' }); filled.S[1].set(KEY, filled.m[1]); await filled.done();
+    ok('saves after it are ordinary: the other window adds its new note and not its old ones', JSON.stringify(filled.web.db.get(KEY)) === '{"r":[{"id":"restored"},{"id":"after"}],"q":[{"id":"theirs-2"}]}',
+       JSON.stringify(filled.web.db.get(KEY)));
+    /* The undo of a restore, an ordinary save of what was there: over one that landed, and beside one that did not. */
+    const undone = await back({});
+    undone.S[0].set(KEY, undone.m[0]); await undone.done();
+    ok('undoing a restore that landed puts back what this window had', JSON.stringify(undone.web.db.get(KEY)) === '{"q":[{"id":"old"}]}', JSON.stringify(undone.web.db.get(KEY)));
+    const sick = { seed: { [KEY]: { q: [{ id: 'old' }] } }, serial: true }, sickWeb = makeWeb(sick), sa1 = loadStore(sickWeb), sb1 = loadStore(sickWeb);
+    await sa1.ready(); await sb1.ready();
+    const mineMap = sa1.get(KEY), theirMap = sb1.get(KEY);
+    theirMap.q.push({ id: 'theirs' }); sb1.set(KEY, theirMap); await sb1.flush();
+    sick.putFails = true; sa1.set(KEY, sa1.replacing({})); await sa1.flush(); sick.putFails = false;
+    sa1.set(KEY, mineMap); await sa1.flush();
+    ok('undoing one that never landed keeps what the other window had saved', JSON.stringify(sickWeb.db.get(KEY)) === '{"q":[{"id":"old"},{"id":"theirs"}]}', JSON.stringify(sickWeb.db.get(KEY)));
+
     /* The same question asked in both windows is two exchanges, and each keeps its reply. */
     const CH = CHAT, U = c => ({ role: 'user', content: c }), R = c => ({ role: 'assistant', content: c });
     const say = db => (db.q || []).map(x => (x.role === 'user' ? 'Q' : 'A') + ':' + x.content).join(' ');
