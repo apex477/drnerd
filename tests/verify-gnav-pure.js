@@ -132,9 +132,9 @@ head('the back buttons it takes over (app/css/gnav.css)');
     .filter(sels => sels.length && sels.every(x => x.startsWith('body.has-gnav ') && !x.startsWith('body.has-gnav .nav')));   // .nav: the header's own
   const sels = rules.length === 1 ? rules[0].map(x => x.slice('body.has-gnav '.length)) : [];
   /* Written out: each back button whose destination is a capsule item (Home, Brain and Labs' Home button; Chapters' Back;
-     the Rhythm Lab's, Search's and Progress's Home; Sessions' Labs; Annotations' Chapters; the Practice lab's Home; the
+     the Rhythm Lab's, Search's and Progress's Home; Annotations' Chapters; the Practice lab's Home; the
      Notes screen's Back and Back to study; Memory's Back). */
-  const WANT = ['.home-back', '.sb-back[data-action="goHome"]', '.sb-back[data-action="goLabs"]',
+  const WANT = ['.home-back', '.sb-back[data-action="goHome"]',
     '.plab-back[data-act="leave"]', '.ref-btns [data-action="goHome"]'];
   ok('one rule, and only while the capsule is up (body.has-gnav), sets aside exactly these', rules.length === 1 && J(sels) === J(WANT), J(rules));
   /* Every button the app's modules draw: its classes, its attributes, and its file. A button in a module that draws a
@@ -169,12 +169,13 @@ head('the back buttons it takes over (app/css/gnav.css)');
   const stray = hit.flatMap(h => h.b).filter(b => !dest(b) || /\/(quiz|results|mock[a-z]*)\.js$/.test(b.file));
   ok('and every one it sets aside goes where a capsule item goes, on a screen the capsule is drawn on', stray.length === 0,
      J(stray.map(b => b.file + ' ' + b.cls.join('.') + ' ' + J(b.attrs))));
-  const KEPT = [['Chapters Back', b => b.cls.includes('study-back')], ['Annotations Back to Chapters', b => b.cls.includes('sb-back') && b.attrs['data-action'] === 'goStudy'], ['the Practice lab\'s back to the lab', b => b.cls.includes('plab-back') && b.attrs['data-act'] === 'home'],
+  const KEPT = [['Sessions Back to Labs', b => b.cls.includes('sb-back') && b.attrs['data-action'] === 'goLabs'],
+    ['Chapters Back', b => b.cls.includes('study-back')], ['Annotations Back to Chapters', b => b.cls.includes('sb-back') && b.attrs['data-action'] === 'goStudy'], ['the Practice lab\'s back to the lab', b => b.cls.includes('plab-back') && b.attrs['data-act'] === 'home'],
     ['the note search\'s back to its results', b => b.cls.includes('ns-back')],
     ['the question screens\' Home', b => b.cls.includes('btn-home')],
     ['Progress\'s export and import buttons, which share the back button\'s style', b => b.cls.includes('sb-back') && /Markup|Backup|reset/i.test(b.attrs['data-action'] || '')]];
   const taken = KEPT.map(([what, is]) => [what, buttons.filter(is)]).map(([what, bs]) => [what, bs.length, bs.filter(b => sels.some(x => one(x, b))).length]);
-  ok('and it keeps the ones the capsule does not cover: ' + KEPT.map(k => k[0]).join('; '), taken.every(([, n, t]) => n > 0 && t === 0), J(taken));
+  ok('and it keeps these local controls: ' + KEPT.map(k => k[0]).join('; '), taken.every(([, n, t]) => n > 0 && t === 0), J(taken));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

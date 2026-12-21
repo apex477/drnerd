@@ -149,16 +149,15 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   }
   /* docs/ROADMAP.md, E2: the way back names an action, which only a tap through the page shows reaches goLabs(). The
      other controls on the screen are tapped below, where what they do is held. A tap that cannot be made is a FAIL. */
-  {
-    /* The home screen remembers its page, and the way here came through Labs: the pager is set to its first page first,
-       so only goLabs() lands on the Labs page, and a tap that went home anyhow does not. */
+  for (const selector of ['#sessionsPage .sb-back', '#gnav .gnav-it[data-go="labs"]']) {
     await page.evaluate(() => { homePage = 0; });
-    /* At 834px the header's capsule is up and Sessions' own way back is set aside (app/css/gnav.css): the capsule's Labs is it. */
-    const aside = await page.evaluate(() => { const b = document.querySelector('#sessionsPage .sb-back'); return !!b && !b.getClientRects().length; });
-    const tapped = aside && await page.click('#gnav .gnav-it[data-go="labs"]', { timeout: 5000 }).then(() => true, () => false);
+    const usable = await page.evaluate(sel => {
+      const b = document.querySelector(sel), r = b && b.getBoundingClientRect();
+      return !!r && r.height >= 44 && r.width >= 44 && !!b.querySelector('svg');
+    }, selector);
+    const tapped = usable && await page.click(selector, { timeout: 5000 }).then(() => true, () => false);
     const back = tapped && await page.waitForFunction(() => S.screen === 'home' && homePage === 2, null, { timeout: 8000, polling: 40 }).then(() => true, () => false);
-    ok('the way back from Sessions goes to the Labs page of the home screen: the capsule\'s Labs, Sessions\' own button set aside', back,
-       tapped ? await page.evaluate(() => JSON.stringify({ screen: S.screen, homePage })) : aside ? 'the capsule\'s Labs could not be tapped' : 'Sessions\' own way back is still drawn');
+    ok('Sessions returns to Labs with a visible 44px icon control ' + selector, back, back ? '' : usable ? 'navigation failed' : 'missing or too small');
     /* S.screen is set when the tap lands, and render() swaps the screen in later, inside a view transition. Going on
        before the home screen is drawn left that swap to land after Sessions was drawn again, and the card the next check
        holds was drawn a second time under it (CI, Chromium shard 2). So each screen is waited for drawn and quiet. */
