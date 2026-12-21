@@ -347,6 +347,8 @@ jobs:
         run: node tests/verify-swupdate-pure.js
       - name: the service worker keeps the event alive for each cache write it makes, including the refresh behind a cache hit that the network answers late (27 checks)
         run: node tests/verify-swlifetime-pure.js
+      - name: Settings says ready to study offline only when this build's worker has stored what the app needs and a bank is on the device, and a failed registration is kept (33 checks)
+        run: node tests/verify-offlineready-pure.js
       - name: no :hover rule in any stylesheet the pages ship applies where a device cannot hover, so a tap leaves no hover style behind (21 checks)
         run: node tests/verify-hover-pure.js
       - name: every var() with no fallback in the stylesheets the pages ship names a custom property something defines (13 checks)
@@ -465,6 +467,9 @@ jobs:
       - if: ${{ !cancelled() }}
         name: the code-only deploy in a real browser — the loader shows the import screen and never asks the host for content, a refused package changes nothing, a good one launches the app on blob figures, the notes are served from the package, a replacement is whole or not at all, and a normal build is untouched (36 checks)
         run: node tests/verify-bankstore.js
+      - if: ${{ !cancelled() }}
+        name: offline readiness in a real browser — saving, refused, saved again, opened with the server gone, another build's worker, and reconnected, as Settings says each (15 checks)
+        run: node tests/verify-offline.js
       - if: ${{ !cancelled() }}
         name: the result cache's view of the browser — every file a page loads from disk is reported in the engines the cache traces, and the cache stays off for an engine that reports none (20 checks)
         run: node tests/verify-suitecache.js

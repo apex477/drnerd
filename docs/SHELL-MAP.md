@@ -507,7 +507,7 @@ Each `src:` or `app:` slot in the script, in order: the names it gives the scrip
 - `src/core/progressdata.js` — gives `ProgressData` — used by 11 items
 - `src/app/shared.js` — gives `Shared` — used by 8 items
 - `src/core/themes.js` — gives `Themes` — used by 10 items
-- `src/app/settings.js` — gives `SettingsScreen` — used by 20 items
+- `src/app/settings.js` — gives `SYSTOLE_SW_FAILED` `SettingsScreen` — used by 20 items
 - `src/core/resume.js` — gives `Resume` — used by 5 items
 - `src/app/voice.js` — gives `VoiceSession` — used by 8 items
 - `src/core/quizdeck.js` — gives `QuizDeck` — used by 5 items
