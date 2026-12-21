@@ -145,19 +145,6 @@ function log(q,grade,ok,mode,extra,env){
   }catch(_){}
 }
 
-/* THE LOG THE STORE HOLDS, AND ANY ROW STILL WAITING TO BE SAVED. The store says it has hydrated a few awaits before the
-   page takes its stores up (Store.ready() still finishes its writes), and a row answered in that gap waits on the save
-   timer, in no store. The page took the store's log in place of its own, and the timer then saved the log without that
-   row. So the rows the store has not got are kept, after its own, in order. Only while a save is waiting: comparing every
-   row of a long log at each launch would cost a launch on a cold iPad. */
-function adopt(mine,stored){
-  if(!logDirty||!Array.isArray(mine)||!mine.length) return stored;
-  const str=r=>{ try{ return JSON.stringify(r); }catch(_){ return String(r); } };
-  const have=new Set((stored||[]).map(str));
-  const extra=mine.filter(r=>!have.has(str(r)));
-  return extra.length?(Array.isArray(stored)?stored:[]).concat(extra):stored;
-}
-
-root.ReviewLog = { row, append, mergeTails, savingCap, saveSoon, flush, log, adopt };
+root.ReviewLog = { row, append, mergeTails, savingCap, saveSoon, flush, log };
 
 })(typeof window !== 'undefined' ? window : this);
