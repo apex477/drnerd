@@ -104,3 +104,22 @@ memorizer/samples/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+.envrc
+*.env
+# Signing properties beside a keystore (Bubblewrap, Gradle): they hold its passwords.
+keystore.properties
+key.properties
+signing.properties
+# Wrangler's local state, and any local database: a local D1 copy holds the
+# identities and counts the Worker keeps. scripts/leak-guard.js refuses these
+# too, by name and, for SQLite, by content.
+.wrangler/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.db-wal
+*.db-shm
+*.db-journal
