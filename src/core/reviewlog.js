@@ -66,11 +66,45 @@ function append(log, r, cap){
    Only the tails are independent. Even byte-identical reviews in the two
    tails are separate events. A changed miss reason or a trimmed prefix
    cannot safely be inferred from the row's question and timestamp. */
-function concurrentTail(stored, local, base, cap){
-  if(!Array.isArray(stored)||!Array.isArray(local)||!Number.isSafeInteger(base)||base<0||
-     stored.length<=base||local.length<=base||stored.length+local.length-base>cap)return null;
-  for(let i=0;i<base;i++)if(JSON.stringify(stored[i])!==JSON.stringify(local[i]))return null;
-  return stored.slice(base);
+/* TWO WINDOWS' TAILS, AT THE CAP AS BELOW IT. #753's concurrentTail() matched the two by position: the committed snapshot
+   is the first `base` rows of each. At the cap that is never so, because append() takes a row off the front for every row
+   it adds, in each window on its own; so at 20000 rows every second save was refused and blocked the log for the session.
+   mergeTails() anchors on the last row of the committed snapshot instead. On this window's side that row is found by
+   reference first (it is the very object committed), then by its bytes; on the database's, by its bytes, and every row
+   the two still share before it must match too, as concurrentTail asked of the whole prefix: a row changed since (a miss
+   reason) refuses, as before. The database's rows are kept whole, this window's after the anchor go after them, and the
+   result is trimmed to the cap from the front, as append() trims. hasAnchor false: no snapshot is known, and null.
+   Returns null, or { value, upto }: upto is the last row of this window's that value holds (by reference when it was
+   found so), so the caller can keep the rows this window added after. */
+function mergeTails(stored, local, anchor, hasAnchor, cap){
+  if(!hasAnchor||!Array.isArray(stored)||!Array.isArray(local)||!Number.isSafeInteger(cap)||cap<1)return null;
+  const str=x=>{ try{ return JSON.stringify(x); }catch(_){ return String(x); } };
+  let il=-1;
+  if(anchor!==undefined){
+    il=local.lastIndexOf(anchor);
+    if(il<0){ const a=str(anchor); for(let i=local.length-1;i>=0;i--) if(str(local[i])===a){ il=i; break; } }
+    if(il<0)return null;
+  }
+  let is=-1;
+  if(anchor!==undefined){
+    const a=str(anchor);
+    search: for(let j=stored.length-1;j>=0;j--){
+      if(str(stored[j])!==a)continue;
+      for(let k=1;k<=Math.min(il,j);k++) if(str(stored[j-k])!==str(local[il-k])) continue search;
+      is=j; break;
+    }
+    if(is<0)return null;
+  }
+  const mine=local.slice(il+1);
+  /* The rows the two share are this window's own objects, not the database's copies of them: they are byte for byte the
+     same (checked above), and the page edits a row in place (a miss reason, QuizScreen.missReason) and saves again. Given
+     the database's copies, an edit made while this write was in flight went to an object the page no longer held, and the
+     next save wrote the old reason back. The database's rows this window has trimmed away, and the other window's new
+     rows, are the database's. */
+  const shared=Math.min(il,is)+1;
+  let value=stored.slice(0,is+1-shared).concat(local.slice(il+1-shared,il+1),stored.slice(is+1),mine);
+  if(value.length>cap)value=value.slice(value.length-cap);
+  return { value, upto: mine.length?mine[mine.length-1]:anchor };
 }
 
 /* saveSoon(env), flush(env) and log(q, grade, ok, mode, extra, env) were the page's saveLogSoon(), flushLog() and logReview()
@@ -124,6 +158,6 @@ function adopt(mine,stored){
   return extra.length?(Array.isArray(stored)?stored:[]).concat(extra):stored;
 }
 
-root.ReviewLog = { row, append, concurrentTail, savingCap, saveSoon, flush, log, adopt };
+root.ReviewLog = { row, append, mergeTails, savingCap, saveSoon, flush, log, adopt };
 
 })(typeof window !== 'undefined' ? window : this);
