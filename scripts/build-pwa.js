@@ -1699,15 +1699,15 @@ self.addEventListener('message', e => {
    does not open. So readiness also asks whether both cached pages pin the app.js cached beside them. */
 const PAGE_AND_CODE = ['.', 'index.html', 'app.js'];
 async function paired(c) {
-  const code = await c.match(new Request('app.js'), { ignoreSearch: true });
-  if (!code) return false;
-  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await code.arrayBuffer()));
+  const cachedCode = await c.match(new Request('app.js'), { ignoreSearch: true });
+  if (!cachedCode) return false;
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await cachedCode.arrayBuffer()));
   let bin = '';
   for (let i = 0; i < sum.length; i++) bin += String.fromCharCode(sum[i]);
   const pin = "var appIntegrity = 'sha256-" + btoa(bin) + "'";
   for (const u of ['.', 'index.html']) {
-    const page = await c.match(new Request(u), { ignoreSearch: true });
-    if (!page || (await page.text()).indexOf(pin) < 0) return false;
+    const cachedPage = await c.match(new Request(u), { ignoreSearch: true });
+    if (!cachedPage || (await cachedPage.text()).indexOf(pin) < 0) return false;
   }
   return true;
 }
