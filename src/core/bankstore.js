@@ -89,6 +89,19 @@ const done = t => new Promise((resolve, reject) => {
 const range = gen => root.IDBKeyRange.bound(gen + '/', gen + '/￿');
 
 /* verdict: what BankPack.validate() returned, ok. */
+/* Decide before the generation transaction. Never change the profile on
+   an aborted import. Boot checks again even after a successful import. */
+async function importBank(verdict,opts) {
+  if(!verdict||!verdict.ok)throw new Error('Invalid bank package');
+  const seal=root.BankSeal.make(verdict.manifest&&verdict.manifest.bank,verdict.questions);
+  const choice=root.BankSeal.plan(seal);
+  if(!choice)return null;
+  const result=await save(verdict,opts);
+  try { root.BankSeal.commit(choice); }
+  catch (_) { /* A concurrent change or quota refusal requires a fresh decision on boot. */ }
+  return result;
+}
+
 async function save(verdict, opts) {
   if (!verdict || !verdict.ok) throw new Error('refusing to store a package that did not validate');
   const o = opts || {};
@@ -194,6 +207,6 @@ async function clear(opts) {
   } finally { db.close(); }
 }
 
-root.BankStore = { save, load, clear, DB, OPEN_TIMEOUT_MS };
+root.BankStore = { importBank, save, load, clear, DB, OPEN_TIMEOUT_MS };
 
 })(typeof window !== 'undefined' ? window : this);

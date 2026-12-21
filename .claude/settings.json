@@ -46,6 +46,11 @@
     "claude-code-toolkit@synced": false,
     "axe-accessibility@synced": false,
     "agent-memory@synced": false,
-    "vectorlab-ux-skills@synced": false
+    "vectorlab-ux-skills@synced": false,
+    "bio-research@synced": false,
+    "bundle-size-sentinel@synced": false,
+    "perf-profiler@synced": false,
+    "feature-dev@synced": false,
+    "frontend-design@synced": false
   }
 }

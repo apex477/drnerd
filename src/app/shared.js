@@ -45,13 +45,14 @@ function take(k,text,env){
   else if(k===env.REF_KEY){ if(env.adoptRefs(text)){ env.SEEN[k]=text; env.showShared('refs'); } }
 }
 function onStorage(e,env){
-  if(e.storageArea!==localStorage||(e.key!==env.KEY&&e.key!==env.REF_KEY)) return;
+  const progress=root.BankSession?root.BankSession.key(env.KEY):env.KEY;
+  if(e.storageArea!==localStorage||(e.key!==progress&&e.key!==env.REF_KEY)) return;
   /* A queued event can describe a record older than this window's own save or catch-up. Read what is there now. */
   let text; try{ text=localStorage.getItem(e.key); }catch(_){ return; }
-  env.takeShared(e.key,text);
+  env.takeShared(e.key===progress?env.KEY:e.key,text);
 }
 function catchUp(env){
-  for(const k of [env.KEY,env.REF_KEY]){ let text=null; try{ text=localStorage.getItem(k); }catch(_){ return; } env.takeShared(k,text); }
+  for(const k of [env.KEY,env.REF_KEY]){ let text=null; try{ text=(root.BankSession?root.BankSession.storage:localStorage).getItem(k); }catch(_){ return; } env.takeShared(k,text); }
 }
 
 root.Shared = { refDrafted, fieldFocused, draw, show, take, onStorage, catchUp };
