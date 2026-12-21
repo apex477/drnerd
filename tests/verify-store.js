@@ -284,6 +284,152 @@ const RAW = `key => new Promise(resolve => {
        before.errs.concat(gapped.errs).slice(0, 2).join(' | '));
   }
 
+  head('a second window answering while its database opens');
+  {
+    /* An append made before hydration is flushed when the store hydrates. That flush has to stay an append: written as a
+       whole-log replacement it bumps the log's generation, and every other open window's next save then sees a generation
+       it did not load, aborts, and blocks the log for the rest of its session ("Review log not saved"). Window A is open
+       and hydrated; window B, in the same profile, writes while its database is held open, then lets it go; then A
+       answers. A replacement written there (a restore, an undo) must still bump it: A's history is no longer the log. */
+    const twoWindows = async replace => {
+      const c = await browser.newContext();
+      const a = watch(await c.newPage(), events, 'window-a');
+      const errs = [];
+      a.on('pageerror', e => errs.push(e.message));
+      await a.goto(URL, { waitUntil: 'load', timeout: 200000 });
+      await a.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+      await a.evaluate(() => Store.ready());
+      const b = watch(await c.newPage(), events, 'window-b');
+      b.on('pageerror', e => errs.push(e.message));
+      await b.addInitScript(() => {
+        const real = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (name) {
+          const req = real.apply(this, arguments);
+          if (name !== 'accsap12.store' || window.__held) return req;
+          window.__held = true;
+          let h = null;
+          Object.defineProperty(req, 'onsuccess', { configurable: true, get: () => h, set: fn => { h = fn; } });
+          req.addEventListener('success', ev => { window.__release = () => h && h.call(req, ev); });
+          return req;
+        };
+      });
+      await b.goto(URL, { waitUntil: 'load', timeout: 200000 });
+      await b.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined' && !!window.__release,
+        null, { timeout: 120000 });
+      const fromB = await b.evaluate(async replace => {
+        const held = !Store.isHydrated();
+        if (replace) saveJSON(LOG_KEY, [{ t: 1, q: 'restored', m: 'window-b-restore' }]);   // as a restore writes it
+        else logReview(ALL_Q.find(x => !x.bad), 1, false, 'window-b-early');
+        window.__release();
+        await Store.ready();
+        await Store.flush();
+        return { held, blocked: Store.logConflict() };
+      }, replace);
+      const fromA = await a.evaluate(async () => {
+        logReview(ALL_Q.find(x => !x.bad), 3, true, 'window-a-after');
+        flushLog();
+        await Store.flush();
+        return { blocked: Store.logConflict() };
+      });
+      const raw = (await a.evaluate(`(${RAW})('accsap12.log')`)) || [];
+      const has = m => raw.filter(x => x && x.m === m).length;
+      await c.close();
+      return { fromB, fromA, b: has(replace ? 'window-b-restore' : 'window-b-early'), a: has('window-a-after'), errs };
+    };
+    const app = await twoWindows(false);
+    ok('window B answered while its database was held open', app.fromB.held && !app.fromB.blocked, JSON.stringify(app.fromB));
+    ok('window A, already open, can still save the log afterwards', !app.fromA.blocked, JSON.stringify(app.fromA));
+    ok('and the database holds both answers', app.b === 1 && app.a === 1, JSON.stringify({ b: app.b, a: app.a }));
+    const rep = await twoWindows(true);
+    ok('a replacement written there instead (a restore) still stops window A appending to the old history',
+       rep.fromB.held && rep.fromA.blocked && rep.b === 1 && rep.a === 0, JSON.stringify({ B: rep.fromB, A: rep.fromA, b: rep.b, a: rep.a }));
+    ok('no page error in either window, in either case', !app.errs.length && !rep.errs.length,
+       app.errs.concat(rep.errs).slice(0, 2).join(' | '));
+  }
+
+  head('a review answered while the database refuses writes');
+  {
+    /* The other stores fall back to localStorage, stamped, when the database will not take a write; the review log kept
+       its rows in memory only, and a reload lost them. Now it falls back too, with the snapshot it grew from (LOG_BASE),
+       and the next launch folds the new rows back without asking when the database still holds that snapshot. When it
+       does not (here a restore in another window replaced the history), the copy is kept and the page asks, as before. */
+    const refuseWrites = () => {
+      const real = IDBDatabase.prototype.transaction;
+      window.__refuse = true;
+      IDBDatabase.prototype.transaction = function (names, mode) {
+        if (window.__refuse && mode === 'readwrite') throw new Error('refused, as a failing database refuses');
+        return real.apply(this, arguments);
+      };
+    };
+    const askLog = () => { window.__asked = []; window.confirm = m => { window.__asked.push(m); return true; }; };
+    const offline = async restoredMeanwhile => {
+      const c = await browser.newContext();
+      const errs = [];
+      const p = watch(await c.newPage(), events, 'refusing');
+      p.on('pageerror', e => errs.push(e.message));
+      await p.addInitScript(askLog);
+      await p.goto(URL, { waitUntil: 'load', timeout: 200000 });
+      await p.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+      await p.evaluate(async () => {
+        await Store.ready();
+        logReview(ALL_Q.find(x => !x.bad), 3, true, 'committed-first');     // a snapshot the database holds
+        flushLog(); await Store.flush();
+      });
+      /* The restoring window is open already, as a second tab is: it read the database before anything fell back. */
+      let o = null;
+      if (restoredMeanwhile) {
+        o = watch(await c.newPage(), events, 'restoring');
+        o.on('pageerror', e => errs.push(e.message));
+        await o.addInitScript(askLog);
+        await o.goto(URL, { waitUntil: 'load', timeout: 200000 });
+        await o.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+        await o.evaluate(() => Store.ready());
+      }
+      await p.evaluate(`(${refuseWrites})()`);
+      const during = await p.evaluate(async () => {
+        logReview(ALL_Q.find(x => !x.bad), 1, false, 'while-refused');
+        flushLog(); await Store.flush();
+        const ls = JSON.parse(localStorage.getItem('accsap12.log') || '[]');
+        return { blocked: Store.logConflict(), inLocal: ls.filter(x => x && x.m === 'while-refused').length };
+      });
+      await p.close();
+      if (o) {
+        /* The same rows, as a restore or an undo can write them: still a replacement, so the generation moves, and the
+           rows match the copy's snapshot. Only the generation can tell the copy no longer grew from this history. */
+        await o.evaluate(async () => { saveJSON(LOG_KEY, LOG.slice()); await Store.flush(); });
+        await o.close();
+      }
+      const n = watch(await c.newPage(), events, 'relaunched');
+      n.on('pageerror', e => errs.push(e.message));
+      await n.addInitScript(askLog);
+      await n.goto(URL, { waitUntil: 'load', timeout: 200000 });
+      await n.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+      const after = await n.evaluate(async () => {
+        await Store.ready();
+        await new Promise(r => setTimeout(r, 300));
+        return { asked: (window.__asked || []).length, inLog: LOG.filter(x => x && x.m === 'while-refused').length,
+                 first: LOG.filter(x => x && x.m === 'committed-first').length,
+                 localLeft: localStorage.getItem('accsap12.log') !== null };
+      });
+      const raw = (await n.evaluate(`(${RAW})('accsap12.log')`)) || [];
+      after.inDb = raw.filter(x => x && x.m === 'while-refused').length;
+      after.firstInDb = raw.filter(x => x && x.m === 'committed-first').length;
+      await c.close();
+      return { during, after, errs };
+    };
+    const kept = await offline(false);
+    ok('a review answered while the database refuses writes is kept in localStorage, and the log is not blocked',
+       kept.during.inLocal === 1 && !kept.during.blocked, JSON.stringify(kept.during));
+    ok('the next launch folds it back into the database without asking', kept.after.asked === 0 && kept.after.inDb === 1 &&
+       kept.after.inLog === 1, JSON.stringify(kept.after));
+    ok('once, beside the rows the database already had, and the offline copy is gone',
+       kept.after.firstInDb === 1 && !kept.after.localLeft, JSON.stringify(kept.after));
+    const replaced = await offline(true);
+    ok('when another window replaced the history meanwhile, the offline copy is kept and the page asks',
+       replaced.after.asked === 1 && replaced.after.localLeft && replaced.after.inDb === 0, JSON.stringify(replaced.after));
+    ok('no page error in any window', !kept.errs.length && !replaced.errs.length, kept.errs.concat(replaced.errs).slice(0, 2).join(' | '));
+  }
+
   head('the review log describes an FSRS card');
   {
     const row = await page.evaluate(() => {
