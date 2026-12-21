@@ -22,6 +22,7 @@
     "test:laptop": "node scripts/verify.js --tag laptop",
     "test:ipad": "node scripts/verify.js --engine webkit --tag browser --reuse",
     "doctor": "node scripts/doctor.js",
+    "worker-policy": "node scripts/worker-policy.mjs",
     "clean": "node scripts/clean.js",
     "clean:private": "node scripts/clean.js --private",
     "suites": "node scripts/verify.js --list",
