@@ -1687,11 +1687,49 @@ self.addEventListener('activate', e => {
    match() hands back headers, and keepable() refuses a stored sign-in page the
    way the fetch handler would. Figures are counted from the keys alone. */
 self.addEventListener('message', e => {
-  const port = e.ports && e.ports[0];
-  if (!e.data || e.data.type !== 'systole-offline' || !port) return;
-  const answer = offlineReport().then(r => port.postMessage(r), () => port.postMessage({ build: BUILD_ID, error: true }));
+  const port = e.ports && e.ports[0], type = e.data && e.data.type;
+  if ((type !== 'systole-offline' && type !== 'systole-offline-repair') || !port) return;
+  const answer = (type === 'systole-offline-repair' ? repair() : Promise.resolve()).then(offlineReport)
+    .then(r => port.postMessage(r), () => port.postMessage({ build: BUILD_ID, error: true }));
   if (e.waitUntil) e.waitUntil(answer);
 });
+/* THE PAGE AND ITS CODE ARE ONE BUILD, OR NEITHER STARTS. The loader names app.js by digest (appIntegrity), and the
+   shell refresh in the fetch handler stores each file as it comes: a deploy under a running page can leave the old
+   index.html beside the new app.js. Both pass keepable(); offline, the integrity check refuses the code and the app
+   does not open. So readiness also asks whether both cached pages pin the app.js cached beside them. */
+const PAGE_AND_CODE = ['.', 'index.html', 'app.js'];
+async function paired(c) {
+  const code = await c.match(new Request('app.js'), { ignoreSearch: true });
+  if (!code) return false;
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await code.arrayBuffer()));
+  let bin = '';
+  for (let i = 0; i < sum.length; i++) bin += String.fromCharCode(sum[i]);
+  const pin = "var appIntegrity = 'sha256-" + btoa(bin) + "'";
+  for (const u of ['.', 'index.html']) {
+    const page = await c.match(new Request(u), { ignoreSearch: true });
+    if (!page || (await page.text()).indexOf(pin) < 0) return false;
+  }
+  return true;
+}
+/* SAVE AGAIN, FOR A WORKER ALREADY INSTALLED. A byte-identical sw.js never installs again, so an entry this worker
+   lost (evicted, or a sign-in page stored over it) stays lost however often the page registers. This fetches what is
+   lost or refused, and the page and its code together from one answer of the server: the three are stored only if
+   all three come back, so a repair cannot leave the mismatch it was asked to mend. */
+async function repair() {
+  const c = await caches.open(SHELL), cc = await caches.open(CONTENT);
+  const lost = async u => { const req = new Request(u), hit = await (isContent(u) ? cc : c).match(req, { ignoreSearch: true }); return !hit || !keepable(req, hit); };
+  const want = [];
+  for (const u of PRECACHE.concat(NICE_TO_HAVE)) if (await lost(u)) want.push(u);
+  const together = want.some(u => PAGE_AND_CODE.indexOf(u) > -1) || !(await paired(c));
+  if (together) for (const u of PAGE_AND_CODE) if (want.indexOf(u) < 0) want.push(u);
+  const got = await Promise.all(want.map(async u => {
+    const req = new Request(u, { cache: 'reload' });
+    try { const res = await fetch(req); return keepable(req, res) ? [u, res] : null; } catch (_) { return null; }
+  }));
+  const pair = got.filter(g => g && PAGE_AND_CODE.indexOf(g[0]) > -1);
+  const keep = got.filter(g => g && (PAGE_AND_CODE.indexOf(g[0]) < 0 || pair.length === PAGE_AND_CODE.length));
+  await Promise.all(keep.map(([u, res]) => (isContent(u) ? cc : c).put(new Request(u), res)));
+}
 async function offlineReport() {
   const c = await caches.open(SHELL), cc = await caches.open(CONTENT);
   const missing = async list => (await Promise.all(list.map(async u => {
@@ -1700,7 +1738,8 @@ async function offlineReport() {
   }))).filter(Boolean).length;
   const figures = (await cc.keys()).filter(k => k.url.indexOf('/content/figures/') > -1).length;
   return { build: BUILD_ID, required: PRECACHE.length, missing: await missing(PRECACHE),
-           optional: NICE_TO_HAVE.length, optionalMissing: await missing(NICE_TO_HAVE), figures };
+           optional: NICE_TO_HAVE.length, optionalMissing: await missing(NICE_TO_HAVE), figures,
+           paired: await paired(c) };
 }
 self.addEventListener('fetch', e => {
   const req = e.request;

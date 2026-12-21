@@ -190,8 +190,38 @@ async function untilWorker(pg, b) {
     await booted(pg);
     const back = await offlineRow(pg);
     ok('ready again, online, with the artwork now saved', back.state === 'ready' && back.connection === 'Online' && !/artwork/i.test(back.text), JSON.stringify(back));
+
+    /* The worker is current, so registering again installs nothing: only it can fetch what its caches lost. */
+    head('an installed worker that lost a file is mended by saving again');
+    const shellDo = (what, arg) => pg.evaluate(([what, arg]) => caches.keys().then(async ks => {
+      const c = await caches.open(ks.find(k => k.indexOf('accsap-shell-') === 0));
+      if (what === 'drop') return c.delete(arg, { ignoreSearch: true });
+      if (what === 'swap') return c.put('app.js', new Response('/* another build */', { headers: { 'content-type': 'text/javascript' } })).then(() => true);
+      const r = await c.match(arg, { ignoreSearch: true }); return r ? r.text() : null;
+    }), [what, arg]);
+    ok('the cached file is gone', await shellDo('drop', needed));
+    const lost = await offlineRow(pg);
+    ok('Settings says a file is not saved, and offers to save again', lost.state === 'incomplete' && lost.action === 'Save for offline again', JSON.stringify(lost));
+    await pg.click('#settingsOfflineAct');
+    await pg.waitForFunction(() => { const c = document.getElementById('settingsOffline'); return c && c.dataset.state && c.dataset.state !== 'incomplete' && !/Checking/.test(c.textContent); }, null, { timeout: 40000 }).catch(() => null);
+    const mended = await offlineRow(pg);
+    ok('saving again fetches it into the same worker\'s cache, and Settings says ready', mended.state === 'ready' && (await shellDo('read', needed)) !== null, JSON.stringify(mended));
+
+    head('a page and code from two builds are not ready, and saving again pairs them');
+    await shellDo('swap');
+    const mixed = await offlineRow(pg);
+    ok('a different app.js beside the cached page is not ready, though every file is stored', mixed.state === 'incomplete' && /different versions/.test(mixed.text) && mixed.action === 'Save for offline again', JSON.stringify(mixed));
+    await pg.click('#settingsOfflineAct');
+    await pg.waitForFunction(() => { const c = document.getElementById('settingsOffline'); return c && c.dataset.state && c.dataset.state !== 'incomplete' && !/Checking/.test(c.textContent); }, null, { timeout: 40000 }).catch(() => null);
+    const paired = await offlineRow(pg);
+    ok('saving again stores the page and its code together, and Settings says ready', paired.state === 'ready' && (await shellDo('read', 'app.js')) === fs.readFileSync(path.join(dist, 'app.js'), 'utf8'), JSON.stringify(paired));
     await ctx.close(); ctx = null;
     await server.down();
+    pg = await open();
+    await pg.goto(url).catch(() => null);
+    await booted(pg, { timeout: 30000 }).catch(() => null);
+    ok('and it opens offline from what was mended', await pg.evaluate(() => typeof TOTAL_Q !== 'undefined' && TOTAL_Q > 0).catch(() => false));
+    await ctx.close(); ctx = null;
   } finally {
     if (ctx) await ctx.close().catch(() => {});
     fs.rmSync(scratch, { recursive: true, force: true });
