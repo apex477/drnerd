@@ -352,6 +352,48 @@ const RAW = `key => new Promise(resolve => {
        /storage is full|storage/i.test(warned), warned || '(silent)');
   }
 
+  head('two review writers and a restored log');
+  for(const minimal of [false,true]){
+    const label=minimal?'without optional coordination':'with browser defaults';
+    const pair=await browser.newContext();
+    if(minimal)await pair.addInitScript(()=>{
+      Object.defineProperty(window,'BroadcastChannel',{value:undefined});
+      Object.defineProperty(navigator,'locks',{value:undefined});
+    });
+    const a=await pair.newPage(),b=await pair.newPage();
+    await boot(a);
+    await boot(b);
+    const append=async (p,id)=>p.evaluate(async q=>{
+      LOG.push({q,t:100,ok:1});saveLogSoon();flushLog();
+      return Store.flush();
+    },id);
+    const read=()=>a.evaluate(async raw=>((await eval(raw)('accsap12.log'))||[]).map(r=>r.q),RAW);
+    await Promise.all([append(a,'first'),append(b,'second')]);
+    const both=await read();
+    ok('simultaneous writes keep both events once '+label,both.slice().sort().join()==='first,second');
+    await append(b,'next');
+    const next=await read();
+    ok('a later save cannot drop or repeat the other window’s rows '+label,
+       next.slice().sort().join()==='first,next,second');
+    // Use the same whole-log replacement that restoreRecords writes. Even
+    // restoring the identical bytes starts a new generation.
+    await boot(a);
+    await a.evaluate(async()=>{
+      LOG=LOG.slice(); saveJSON(LOG_KEY,LOG);
+      await Store.flush();
+    });
+    const suspended=await append(b,'suspended');
+    const after=await read();
+    const warning=await b.evaluate(()=>({
+      kept:LOG.some(r=>r.q==='suspended'),warned:/review log/i.test(document.body.innerText),
+      fallback:localStorage.getItem('accsap12.log')
+    }));
+    ok('a suspended writer cannot overwrite the restored generation '+label,
+      !suspended&&after.join()===next.join()&&warning.fallback===null);
+    ok('the losing window keeps its row and warns the reader '+label,warning.kept&&warning.warned);
+    await pair.close();
+  }
+
   ok('no console or page errors across the run', errors.length === 0, errors.slice(0, 2).join(' | '));
 
   await browser.close();

@@ -384,13 +384,31 @@ const LOADER = `<script>
   /* The public build (--public): the import screen speaks to anyone, not to the owner of tools/pack-content.js. */
   var PUBLIC_BUILD = __PUBLIC_BUILD__;
   if(NO_CONTENT){
-    var imported = null, bootTimer = null;
+    // Own URLs until this attempt wins. A timed-out read may still finish
+    // in IndexedDB, but cannot allocate more URLs or install its bank.
+    var imported, bootTimer, pendingURLs = [];
+    function bankURL(blob){
+      if(!pendingURLs) throw new Error('bank load expired');
+      var url = URL.createObjectURL(blob);
+      pendingURLs.push(url);
+      return url;
+    }
     try{
-      imported = (typeof BankStore !== 'undefined')
-        ? await Promise.race([BankStore.load(), new Promise(function(_, rej){ bootTimer = setTimeout(function(){ rej(new Error('bank store load timed out')); }, 6000); })])
-        : null;
-    }catch(e){ console.error('bank store', e); }finally{ clearTimeout(bootTimer); }
-    if(!imported) return showImport();
+      imported = await Promise.race([
+        BankStore.load({ makeURL: bankURL }),
+        new Promise(function(_, reject){
+          bootTimer = setTimeout(function(){ reject({ bankState: 'timeout' }); }, 6000);
+        })
+      ]);
+      if(imported === null) return showImport();
+      if(!imported || !Array.isArray(imported.questions) || !imported.questions.length) throw new Error('invalid bank');
+    }catch(e){
+      pendingURLs.forEach(function(url){ URL.revokeObjectURL(url); });
+      return showRecovery(e && e.bankState);
+    }finally{
+      pendingURLs = null;
+      clearTimeout(bootTimer);
+    }
     window.ALL_Q = imported.questions;
     window.IMGS = imported.imgs;
     /* Not the split build's downloader: every figure is already on the
@@ -434,13 +452,32 @@ const LOADER = `<script>
   /* The import screen: its own layer over the splash, a file picker, and a
      line that says what happened in counts — never a word of the bank. On a
      good import the page reloads into the app. */
-  function showImport(){
+  function bankScreen(id){
     var sp = document.getElementById('splash');
     if(sp) sp.style.display = 'none';
     var box = document.createElement('div');
-    box.id = 'bankImport';
+    box.id = id;
     box.setAttribute('role', 'dialog');
     box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(24px + max(var(--sat,0px),env(safe-area-inset-top,0px))) calc(24px + max(var(--sar,0px),env(safe-area-inset-right,0px))) calc(24px + max(var(--sab,0px),env(safe-area-inset-bottom,0px))) calc(24px + max(var(--sal,0px),env(safe-area-inset-left,0px)));background:#0b1512;color:#e8f2ee;font:16px/1.45 system-ui,-apple-system,sans-serif;text-align:center';
+    return box;
+  }
+  function showRecovery(state){
+    var box = bankScreen('bankRecovery');
+    box.dataset.state = state === 'blocked' || state === 'timeout' ? state : 'failed';
+    var message = state === 'blocked' ? 'Close other Systole tabs, then try again.'
+      : state === 'timeout' ? 'Reading this device took too long. Wait a moment, then try again.'
+      : 'Check that browser storage is available, then try again. Keep your site data to preserve any saved bank.';
+    box.setAttribute('aria-labelledby', 'bankRecoveryTitle');
+    box.innerHTML = '<div id="bankRecoveryTitle" style="font-size:24px;font-weight:600">Could not open your bank</div>' +
+      '<div style="max-width:30em">' + message + '</div>' +
+      '<button type="button" style="padding:12px 20px;border:0;border-radius:12px;background:#14664f;color:white;font:inherit">Try again</button>';
+    var retry = box.querySelector('button');
+    retry.onclick = function(){ location.reload(); };
+    document.body.appendChild(box);
+    retry.focus();
+  }
+  function showImport(){
+    var box = bankScreen('bankImport');
     box.innerHTML = '<div style="font-size:24px;font-weight:600">Import your study content</div>' +
       '<div style="max-width:30em;opacity:.8">' + (PUBLIC_BUILD
         ? 'Systole comes with no questions of its own. Import a question bank you have the right to use: a spreadsheet saved as CSV, a JSON file, or a .zip of either with a figures folder. It stays on this device and is never uploaded.'

@@ -53,14 +53,20 @@ function makeWeb(opts) {
           transaction(_name, mode) {
             const tx = {};
             const writing = mode === 'readwrite';
-            later(() => {
-              if (writing && o.putFails) { tx.onabort && tx.onabort(); return; }
+            // A get callback may queue a put or another get. Real IDB
+            // cannot complete the transaction before those callbacks run.
+            let pending = 0, aborted = false;
+            tx.abort = () => { aborted = true; };
+            later(function finish() {
+              if (pending) return later(finish);
+              if (aborted || (writing && o.putFails)) { tx.onabort && tx.onabort(); return; }
               tx.oncomplete && tx.oncomplete();
             });
             tx.objectStore = () => ({
               get(k) {
                 const r = {};
-                later(() => { r.result = db.get(k); r.onsuccess && r.onsuccess(); });
+                pending++;
+                later(() => { pending--; r.result = db.get(k); r.onsuccess && r.onsuccess(); });
                 return r;
               },
               put(v, k) { if (!o.putFails) db.set(k, v); return {}; },

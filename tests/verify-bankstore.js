@@ -535,11 +535,14 @@ async function checkHost(browser) {
         return realOpen.apply(this, arguments);
       };
     });
-    const blkSettled = await blk.pg.waitForFunction(
-      () => !!document.getElementById('bankImport'), null, { timeout: 6000 }
-    ).then(() => true, () => false);
-    ok('a blocked IndexedDB upgrade at startup falls back to the import screen instead of hanging',
-       blkSettled === true, blkSettled ? 'import screen shown' : 'hung at await BankStore.load()');
+    async function waitForRecovery(pg, state, timeout) {
+      return pg.waitForFunction(expected => {
+        const retry = document.querySelector('#bankRecovery button');
+        return retry && retry.parentNode.dataset.state === expected && !document.querySelector('#bankImport,input[type=file]') &&
+          !window.__appRan && !window.ALL_Q;
+      }, state, { timeout }).then(() => true, () => false);
+    }
+    ok('blocked upgrade offers retry without import or startup', await waitForRecovery(blk.pg, 'blocked', 6000));
     await blk.ctx.close();
 
     /* An indexedDB.open() that fires neither onsuccess, onerror, nor onblocked still settles within a bounded timeout. */
@@ -550,12 +553,72 @@ async function checkHost(browser) {
         return realOpen.apply(this, arguments);
       };
     });
-    const silentSettled = await silent.pg.waitForFunction(
-      () => !!document.getElementById('bankImport'), null, { timeout: 7500 }
-    ).then(() => true, () => false);
-    ok('a silent IndexedDB open times out within bounds so startup never hangs indefinitely',
-       silentSettled === true, silentSettled ? 'timed out cleanly to import screen' : 'hung past 7.5 s');
+    ok('silent open offers retry within bounds without import', await waitForRecovery(silent.pg, 'timeout', 7500));
     await silent.ctx.close();
+
+    const denied = await open(true, null, () => {
+      IDBFactory.prototype.open = function () { throw new Error('private-detail'); };
+    });
+    ok('failed open offers recovery without exposing the exception', await waitForRecovery(denied.pg, 'failed', 6000) &&
+       !await denied.pg.evaluate(() => document.body.innerText.includes('private-detail')));
+    await denied.ctx.close();
+
+    const slow = await open(true);
+    await settle(slow.pg, () => document.getElementById('bankImport'));
+    await slow.pg.evaluate(async bytes => {
+      const verdict = BankPack.validate((await ZipRead.read(new Uint8Array(bytes).buffer)).files);
+      await BankStore.save(verdict);
+      sessionStorage.delayBank = 'once';
+    }, Array.from(ONE));
+    await slow.pg.addInitScript(() => {
+      if (!sessionStorage.delayBank) return;
+      delete sessionStorage.delayBank;
+      const live = new Set();
+      window.liveFigures = live;
+      const create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL);
+      URL.createObjectURL = b => { const url = create(b); live.add(url); return url; };
+      URL.revokeObjectURL = url => { live.delete(url); revoke(url); };
+      Object.defineProperty(window, 'BankStore', { configurable: true, set(store) {
+        Object.defineProperty(window, 'BankStore', { value: store });
+        const load = store.load;
+        store.load = async opts => {
+          const result = await load(opts);
+          await new Promise(resolve => { window.releaseBank = resolve; });
+          window.lateCount = result.questions.length;
+          return result;
+        };
+      } });
+    });
+    await slow.pg.reload();
+    const timedOut = await waitForRecovery(slow.pg, 'timeout', 7500);
+    await slow.pg.evaluate(() => { if (window.releaseBank) window.releaseBank(); });
+    await settle(slow.pg, () => window.lateCount);
+    ok('a valid late load cannot start the app or retain figure URLs', timedOut &&
+      await slow.pg.evaluate(() => window.lateCount === 1 && !window.liveFigures.size && !window.ALL_Q && !window.__appRan));
+    if (timedOut) {
+      await slow.pg.click('#bankRecovery button');
+      await settle(slow.pg, () => window.__appRan);
+    }
+    ok('retry reopens the same bank and readable figure', timedOut && await slow.pg.evaluate(async () =>
+      window.__appRan && window.__appRan.ids.join() === 'ZQ_9' && (await fetch(IMGS.ZQ_9[0])).ok));
+    for (const pointer of [null, {}, { gen: 'absent' }]) {
+      await slow.pg.evaluate(async value => {
+        const r = indexedDB.open(BankStore.DB);
+        await new Promise((resolve, reject) => {
+          r.onsuccess = () => {
+            const t = r.result.transaction('meta', 'readwrite'), meta = t.objectStore('meta');
+            if (value) meta.put(value, 'active'); else meta.delete('active');
+            t.oncomplete = resolve;
+            t.onabort = reject;
+            r.result.close();
+          };
+          r.onerror = reject;
+        });
+      }, pointer);
+      await slow.pg.reload();
+      ok('inconsistent bank pointer requires recovery: ' + JSON.stringify(pointer), await waitForRecovery(slow.pg, 'failed', 6000));
+    }
+    await slow.ctx.close();
   }
 
   await browser.close();

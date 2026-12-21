@@ -15,21 +15,25 @@ The split PWA includes the optimized mechanical hero from
 `assets/medical-heart/heart.glb`. A normal `npm run pwa` uses only local assets.
 For an anatomical-only split build, use `SYSTOLE_HERO_GLB= npm run pwa`.
 
-To regenerate the web model from the project's R2 original, keep the original
-GLB under `source/` and keep the Blender archive as the editable master.
+A custom GLB that fits the 3 MiB and 90,000 triangle limits still works
+directly. An oversized model stops packaging before the split build replaces
+`dist/`. Neither build runs an optimizer or uses `SYSTOLE_GLTF_CLI`.
+
+To prepare an oversized model, keep the original under `source/` and the
+Blender archive as the editable master. Install the optional tools once in
+their separate directory. Use a trusted local model and a new output name.
+The preparation command can run offline after installation.
 
 ```bash
-SYSTOLE_HERO_GLB=source/medical-original.glb npm run pwa
+npm ci --prefix tools/model-prep --ignore-scripts --no-audit --no-fund
+node tools/prepare-heart.js source/medical-original.glb source/medical-web.glb
+SYSTOLE_HERO_GLB=source/medical-web.glb npm run pwa
 ```
 
-The packager measures the model before replacing `dist/`. For an override over
-3 MiB or 90,000 triangles, it runs glTF Transform CLI 4.4.0 through npm to
-simplify and join the geometry, quantize its vertices, and resize the original
-texture to at most 2048 pixels per side. The bundled viewer reads quantized
-vertices directly. The model retains the artist's credit and is packaged at
-`dist/content/medical-heart-*.glb`. To prepare an oversized source offline,
-set `SYSTOLE_GLTF_CLI` to an installed `@gltf-transform/cli/bin/cli.js`
-(version 4.4.0).
+The separate lock pins glTF Transform CLI 4.4.0 and its dependencies. Preparation
+simplifies geometry, quantizes vertices and resizes textures to at most 2048
+pixels per side. Check the model, moving parts and artist credit before release.
+Keep local overrides outside the public build, which always uses the bundled model.
 
 The split build packages the model and viewer as same-origin assets and opens the
 anatomical heart when the model cannot load. The single file carries the same
@@ -62,12 +66,16 @@ mkdir -p source && cp ~/Downloads/ACCSAP*.html source/       # dropped in source
 
 ## Prerequisites
 
-- **Node 22+** — no dependencies for the build itself. `npm run build` installs nothing.
-- **Playwright** — for the test suites only, and pinned:
+- **Node 22+**. Use Node 24 to match CI.
+- **Playwright and Chromium**. The default build renders the mechanical
+  heart textures in headless Chromium. Several logic suites also assemble
+  synthetic builds. Install the pinned tools in this checkout first.
 
   ```bash
   npm ci                                     # playwright 1.63.0, ts-fsrs 5.4.2, axe-core 4.14.1, from the lockfile
-  npx playwright install chromium webkit     # the engines the full run uses
+  npx playwright install --only-shell chromium  # minimum for assembly and test:pure
+  npx playwright install chromium webkit     # for full runs instead of shell only
+  npm run doctor
   npx playwright install firefox             # optional: only for a run by hand with --engine firefox
   ```
 
@@ -81,10 +89,11 @@ mkdir -p source && cp ~/Downloads/ACCSAP*.html source/       # dropped in source
   you how to install it before it spawns a single suite, rather than failing
   fifty-four times identically.
 
-  A global install still works — the suites resolve Playwright through
-  `NODE_PATH`, which `scripts/verify.js` fills in from `npm root -g` — so
-  `npm i -g playwright` remains a valid way to run them. The lockfile is what
-  makes a run reproducible, not where the package lives.
+  A global Playwright install cannot satisfy assembly. The doctor checks
+  this checkout's Playwright and core versions and launches headless Chromium.
+  The full Chromium executable and WebKit are separate browser-suite checks.
+  On Linux, missing system libraries can also prevent launch. Follow the
+  Playwright host setup instructions for your distribution.
 
   `ts-fsrs` regenerates `tests/fixtures/fsrs-oracle.json` and is used for
   nothing else; the fixture is committed, so `verify-oracle` runs without it.
@@ -329,7 +338,7 @@ build, which it makes first with the same commands as CI's
 `build/systole.html`). It reads all of that from
 `.github/workflows/verify.yml`, so the two cannot drift apart. That build is
 marked synthetic, so no run on it is ever written to `tests/test-stats.json`.
-`npm run test:pure` skips the browser suites and says which ones it skipped.
+`npm run test:pure` skips the browser suites. Its build checks still need headless Chromium.
 `SYSTOLE_ENGINE=webkit npm test` runs the browser half on WebKit. The full
 registry below needs your build, and is `npm run test:private`.
 
@@ -789,8 +798,8 @@ checks over HTTP. Those extra synthetic split-build checks have their own
 results. The published count uses the split build measured from the licensed
 bank, and synthetic runs cannot write the recorded counts.
 
-`syntax` parses source and lists suites. `logic` runs the 165 suites that are pure Node
-and repeats them under `TZ=America/New_York` to catch local date and DST bugs.
+`syntax` parses source and lists suites. CI runs the 165 suites in the logic job
+with headless Chromium available for assembly, then repeats them under `TZ=America/New_York` to catch local date and DST bugs.
 If a suite stalls during that repeat or a local public test run, the test
 runner stops it, names the suite and continues to the remaining checks.
 GitHub also limits the execution time of the logic job.
@@ -1124,7 +1133,7 @@ src/core/     heart3d · physio · leads12 · fsrs · vision · profile · rhyth
 src/ui/       wiggers · ecg12 · apex · pencil · heroRhythm · echo
 app/          systole.html · css/*.css          (the app, payloads as slots)
 scripts/      assemble-app · verify · build-pwa · serve · shots
-tests/        158 suites · 165 need no browser · + pwa
+tests/        158 suites · 165 in the logic job · + pwa
 docs/         BUILD · BUILD-PLAN · REFERENCE-GUIDE · reference-examples/
 ```
 
@@ -1202,19 +1211,32 @@ the defaults:
 
       SYSTOLE_REFS=/Users/you/systole/content
 
-  The job copies both into its own checkout before the gate, because the
-  corpus is gitignored and a fresh checkout has none. Without it the build
-  still completes and the corpus suites fail, which is what the first real
-  run did.
+  Keep both paths outside the runner checkout. Use ordinary files and
+  directories. Staging rejects symbolic links, junctions and special files.
+
+The job checks out without persisting Git credentials. On a clean checkout,
+`scripts/private-runner.js` installs the locked dependencies with lifecycle
+scripts disabled, then installs Chromium and WebKit through the local
+Playwright CLI. Neither installer inherits `SYSTOLE_*` variables. Either
+failure stops the job before it reads the original files. This limits exposure
+but does not isolate the filesystem. The runner account still has its normal
+access to the host. Keep the runner restrictions below in place.
+
+The runner then validates the export and copies both reference folders into
+`content/`. The gate requires at least one Markdown note and one image file.
+On return, including a failed check or partial copy, the runner removes only
+the two staging directories it created. A forced termination can interrupt
+cleanup. Inspect the dedicated checkout locally before restarting. The
+script refuses pre-existing staging directories. Reports, logs and generated
+builds can still contain private data and must stay on the machine.
 
 Run it with `./run.sh` when you want it, or install the service to have it
 always on.
 
 On Windows the same things apply, with `run.cmd` for `run.sh`. Write the
 paths in `.env` with forward slashes (`SYSTOLE_SOURCE=C:/Users/you/Downloads/export.html`):
-the first step tests it with bash's `[ -f ]`, and a backslash path is not a
-valid path to bash. One more thing must be true there: the job's steps run
-in bash, and the runner finds bash by searching `PATH`. Windows ships
+the runner checks absolute paths in Node. The job's shell steps still use
+bash, which the runner finds by searching `PATH`. Windows ships
 `C:\Windows\System32\bash.exe`, which is the WSL launcher and not a shell, so
 Git for Windows' `bin` directory has to come before `System32` in the `PATH`
 of the process that starts `run.cmd`. A `.path` file beside it does nothing on
@@ -1259,8 +1281,8 @@ the licensed corpus by a route nobody would think of as uploading. The report
 and the failing suite output stay on the machine, at
 `build/release-report.md` and `tests/last-run.log`.
 
-The workflow invokes `npm run --silent` so npm does not echo the export
-path. The gate captures subprocess output and prints a verdict and
+The runner passes the export path directly to the Node release gate as an
+argument. The gate captures subprocess output and prints a verdict and
 sanitized step details. Incomplete runs return a failure status.
 
 So the workflow answers *did it certify* and the machine answers *why not*.

@@ -312,7 +312,7 @@ head('the prose agrees with the record');
        a sentence that lists two of twenty-four is a sentence that goes stale
        the next time one is added. */
     ['README.md', 'the size of what CI can run',
-     /the (\d+) suites that need neither a browser nor a build/,
+     /the (\d+) suites in the logic job/,
      r => [+r[1] === pureCI.length]],
     ['README.md', 'the count of what CI cannot run',
      /why the other (\d+) checks can't run here/,
@@ -328,7 +328,7 @@ head('the prose agrees with the record');
        it is compared against the suites the file actually invokes — which
        means it is true today rather than after the next full run. */
     ['docs/BUILD.md', 'the size of the logic job',
-     /the (\d+) suites that are pure Node/, r => [+r[1] === pureCI.length]],
+     /the (\d+) suites in the logic job/, r => [+r[1] === pureCI.length]],
     /* FIVE MORE IN docs/BUILD.md, ALL OF THEM STALE WHEN THIS WAS WRITTEN, and
        every one the same shape AGENTS.md names: an
        unguarded sentence sitting near a guarded one, so the green around it
@@ -348,7 +348,7 @@ head('the prose agrees with the record');
        (a count dropped with the chain), and "35 Playwright suites (34 single-file + pwa)" against a registry of
        75 — a sentence that had been wrong through roughly forty additions. */
     ['docs/BUILD.md', 'the suite counts in the repository sketch',
-     /(\d+) suites · (\d+) need no browser/,
+     /(\d+) suites · (\d+) in the logic job/,
      r => [+r[1] === activeSuiteCount, +r[2] === pureCI.length]],
     /* The corpus prerequisite quotes the two floors verify-retrieval enforces.
        They were added the day a run was spent discovering them, so they are

@@ -50,6 +50,12 @@
 
 const DB = 'systole-bank', VERSION = 2, OPEN_TIMEOUT_MS = 4000;
 
+function openError(state, message) {
+  const error = new Error(message);
+  error.bankState = state;
+  return error;
+}
+
 function open(idb, openMs) {
   return new Promise((resolve, reject) => {
     let r, settled = false;
@@ -60,7 +66,7 @@ function open(idb, openMs) {
       clearTimeout(timer);
       reject(err);
     };
-    const timer = setTimeout(() => fail(new Error('opening the bank database timed out')), ms);
+    const timer = setTimeout(() => fail(openError('timeout', 'opening the bank database timed out')), ms);
     try { r = (idb || root.indexedDB).open(DB, VERSION); }
     catch (e) { return fail(e || new Error('could not open the bank database')); }
     r.onupgradeneeded = () => {
@@ -77,7 +83,7 @@ function open(idb, openMs) {
       resolve(d);
     };
     r.onerror = () => fail(r.error || new Error('could not open the bank database'));
-    r.onblocked = () => fail(new Error('the bank database upgrade is blocked by another tab'));
+    r.onblocked = () => fail(openError('blocked', 'the bank database upgrade is blocked by another tab'));
   });
 }
 const req = r => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
@@ -175,13 +181,23 @@ async function load(opts) {
   const db = await open(o.idb, o.openMs);
   try {
     const t = db.transaction(['meta', 'bank', 'figs'], 'readonly');
-    const active = await req(t.objectStore('meta').get('active'));
-    if (!active || !active.gen) return null;
-    const rec = await req(t.objectStore('bank').get(active.gen));
-    if (!rec || !Array.isArray(rec.questions)) return null;
-    const fs = t.objectStore('figs');
+    const finished = done(t);
+    finished.catch(() => {}); // a request may reject before we await completion
+    const meta = t.objectStore('meta'), bank = t.objectStore('bank'), fs = t.objectStore('figs');
+    const active = await req(meta.get('active'));
+    if (active === undefined) {
+      // Only a committed, empty snapshot may invite a first import.
+      const counts = await Promise.all([req(meta.count()), req(bank.count()), req(fs.count())]);
+      await finished;
+      if (counts.every(n => n === 0)) return null;
+      throw new Error('missing active bank pointer');
+    }
+    if (!active || typeof active.gen !== 'string' || !active.gen) throw new Error('invalid bank pointer');
+    const rec = await req(bank.get(active.gen));
+    if (!rec || !Array.isArray(rec.questions) || !rec.questions.length) throw new Error('missing bank records');
     const keys = await req(fs.getAllKeys(range(active.gen)));
     const blobs = await req(fs.getAll(range(active.gen)));
+    await finished;
     const makeURL = o.makeURL || (b => root.URL.createObjectURL(b));
     const url = {}, extras = {};
     keys.forEach((k, i) => {

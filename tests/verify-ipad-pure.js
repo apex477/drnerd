@@ -554,11 +554,15 @@ head('iPadOS standalone safe areas, fast sequential taps, cold-start chrome and 
   const pageCode = blankComments(fs.readFileSync(path.join(ROOT, 'src', 'app', 'page.js'), 'utf8'));
   const toastBody = (pageCode.match(/function toast\(msg, doc, win\)\{[\s\S]*?\n\}/) || [''])[0];
   const toastFn = /\.style\.cssText=TOAST_STYLE;/.test(toastBody) ? (pageCode.match(/const TOAST_STYLE = [\s\S]*?;\n/) || [''])[0] : '';
+  const bankScreen = (pwaCode.match(/function bankScreen\(id\)\{[\s\S]*?return box;/) || [''])[0];
   const importFn = (pwaCode.match(/function showImport\(\)\{[\s\S]*?document\.body\.appendChild\(box\);/) || [''])[0];
-  ok('#signinBar, #toast, #bankImport and .ambient-stage carry safe-area insets and the 72dvh fallback pair',
+  const recoveryFn = (pwaCode.match(/function showRecovery\(state\)\{[\s\S]*?document\.body\.appendChild\(box\);/) || [''])[0];
+  ok('#signinBar, #toast, both bank screens and .ambient-stage carry safe-area insets and the 72dvh fallback pair',
      /env\(safe-area-inset-left/.test(signinFn) && /env\(safe-area-inset-right/.test(signinFn) && /env\(safe-area-inset-top/.test(signinFn) &&
      /env\(safe-area-inset-bottom/.test(toastFn) &&
-     ['top', 'right', 'bottom', 'left'].every(s => new RegExp('env\\(safe-area-inset-' + s).test(importFn)) &&
+     /var box = bankScreen\('bankImport'\);/.test(importFn) && /var box = bankScreen\('bankRecovery'\);/.test(recoveryFn) &&
+     /box\.style\.cssText = /.test(bankScreen) &&
+     ['top', 'right', 'bottom', 'left'].every(s => new RegExp('env\\(safe-area-inset-' + s).test(bankScreen)) &&
      /\.ambient-stage\{width:min\(88vw,1100px\);height:min\(72vh,720px\);height:min\(72dvh,720px\);display:flex\}/.test(shellCode),
      'inline overlays & ambient-stage');
 
