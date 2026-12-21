@@ -747,6 +747,7 @@ function ready() {
   readyPromise = open().then(async d => {
     if (!d) {                       // no database: localStorage, as before
       hydrated = true;
+      takeUp();
       /* mirrorArmed stays false. With no database there is nowhere to keep a
          copy, and arming would turn every save() into a promise chain that
          resolves to nothing. health() reports this rather than leaving the app
@@ -761,8 +762,14 @@ function ready() {
        is what makes its own fallback copies whole and lets the copy be
        retired once a write lands (see landed()). */
     const stamped = fellBack(), whole = wholeCopies();
+    /* EVERY KEY IS READ BEFORE ANY IS MERGED, and from the first merge to the page taking its stores up (takeUp()) nothing
+       is awaited. A write made while a later key was still being read used to land on a key already merged: it put the
+       page's partial copy in place of the merged value, and the flush below wrote that over the database. One stroke, or
+       one note, in that moment replaced all of them. */
+    const reads = Object.create(null);
+    for (const key of MANAGED) reads[key] = await idbRead(d, key);
     for (const key of MANAGED) {
-      const read = await idbRead(d, key);
+      const read = reads[key];
       if (read.failed) { unread[key] = 1; continue; }
       if (key === LOG) {
         logClock = read.clock;
@@ -774,7 +781,7 @@ function ready() {
             deferLog();
             continue;
           }
-          mem[key] = key in dirty ? merge(key, read.value, mem[key]) : read.value;
+          mem[key] = key in dirty ? besideOffline(read.value, mem[key]) : read.value;
           continue;
         }
       }
@@ -788,6 +795,7 @@ function ready() {
       mem[key] = (key in dirty) ? merge(key, stored, mem[key]) : stored;
     }
     hydrated = true;
+    takeUp();
     /* Anything written during hydration is now flushed against the merged
        value rather than the one it was written against. */
     const pending = Object.keys(dirty);
@@ -810,9 +818,31 @@ function ready() {
     return { available: true, migrated, restored };
   }).catch(() => {
     hydrated = true; usable = false;
+    takeUp();
     return { available: false, migrated: [], restored: [] };
   });
   return readyPromise;
+}
+
+/* THE PAGE TAKES ITS STORES UP AS THEY HYDRATE, not when ready() settles. ready() still has writes to finish after the
+   stores have hydrated, and until the page has them its own copies are partial: a note, a chat or a stroke saved in
+   between was a write after hydration, so it was not merged, and the partial copy replaced everything stored. Called once,
+   in the same turn that sets hydrated, so no write can come between. */
+let onHydrated = null;
+function onHydrate(fn) { onHydrated = fn; if (hydrated) takeUp(); }
+function takeUp() {
+  const fn = onHydrated; onHydrated = null;
+  if (fn) { try { fn(); } catch (_) {} }
+}
+
+/* The log when the reader opens the database's beside an offline copy that is kept. Before hydration the page read that
+   copy as its log, so what it wrote then is the copy's rows and the session's. Only the session's go after the
+   database's: the prompt said the copy is kept and not opened, and its rows would come back with the copy later. */
+function besideOffline(stored, written) {
+  const base = Array.isArray(stored) ? stored : [], rows = Array.isArray(written) ? written : [];
+  const copy = lsGet(LOG), kept = new Set((Array.isArray(copy) ? copy : []).map(r => JSON.stringify(r)));
+  const all = base.concat(rows.filter(r => !kept.has(JSON.stringify(r))));
+  return dirtyLogCap && all.length > dirtyLogCap ? all.slice(all.length - dirtyLogCap) : all;
 }
 
 /* Synchronous, always. Before hydration this answers from localStorage, which
@@ -1020,7 +1050,7 @@ function readyOrNull(ms){
   return Promise.race([ready(),new Promise(r=>setTimeout(()=>r(null),ms))]);
 }
 
-root.Store = { logConflict, onLogConflict, ready, get, set, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
+root.Store = { logConflict, onLogConflict, onHydrate, ready, get, set, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
                MANAGED, MIRRORED, MIRROR_PREFIX, DB_NAME, STORE, FALLBACK_KEY, readyOrNull };
 
 })(typeof window !== 'undefined' ? window : this);
