@@ -123,6 +123,14 @@ const FITS = `(sel) => [...document.querySelectorAll(sel)].map(el => {
     await onScreen(page, 'home', { marker: '.hero-h1' });
     await quiet(page);
     const hello = await fits('.hello-x'), home = await wide();
+    const layout = await page.evaluate(() => {
+      const card = document.querySelector('#homeHello [data-action="goStudy"]')?.getBoundingClientRect();
+      const art = document.querySelector('.home-door-labs .hd-art')?.getBoundingClientRect();
+      const title = document.querySelector('.home-door-labs b')?.getBoundingClientRect();
+      return { visible: !!card && card.top >= 0 && card.bottom <= innerHeight && card.height >= 44,
+        clear: !!art && !!title && (!art.width || art.bottom <= title.top) };
+    });
+    ok('at ' + w + ' px the chapter action is visible and Labs clears the trace', layout.visible && layout.clear, JSON.stringify(layout));
     const brain = await page.evaluate(() => {
       const door = document.querySelector('.home-door-mastery'), text = door.querySelector('.hm-text');
       const r = door.getBoundingClientRect(), s = text.getBoundingClientRect();

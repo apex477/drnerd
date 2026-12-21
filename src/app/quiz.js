@@ -200,10 +200,12 @@ function screenHtml(S, LOG, CH_COLORS, kit){
       const col=i===q.ci?'var(--green-ink)':(i===selected?'var(--red-ink)':'var(--muted)');
       if(typeof o.p==='number') pctEl=`<span class="opt-pct" style="color:${col}">${o.p}%</span>`;
     }
+    const verdict=answered && (i===q.ci || i===selected)
+      ? `<span class="opt-verdict">${i===q.ci?(i===selected?'Correct · Your answer':'Correct'):'Your answer'}</span>` : '';
     return `<button class="${cls}" ${answered?'disabled':''} data-idx="${i}" type="button"
       aria-pressed="${answered&&i===selected}" style="--acc:${chColor}">
       <span class="opt-letter">${o.l}</span>
-      <span class="opt-text">${e(o.t)}</span>${pctEl}</button>`;
+      <span class="opt-copy"><span class="opt-text">${e(o.t)}</span>${verdict}</span>${pctEl}</button>`;
   }).join('');
 
   let revealHtml='';
@@ -215,8 +217,8 @@ function screenHtml(S, LOG, CH_COLORS, kit){
       let rowCls='dist-row';
       if(i===q.ci)rowCls+=' correct-row'; else if(i===selected)rowCls+=' wrong-row';
       return `<div class="${rowCls}"><span class="dist-letter">${o.l}</span>
-        <div class="dist-bar-wrap"><div class="dist-bar" style="clip-path:inset(0 ${(100 - Math.max(o.p, 0.6)).toFixed(2)}% 0 0 round 5px)"></div>
-        <span class="dist-pct">${o.p}%</span></div></div>`;
+        <div class="dist-bar-wrap"><div class="dist-bar" style="clip-path:inset(0 ${(100 - Math.max(o.p, 0.6)).toFixed(2)}% 0 0 round 5px)"></div></div>
+        <span class="dist-pct">${o.p}%</span></div>`;
     }).join('');
     revealHtml=`<div class="reveal-card">
       <div class="reveal-header ${ok?'ok':'bad'}" tabindex="-1">

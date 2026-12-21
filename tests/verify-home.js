@@ -745,9 +745,12 @@ onDeath(() => ({ section, checks: passed + failed, errors,
       const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
       const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
       const ratio = (a, b) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
-      const parse = s => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null;
-        const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
-        return { rgb: [p[0], p[1], p[2]], a: p.length > 3 ? p[3] : 1 }; };
+      const parse = s => {
+        const m = /^(rgba?\(|color\(srgb )([^)]+)\)$/.exec(s);
+        if (!m) return null;
+        const p = m[2].trim().split(/[,\s/]+/).filter(Boolean).map(Number);
+        return { rgb: p.slice(0, 3).map(x => m[1] === 'color(srgb ' ? 255 * x : x), a: p.length > 3 ? p[3] : 1 };
+      };
       const over = (fg, bg) => fg.rgb.map((c, i) => Math.round(c * fg.a + bg[i] * (1 - fg.a)));
       const stack = el => { let a = 1, n = el;
         while (n && n !== document.documentElement) { a *= parseFloat(getComputedStyle(n).opacity || '1'); n = n.parentElement; } return a; };
@@ -763,14 +766,18 @@ onDeath(() => ({ section, checks: passed + failed, errors,
         }
         if (!card) { out.push({ theme: t.id, error: 'hint not rendered' }); continue; }
         const pageRaw = parse(getComputedStyle(document.body).backgroundColor);
-        const pageBg = pageRaw && pageRaw.a === 1 ? pageRaw.rgb : [255, 255, 255];
         const cardRaw = parse(getComputedStyle(card).backgroundColor);
-        const cardBg = cardRaw ? over(cardRaw, pageBg) : pageBg;
+        if (!pageRaw || !cardRaw || !card.querySelector('.hello-study')) {
+          out.push({ theme: t.id, error: 'missing chapter action or unreadable background' }); continue;
+        }
+        const cardBg = over(cardRaw, over(pageRaw, [255, 255, 255]));
         let worst = Infinity;
         for (const el of card.querySelectorAll('b,i,button')) {
-          const c = parse(getComputedStyle(el).color);
-          if (!c) continue;
-          worst = Math.min(worst, ratio(over({ rgb: c.rgb, a: c.a * stack(el) }, cardBg), cardBg));
+          const style = getComputedStyle(el), c = parse(style.color), fill = parse(style.backgroundColor);
+          if (!c || !fill) { worst = 0; break; }
+          // A filled action has its own background. Transparent text inherits the card underneath.
+          const bg = over(fill, cardBg);
+          worst = Math.min(worst, ratio(over({ rgb: c.rgb, a: c.a * stack(el) }, bg), bg));
         }
         out.push({ theme: t.id, worst: +worst.toFixed(2) });
       }

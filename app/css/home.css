@@ -944,12 +944,11 @@ body.on-home .ai-fab{backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-f
   #app[data-screen="home"] #homePage0{padding-bottom:max(10px,var(--sab))}
   #app[data-screen="home"] #homePage0 .home-doors{margin-right:104px}
 }
-/* On a phone the Apex orb has a band of its own under the pages, where the tab bar stood, so on arrival it covers no line
-   of them, the pearl's statement included (verify-home); Home then needs no room at its foot for it. */
+/* Only Brain and Labs still need the floating Apex button's clearance. */
 @media(max-width:699px){
   body.on-home .ai-fab{bottom:max(14px,var(--sab))}
-  #app[data-screen="home"] .home-pages{padding-bottom:calc(max(14px,var(--sab)) + 60px)}
-  #app[data-screen="home"] #homePage0{padding-bottom:24px}
+  body:not(.home-dashboard-active) #app[data-screen="home"] .home-pages{padding-bottom:calc(max(14px,var(--sab)) + 60px)}
+  #app[data-screen="home"] #homePage0{padding-bottom:max(24px,var(--sab))}
 }
 .home-doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
 #app[data-screen="home"] #homePage0 .home-doors{grid-column:1/-1}
@@ -1005,7 +1004,20 @@ body.on-home .ai-fab{backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-f
 #app[data-screen="home"] #homePage0 .home-duo>.hello .hello-txt{display:flex;flex-direction:column;gap:8px}
 #app[data-screen="home"] #homePage0 .home-duo>.hello .hello-txt>b{display:block;font-size:var(--t-h4)}
 #app[data-screen="home"] #homePage0 .home-duo>.hello .hello-txt>i{font-size:var(--t-body);line-height:1.55}
-#app[data-screen="home"] #homePage0 .home-duo>.hello .hello-x{align-self:flex-start;margin:8px 0 0;min-height:44px}
+#homePage0 .hello-study{display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;
+  min-height:44px;margin-top:8px;padding:8px 16px;border:0;border-radius:14px;cursor:pointer;
+  background:var(--primary);color:var(--on-primary);font:inherit;font-size:var(--t-meta);font-weight:700}
+#app[data-screen="home"] #homePage0 .home-duo>.hello .hello-x{align-self:flex-start;margin:0;min-height:44px}
+@media(max-width:699px){
+  #app[data-screen="home"] #homePage0 .home-wrap>.hello{margin-bottom:16px}
+  #app[data-screen="home"] #homePage0 .home-duo>.hello{order:-1;padding:16px}
+  #app[data-screen="home"] #homePage0 .home-duo>.hello .hello-ic{display:none}
+  #homePage0 .hello-txt>b{order:-2}
+  #homePage0 .hello-study{order:-1;margin:0}
+}
+@media(min-width:700px) and (orientation:landscape){
+  #app[data-screen="home"] #homePage0 .hero-live.has-medical-heart .hero-inner{max-width:100%}
+}
 /* ── The pearl and the question of the day, side by side (the owner's choice, December 2026) ──
    The duo takes the pearl's place in every layout. Upright on an iPad the two stand side by side; on its side, where
    the pearl's column is tall and narrow, the question sits under the pearl; on a phone each takes its own height.
@@ -1239,6 +1251,11 @@ body.on-home .ai-fab{backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-f
 #homePage0 .home-shortcut-icon .icon{width:22px;height:22px}
 #homePage0 .hd-art{position:absolute;top:12px;left:14px;width:calc(100% - 28px);height:34px;fill:none;stroke:rgba(255,255,255,.9);
   stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+@media(max-width:699px){
+  #homePage0 .hd-art{display:none}
+  #app[data-screen="home"] #homePage0 .home-door-labs,#app[data-screen="home"] #homePage0 .home-door-apex{
+    flex-direction:column;align-items:flex-start;padding:14px;gap:8px}
+}
 #homePage0 .hd-art path{stroke-dasharray:38 62;animation:labTrace 2.8s linear infinite;filter:drop-shadow(0 0 4px rgba(94,234,212,.9))}
 #homePage0 .hd-orb{position:absolute;top:-26px;right:-18px;width:104px;height:104px;border-radius:50%;pointer-events:none;
   background:radial-gradient(circle at 35% 35%,rgba(255,255,255,.85),rgba(196,181,253,.7) 22%,rgba(124,58,237,.35) 55%,transparent 72%);
