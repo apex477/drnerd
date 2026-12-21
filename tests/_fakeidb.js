@@ -16,7 +16,7 @@
  * IDBObjectStore. The browser suites still run against the real thing.
  *
  * NOT A SPEC. It does what store.js uses: open with an upgrade, one object
- * store, put/get/delete, oncomplete/onerror/onabort, abort(). Values are
+ * store, put/get/delete/count, oncomplete/onerror/onabort, abort(). Values are
  * copied with structuredClone on the way in and out, as IndexedDB copies them,
  * so a value the app changes after writing it does not change what was stored.
  * A transaction's writes land only when it completes; one that is aborted
@@ -32,10 +32,16 @@
  *     'hang'    it never finishes by itself; abort() ends it and onabort fires;
  *     'wedge'   it never finishes, and abort() is never answered either: no
  *               event fires at all, as from a backend that has stopped;
+ *     'throw'   it never finishes, and abort() throws, as for a backend that
+ *               has gone away;
  *     a Promise: the transaction runs once that settles (a slow write, held by
- *               the test).
+ *               the test);
+ *     { late: Promise }: as a Promise, but abort() is not answered, so the
+ *               requests are answered after the caller has given up on them.
  *   onRequest({ store, kind, key, value, mode, n }) may return an Error: that
- *     request fails, and its transaction aborts with that error.
+ *     request fails, and its transaction aborts with that error; or 'hang': that
+ *     request is never answered and its transaction never finishes by itself,
+ *     though abort() still ends it.
  * Returns { indexedDB, data, transactions }: `data` is what has landed in the
  * 'kv' store (a Map, key -> value) and `transactions` every one made
  * ({ n, stores, mode, state, aborted, abortCalls }), so a check can read below
@@ -77,11 +83,13 @@ function makeIDB(opts) {
       while (pending.length) {
         const r = pending.shift();
         const err = o.onRequest ? o.onRequest({ store: r.store, kind: r.kind, key: r.key, value: r.value, mode: t.mode, n: t.n }) : null;
+        if (err === 'hang') return;        // never answered: neither the request nor its transaction finishes by itself
         if (err) { r.req.error = err; if (r.req.onerror) r.req.onerror(); finish('abort', err); return; }
         const m = view(r.store);
         if (r.kind === 'put') { m.set(r.key, r.value); r.req.result = r.key; }
         else if (r.kind === 'get') r.req.result = copy(m.get(r.key));
         else if (r.kind === 'delete') m.delete(r.key);
+        else if (r.kind === 'count') r.req.result = m.size;
         if (r.req.onsuccess) r.req.onsuccess();
         if (t.state !== 'active') return;
       }
@@ -101,17 +109,20 @@ function makeIDB(opts) {
         put: (v, key) => ask('put', { value: copy(v), key }, true),
         get: key => ask('get', { key }),
         delete: key => ask('delete', { key }, true),
+        count: () => ask('count', {}),
       };
     };
     t.abort = () => {
       t.abortCalls++;
-      if (t.state !== 'active') throw domError('InvalidStateError');
+      if (t.state !== 'active' || plan === 'throw') throw domError('InvalidStateError');
+      if (plan && plan.late) return;     // unanswered, and the requests are still answered later
       t.state = 'aborting'; t.aborted = true;
       if (plan === 'wedge') return;
       later(() => finish('abort', null));
     };
-    if (plan === 'hang' || plan === 'wedge') return t;
-    if (plan && typeof plan.then === 'function') plan.then(() => later(run), () => later(run));
+    if (plan === 'hang' || plan === 'wedge' || plan === 'throw') return t;
+    if (plan && plan.late) plan.late.then(() => later(run), () => later(run));
+    else if (plan && typeof plan.then === 'function') plan.then(() => later(run), () => later(run));
     else later(run);
     return t;
   }

@@ -23,6 +23,8 @@ const path = require('path');
 const { launch, engineName } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
 const { resolved, settled } = require('./_render.js');
+const { atOrigin } = require('./_origin.js');
+const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com';
 
 const target = process.argv[2];
 if (!target) { console.error('usage: node tests/verify-backup.js <patched.html|url>'); process.exit(1); }
@@ -126,7 +128,7 @@ const restore = `(text) => new Promise((resolve, reject) => {
         Object.defineProperty(window,'TextKit',{value:kit,configurable:true});
       }});
     });
-    await b.route('**/generativelanguage.googleapis.com/**',route=>route.abort());
+    await b.route(u=>atOrigin(u,GEMINI_ORIGIN),route=>route.abort());
     await require('./_apex-sharing').approveMockSharing(b);
     b.on('dialog',d=>d.accept());
     // WebKit's offline emulation also blocks file navigation. Block all
@@ -150,18 +152,19 @@ const restore = `(text) => new Promise((resolve, reject) => {
       buildAI();
     });
     await b.waitForFunction(()=>S.screen==='quiz'&&document.getElementById('aiIn'));
-    await b.evaluate(()=>{
+    await b.evaluate(({src,origin})=>{
+      const atOrigin=new Function('return '+src)();
       window.__isolationProbe={sent:false,leak:document.body.textContent.includes('fixture-A')};
       const real=window.fetch;
       window.fetch=(url,opts)=>{
-        if(!String(url).includes('generativelanguage.googleapis.com'))return real(url,opts);
+        if(!atOrigin(url,origin))return real(url,opts);
         const body=String(opts.body);
         window.__isolationProbe.sent=body.includes('fixture-B');
         window.__isolationProbe.leak=window.__isolationProbe.leak||body.includes('fixture-A');
         return Promise.resolve(new Response('data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}}));
       };
       fire('fixture-B');
-    });
+    },{src:atOrigin.toString(),origin:GEMINI_ORIGIN});
     await b.waitForFunction(()=>!aiBusy);
     const probe=await b.evaluate(()=>window.__isolationProbe);
     ok('the new panel and intercepted Apex request exclude the original marker',probe.sent&&!probe.leak);
@@ -178,6 +181,54 @@ const restore = `(text) => new Promise((resolve, reject) => {
         NOTES[id]?.[0]?.text==='fixture-A'&&INK[id+':0']?.[0]?.p[0]===1&&LOG[0]?.id===id;
     });
     ok('offline return recovers each original record exactly once',recovered==='1,1,1,1,1,1'&&originalMarkers,recovered);
+    await ctx.close();
+  }
+
+  head('two revisions of one bank, each within reach of its anchor, restore each other\'s backups');
+  {
+    /* #745's review: matching is not transitive. Revision A and revision B each
+       change three different sampled stems, so each matches the original (29 of
+       32) and opens its records, but A and B compare as 26 of 32. A backup made
+       at A used to be refused at B as "a different bank". */
+    const ctx=await browser.newContext(), o=await ctx.newPage();
+    if(URL.startsWith('file:'))await ctx.route(/^https?:/,route=>route.abort());
+    await boot(o);
+    const sampled=await o.evaluate(()=>BankSession.seal.samples.map(x=>x[0]));
+    await o.close();
+    const revision=async ids=>{
+      const p=await ctx.newPage();
+      await p.addInitScript(ids=>{
+        Object.defineProperty(window,'TextKit',{configurable:true,set(kit){
+          const repair=kit.repairAnswerMetadata;
+          kit.repairAnswerMetadata=qs=>{ repair(qs); for(const q of qs)if(ids.includes(q.id))q.s=q.s+' (revised)'; };
+          Object.defineProperty(window,'TextKit',{value:kit,configurable:true});
+        }});
+      },ids);
+      p.on('dialog',d=>d.accept());
+      await p.goto(URL);
+      await p.waitForFunction(()=>typeof S!=='undefined'&&typeof Store!=='undefined');
+      await p.evaluate(()=>Store.ready());
+      return p;
+    };
+    const A=await revision(sampled.slice(0,3));
+    const id=sampled[1];
+    const exported=await A.evaluate(async id=>{
+      Store.set(NOTE_KEY,{[id]:[{id:'rev',x:1,y:1,text:'made at revision A',color:'#000'}]});
+      NOTES[id]=[{id:'rev',x:1,y:1,text:'made at revision A',color:'#000'}];
+      if(!await Store.flush())throw new Error('the note was not stored');
+      const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;let blob=null;
+      URL.createObjectURL=b=>{blob=b;return 'blob:stub';};HTMLAnchorElement.prototype.click=function(){};
+      try{ await exportMarkup(); }finally{ URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click; }
+      return blob?await blob.text():null;
+    },id);
+    await A.close();
+    const B=await revision(sampled.slice(3,6));
+    const opened=await B.evaluate(()=>[BankSession.seal.samples.filter((x,i)=>x[1]===BankSession.profile.seal.samples[i][1]).length,BankSession.profile.adopted===true]);
+    ok('(revision B opens the original profile: 29 of 32 samples match its anchor, not adopted)',opened[0]===29&&opened[1]===false,JSON.stringify(opened));
+    await B.evaluate(async id=>{ delete NOTES[id]; Store.set(NOTE_KEY,{}); await Store.flush(); },id);
+    await B.evaluate(({fn,text})=>(new Function('return '+fn)())(text),{fn:restore,text:exported});
+    const after=await B.evaluate(id=>({note:NOTES[id]?.[0]?.text||null,toast:document.getElementById('toast').textContent}),id);
+    ok('a backup exported at revision A restores at revision B',after.note==='made at revision A'&&!/different bank/.test(after.toast),JSON.stringify(after.note)+' '+(/different bank/.test(after.toast)?'(refused as a different bank)':''));
     await ctx.close();
   }
 
@@ -647,6 +698,48 @@ const restore = `(text) => new Promise((resolve, reject) => {
     await context.close();
   }
 
+  head('a database that opens and never says whose it is: the session runs on localStorage');
+  {
+    /* #745's review: the bank identity check is a read-write transaction inside
+       open(), and every managed write waits on it. One WebKit never finished
+       held notes, ink and chats in memory alone. Bounded, it gives up, the
+       connection is closed and the session writes to the bank's localStorage
+       scope, stamped, which the next launch folds in. */
+    const context = await browser.newContext();
+    const p = watch(await context.newPage(), events, 'idb-identity-hangs');
+    const errs = [];
+    p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => {
+      if (sessionStorage.getItem('identity-heals')) return;
+      const real = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (name) {
+        if (!/accsap12\.store$/.test(name)) return real.apply(this, arguments);
+        const never = () => ({});
+        const db = { objectStoreNames: { contains: () => true }, createObjectStore() {}, close() {},
+          transaction: () => ({ abort() {}, objectStore: () => ({ get: never, put: never, delete: never, count: never, openCursor: never }) }) };
+        const req = { result: db };
+        setTimeout(() => req.onsuccess && req.onsuccess(), 0);
+        return req;
+      };
+    });
+    await p.goto(URL, { waitUntil: 'load', timeout: 200000 });
+    await p.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+    const id = await p.evaluate(() => ALL_Q[0].id);
+    await p.evaluate(id => Store.set(NOTE_KEY, { [id]: [{ id: 'held', x: 1, y: 1, text: 'written while the identity was undecided', color: '#000' }] }), id);
+    const r = await p.evaluate(() => Promise.race([Store.ready().then(x => x), new Promise(res => setTimeout(() => res('pending'), 15000))]));
+    ok('Store.ready() settles, without the database', r !== 'pending' && r.available === false, JSON.stringify(r));
+    const flushed = await p.evaluate(() => Promise.race([Store.flush(), new Promise(res => setTimeout(() => res('pending'), 15000))]));
+    ok('the note written while it waited is kept in localStorage', flushed !== 'pending' &&
+      await p.evaluate(() => Object.keys(localStorage).some(k => /accsap12\.notes$/.test(k) && localStorage.getItem(k).includes('identity was undecided'))), String(flushed));
+    await p.evaluate(() => sessionStorage.setItem('identity-heals', '1'));
+    await p.reload({ waitUntil: 'load' });
+    await p.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+    await p.evaluate(() => Store.ready());
+    ok('and it is there after a reload, the database answering again', await p.evaluate(id => (NOTES[id] || []).some(n => /identity was undecided/.test(n.text)), id));
+    ok('no page error', errs.length === 0, errs.slice(0, 2).join(' | '));
+    await context.close();
+  }
+
   head('a database that opens and then stops answering: Export and Import say so');
   {
     const context = await browser.newContext();
@@ -658,8 +751,20 @@ const restore = `(text) => new Promise((resolve, reject) => {
       IDBFactory.prototype.open = function (name) {
         if (name !== 'accsap12.store') return real.apply(this, arguments);
         const never = () => ({});                    // a request whose handlers never fire
+        /* The bank identity check (src/core/store.js identify()) is answered,
+           as an empty database claimed for this bank, so the hang is reached
+           where this section means it: hydration. Unanswered, the identity
+           check gives up and the session runs on localStorage, the next
+           section's case. */
+        let identified = false;
+        const answer = r => { const q = {}; setTimeout(() => { q.result = r; if (q.onsuccess) q.onsuccess(); }, 0); return q; };
+        const identity = () => { const tx = { abort() {} };
+          tx.objectStore = () => ({ get: () => answer(undefined), count: () => answer(0),
+            put: () => { setTimeout(() => tx.oncomplete && tx.oncomplete(), 5); return {}; } });
+          return tx; };
         const db = { objectStoreNames: { contains: () => true }, createObjectStore() {}, close() {},
-          transaction: () => ({ objectStore: () => ({ get: never, put: never, delete: never, openCursor: never }) }) };
+          transaction: (s, mode) => (!identified && mode === 'readwrite' ? (identified = true, identity())
+            : { objectStore: () => ({ get: never, put: never, delete: never, openCursor: never }) }) };
         const req = { result: db };
         setTimeout(() => req.onsuccess && req.onsuccess(), 0);
         return req;
