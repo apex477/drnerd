@@ -13,11 +13,18 @@ newer commit over the folder, read the diff, and change the commit here.
 
 ## Using them on Systole
 
-- Audit the public build only (`npm run build:public`, served from
-  `build/public/`). Never point a skill, Lighthouse, or a hosted scanner at the
-  private build, `dist/`, or the deployed Pages site: their reports and
-  `pwa-review`'s evidence folder copy the page, question text included.
+- Audit the public build only: `npm run build:public`, then
+  `node scripts/serve.js 8080 build/public/dist` (`docs/PUBLIC-APP.md`), and
+  point the audit at `http://localhost:8080/`. `build/public/systole.html` is
+  the unsplit shell, without the PWA's manifest and service worker. Never point
+  a skill, Lighthouse, or a hosted scanner at the private build, `dist/`, or
+  the deployed Pages site: their reports and `pwa-review`'s evidence folder
+  copy the page, question text included.
 - Write evidence and reports to the scratchpad, never into the repository.
+- `pwa-review`'s `--source` mode matches raw text, comments included, and this
+  repository's comments quote the patterns they discuss. Treat a source-mode
+  signal as a lead, never as a pass, until its `file:line` shows it in code
+  (the comment-blind view is `tests/_source.js`).
 - A skill's advice does not override `AGENTS.md`: hover rules stay inside
   `@media (hover:hover)`, CSS newer than the floor needs its listed fallback,
   and a finding becomes a fix only with a check seen to fail.
