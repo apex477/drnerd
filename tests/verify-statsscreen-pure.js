@@ -775,10 +775,10 @@ const figures = (async () => {
     M.paintFigures(D.d, { offline: () => st }); return { w: D.at.fill.style.width, v: D.at.val.textContent, n: D.at.note.textContent, b: D.at.btn.textContent, x: D.at.btn.disabled, all: D.cls['all-here'], bad: D.cls['has-trouble'] }; };
   ok('with no card on the page, it does nothing', run(() => M.paintFigures({ getElementById: () => null }, { offline: () => ({ job: {} }) })) === 'undefined');
   ok('before the count: checking, an empty bar, the invitation, and the button to download',
-     J(paintWith({})) === J({ w: '0%', v: 'checking…', n: 'Pull every figure down once and the bank works with no network at all.', b: 'Download the rest', x: false, all: false, bad: false }), J(paintWith({})));
-  ok('three of eight here: 38%, "3 of 8 figures here"', J(paintWith({ counted: true, have: 3, total: 8 })) === J({ w: '38%', v: '3 of 8 figures here', n: 'Pull every figure down once and the bank works with no network at all.', b: 'Download the rest', x: false, all: false, bad: false }), J(paintWith({ counted: true, have: 3, total: 8 })));
-  ok('all eight: the card says so, the bank works offline, and the button says up to date and cannot be tapped',
-     J(paintWith({ counted: true, have: 8, total: 8 })) === J({ w: '100%', v: 'all 8 figures on this device', n: 'This device has the whole bank. It works with no network at all.', b: 'Up to date', x: true, all: true, bad: false }), J(paintWith({ counted: true, have: 8, total: 8 })));
+     J(paintWith({})) === J({ w: '0%', v: 'checking…', n: 'Download missing figures while connected.', b: 'Download the rest', x: false, all: false, bad: false }), J(paintWith({})));
+  ok('three of eight here: 38%, "3 of 8 figures here"', J(paintWith({ counted: true, have: 3, total: 8 })) === J({ w: '38%', v: '3 of 8 figures here', n: 'Download missing figures while connected.', b: 'Download the rest', x: false, all: false, bad: false }), J(paintWith({ counted: true, have: 3, total: 8 })));
+  ok('all eight: the card confirms only the figures, and the button says up to date and cannot be tapped',
+     J(paintWith({ counted: true, have: 8, total: 8 })) === J({ w: '100%', v: 'all 8 figures on this device', n: 'All figures are saved.', b: 'Up to date', x: true, all: true, bad: false }), J(paintWith({ counted: true, have: 8, total: 8 })));
   ok('every figure here but not yet counted is still checking, and the button still downloads',
      (p => p.v === 'checking…' && p.all === false && p.b === 'Download the rest' && p.x === false)(paintWith({ counted: false, have: 8, total: 8 })), J(paintWith({ counted: false, have: 8, total: 8 })));
   ok('counted with no figures at all is not "all here"', paintWith({ counted: true, have: 0, total: 0 }).all === false && paintWith({ counted: true, have: 0, total: 0 }).v === '0 of 0 figures here', J(paintWith({ counted: true, have: 0, total: 0 })));

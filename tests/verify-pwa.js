@@ -418,12 +418,6 @@ async function heapAfterBoot(page, url) {
     ok('the Worker reads both provider keys from the environment',
        /env\.GEMINI_API_KEY/.test(w) && /env\.ANTHROPIC_API_KEY/.test(w) &&
        !/AIza[0-9A-Za-z_-]{20}|AQ\.[0-9A-Za-z_-]{20}|sk-ant-[0-9A-Za-z_-]{20}/.test(w));
-    const sw = await (await fetch(new URL('sw.js', target).href)).text();
-    /* The model list is a GET, and a cached model list outlives the key that
-       produced it. */
-    ok('and the service worker never caches the API',
-       /pathname\.startsWith\('\/api\/apex\/'\)\s*\)\s*return;/.test(sw.replace(/\s+/g, ' ')) ||
-       /\/api\/apex\//.test(sw), 'bypass present');
   }
 
   head('a sign-in page is never written into a cache');
@@ -440,6 +434,17 @@ async function heapAfterBoot(page, url) {
        the same shape verify-worker.js drives, and there is no way to make a
        local server return a Cloudflare login page anyway. */
     const swSrc = await (await fetch(new URL('sw.js', target).href)).text();
+    const interceptedPath = path => {
+      let intercepted = false;
+      const handlers = {};
+      new Function('self', 'location', 'caches', swSrc)(
+        { addEventListener: (type, fn) => { handlers[type] = fn; } }, { origin: ORIGIN },
+        { open: () => ({ then: () => {} }) });
+      handlers.fetch({ request: { method: 'GET', url: ORIGIN + path }, respondWith() { intercepted = true; } });
+      return intercepted;
+    };
+    ok('the worker handles ordinary shell requests but leaves APIs and sign-in to the network',
+       interceptedPath('/app.js') && !['/api/apex/models', '/api/session', '/cdn-cgi/access/login', '/?signin'].some(interceptedPath));
     const res = (ct, ok = true, type = 'basic') =>
       ({ ok, type, headers: { get: h => (h.toLowerCase() === 'content-type' ? ct : null) } });
     const req = u => ({ url: ORIGIN + u });
@@ -808,11 +813,27 @@ async function heapAfterBoot(page, url) {
     }
   }
 
+  head('offline registration refused');
+  {
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => {
+      navigator.serviceWorker.register = async () => { throw new Error('synthetic refusal'); };
+    });
+    const page = await ctx.newPage();
+    await page.goto(target, { waitUntil: 'load', timeout: 120000 });
+    await booted(page);
+    await page.evaluate(() => homeGo(1,false));
+    await settled(page, () => offlineJob.counted, { label: 'figure survey after refusal' });
+    const note = await page.evaluate(() => document.getElementById('studyOffline')?.textContent || '');
+    ok('a failed registration explains why online study is required', /offline setup failed/i.test(note), note);
+    await ctx.close();
+  }
+
   head('offline, once installed');
   {
     const transport = await originTransport(target);
     const ctx = await browser.newContext({ viewport: { width: 900, height: 1000 } });
-    const page = watch(await ctx.newPage(), events, 'offline', errors);
+    let page = watch(await ctx.newPage(), events, 'offline', errors);
     await page.goto(transport.url, { waitUntil: 'load', timeout: 200000 });
     await booted(page);
     const swReady = await page.evaluate(() =>
@@ -835,7 +856,10 @@ async function heapAfterBoot(page, url) {
     ok('the selected figure decoded and reached Cache Storage before the outage', cached === true);
     transport.cut();
     ok('the origin transport is actually unavailable', await transport.unavailable());
-    await page.reload({ waitUntil: 'load', timeout: 120000 });
+    await page.close();
+    const coldStart = Date.now();
+    page = watch(await ctx.newPage(), events, 'cold offline', errors);
+    await page.goto(transport.url, { waitUntil: 'load', timeout: 120000 });
     const offline = await page.evaluate(() =>
       new Promise(res => {
         const t0 = Date.now();
@@ -845,7 +869,7 @@ async function heapAfterBoot(page, url) {
           requestAnimationFrame(tick);
         })();
       }));
-    ok('the app boots with the network cut off', offline.booted === true, JSON.stringify(offline));
+    ok('the app boots with the network cut off', offline.booted === true, JSON.stringify(offline) + ' · cold reopen ' + (Date.now() - coldStart) + ' ms');
 
     await page.evaluate(id => {
       const q = ALL_Q.find(x => x.id === id);
@@ -999,6 +1023,9 @@ async function heapAfterBoot(page, url) {
        the feature. */
     ok('surveying what is here costs no requests', figReqs === 0, String(figReqs));
 
+    const status = () => page.evaluate(() => document.getElementById('studyOffline')?.textContent || '');
+    ok('the core is saved but missing figures still need a connection', /Questions saved.*figures need/i.test(await status()), await status());
+
     const t0 = Date.now();
     await page.evaluate(() => offlineDownload());
     await page.waitForFunction(() => !offlineJob.busy, null, { timeout: 300000 });
@@ -1007,6 +1034,7 @@ async function heapAfterBoot(page, url) {
       render();
       const c = document.getElementById('offlineCard');
       return { have: offlineJob.have, total: offlineJob.total,
+               status: document.getElementById('studyOffline')?.textContent,
                val: c.querySelector('.off-val').textContent,
                btn: c.querySelector('.off-btn').textContent,
                disabled: c.querySelector('.off-btn').disabled,
@@ -1017,6 +1045,22 @@ async function heapAfterBoot(page, url) {
        `${after.have}/${after.total} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     ok('and the card still says so after a Progress redraw', /^all \d+ figures/.test(after.val) &&
        after.disabled && after.allHere && after.width === '100%', after.val + ' · ' + after.btn);
+
+    ok('the full bank is ready after the cache writes and redraw', after.status === 'Ready for offline study.', after.status);
+    // Remove one entry at a time, keeping the document and controller alive.
+    for (const key of ['icons/icon-192.png', 'index.html', 'app.js', 'content/questions.json']) {
+      const verdict = await page.evaluate(async key => {
+        const name = (await caches.keys()).find(n => n.startsWith(key.startsWith('content/') ? 'accsap-content-' : 'accsap-shell-'));
+        const cache = await caches.open(name), copy = await cache.match(key);
+        if (!copy || !await cache.delete(key)) return '';
+        try {
+          await offlineSurvey();
+          return document.getElementById('studyOffline')?.textContent || '';
+        } finally { await cache.put(key, copy); }
+      }, key);
+      if (key.startsWith('icons/')) ok('missing optional artwork leaves study ready', verdict === 'Ready for offline study.', verdict);
+      else ok('missing ' + key + ' prevents an offline promise', /installation incomplete/i.test(verdict), verdict);
+    }
 
     /* It does not own a cache: it only requests, and the service worker's own
        fetch handler does the storing. So a reload must find them all through

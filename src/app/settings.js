@@ -85,13 +85,15 @@ function settingsDevice(env){
   const e=env.e;
   const box=document.getElementById('settingsDevice');if(!box)return;
   const st=env.buildStamp(), installed=document.documentElement.classList.contains('installed');
-  const kind=navigator.serviceWorker?.controller?(installed?'Home Screen app, offline':'Web app in a browser tab, offline'):(location.protocol==='file:'?'Single file':(installed?'Home Screen app':'Browser tab'));
+  const kind=location.protocol==='file:'?'Single file':(installed?'Home Screen app':'Browser tab');
   const row=(k,v,id)=>`<div><dt>${k}</dt><dd${id?` id="${id}"`:''}>${e(String(v))}</dd></div>`;
   box.innerHTML=row('Systole',st?(st.release?'Release '+st.release:'Build '+st.build):'Development build')+
     (st?row('Build',st.build+' · commit '+st.commit):'')+row('Running as',kind)+
+    (root.studyOffline?row('Offline study',root.studyOffline.note,'settingsOffline'):'')+
     row('Question bank',(env.BANK()&&env.BANK().name?env.BANK().name+' · ':'')+env.TOTAL_Q()+' questions in '+env.CHAPTERS().length+' chapters')+
     row('Storage',env.storageLine())+row('Space used','measuring…','settingsSpace')+
     row('Screen',Math.round(innerWidth)+' × '+Math.round(innerHeight)+' points at '+(devicePixelRatio||1)+'×'+(navigator.onLine===false?' · offline now':''));
+  if(root.studyOffline) root.studyOffline.refresh();
   const mb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.max(0.1,n/1e6).toFixed(1)+' MB';
   const space=document.getElementById('settingsSpace');
   if(navigator.storage?.estimate) navigator.storage.estimate().then(x=>{ if(space?.isConnected) space.textContent=mb(x.usage||0)+' of '+mb(x.quota||0)+' this browser allows'; }).catch(()=>{ if(space) space.textContent='not reported by this browser'; });

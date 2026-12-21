@@ -83,6 +83,55 @@ function makePackage(tmp, name, questions, figs, extras) {
    killed the suite said only "did not report", never which claim broke. */
 const settle = (pg, fn, arg) => pg.waitForFunction(fn, arg === undefined ? null : arg, { timeout: 15000 }).catch(() => null);
 
+/* A routed page cannot exercise the worker. Serve only the sealed public
+   inventory on loopback, then stop the origin before opening a new page. */
+async function offlineImport(browser, out, dist, policy) {
+  const inventory = JSON.parse(fs.readFileSync(path.join(out, 'public-inventory.json')));
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+    '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp' };
+  const server = require('http').createServer((req, res) => {
+    const key = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
+    if (!Object.hasOwn(inventory, key)) return res.writeHead(404).end();
+    res.writeHead(200, { 'Content-Type': types[path.extname(key)] || 'application/octet-stream',
+      'Content-Security-Policy': policy, 'Cache-Control': 'no-cache' });
+    res.end(fs.readFileSync(path.join(dist, key)));
+  });
+  const ctx = await browser.newContext();
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const url = 'http://127.0.0.1:' + server.address().port + '/';
+    const page = await ctx.newPage();
+    await page.goto(url);
+    await page.setInputFiles('#bankFile', path.join(out, 'public-sample-content.zip'));
+    await booted(page);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.close();
+    server.close();
+    server.closeAllConnections();
+    const cold = await ctx.newPage();
+    const start = Date.now();
+    await cold.goto(url);
+    await booted(cold);
+    const elapsed = Date.now() - start;
+    await cold.evaluate(() => openSettings());
+    await settle(cold, () => !document.getElementById('settingsOffline')?.textContent.includes('Checking'));
+    const ready = await cold.evaluate(async () => {
+      const q = ALL_Q.find(q => q.figs?.length);
+      if (!q || IMGS[q.id]?.length !== q.figs.length) return false;
+      const image = new Image();
+      image.src = IMGS[q.id][0];
+      await image.decode();
+      return image.naturalWidth > 0 &&
+        document.getElementById('settingsOffline')?.textContent === 'Ready for offline study.';
+    });
+    ok('an imported bank reopens offline with its figures and verified Settings status', ready, elapsed + ' ms');
+  } finally {
+    server.close();
+    server.closeAllConnections();
+    await ctx.close();
+  }
+}
+
 /* Exercise the real public upload, including the response policy Pages reads.
    Keep both builds under a unique checkout-local directory, away from the
    owner's build/public. The assembler's original synthetic page is private. */
@@ -105,6 +154,7 @@ async function checkHost(browser) {
       verifyOutput(dist);
       const policy = fs.readFileSync(path.join(dist, '_headers'), 'utf8')
         .match(/^\s*Content-Security-Policy: (.+)$/m)[1];
+      if (mode === 'keep') await offlineImport(browser, out, dist, policy);
       const ctx = await browser.newContext({ serviceWorkers: 'block' });
       const pg = await ctx.newPage();
       await pg.route('https://host.test/**', route => {
@@ -228,6 +278,7 @@ async function checkHost(browser) {
     await settle(pp, () => document.getElementById('bankImport'));
     const pubSaid = await pp.evaluate(() => (document.getElementById('bankImport') || {}).textContent || '');
     ok('the public build\'s speaks to anyone: a bank they have the right to use, and no tools/pack-content.js', /right to use/.test(pubSaid) && !/pack-content/.test(pubSaid), pubSaid.slice(0, 160));
+    ok('the first public visit requires a bank for offline study', /offline study requires a bank/i.test(pubSaid));
     await pp.close();
   }
   ok('no request went to content/ at all', contentHits.length === 0, contentHits.join(','));

@@ -383,6 +383,39 @@ const LOADER = `<script>
   var NO_CONTENT = __NO_CONTENT__;
   /* The public build (--public): the import screen speaks to anyone, not to the owner of tools/pack-content.js. */
   var PUBLIC_BUILD = __PUBLIC_BUILD__;
+  // Ask the controller about its own versioned caches. Old workers and
+  // workers replaced during a survey cannot certify this document.
+  var offline = window.studyOffline = {
+    note: 'Checking offline access…',
+    refresh: refreshOffline,
+    show: function(text){
+      offline.note = text;
+      var node = document.getElementById('studyOffline');
+      if(node) node.textContent = text;
+      var settings = document.getElementById('settingsOffline');
+      if(settings) settings.textContent = text;
+    },
+    probe: async function(){
+      if(!navigator.serviceWorker) return { problem: 'Offline study is unavailable in this browser.' };
+      var worker = navigator.serviceWorker.controller;
+      if(!worker) return { problem: offline.failed ? 'Offline setup failed. Reconnect and reload.' :
+        'Offline installation incomplete. Stay online and reopen Systole.' };
+      try{
+        var channel = new MessageChannel();
+        var result = await new Promise(function(resolve){
+          var timer = setTimeout(function(){ resolve(null); }, 3000);
+          channel.port1.onmessage = function(e){ clearTimeout(timer); resolve(e.data); };
+          worker.postMessage({ type: 'study-cache', build: SHELL_BUILD_ID }, [channel.port2]);
+        });
+        if(result && result.cache && worker === navigator.serviceWorker.controller){
+          var cache = await caches.open(result.cache);
+          return { worker: worker, cache: cache, problem: result.core ? '' :
+            'Offline installation incomplete. Reconnect and reload.' };
+        }
+      }catch(_){}finally{ if(channel) channel.port1.close(); }
+      return { problem: 'Offline access could not be verified. Reconnect and reload.' };
+    }
+  };
   if(NO_CONTENT){
     // Own URLs until this attempt wins. A timed-out read may still finish
     // in IndexedDB, but cannot allocate more URLs or install its bank.
@@ -496,6 +529,7 @@ const LOADER = `<script>
       '<div id="bankHelp" style="max-width:30em">' + (PUBLIC_BUILD
         ? 'Systole comes with no questions of its own. Import a question bank you have the right to use: a spreadsheet saved as CSV, a JSON file, or a .zip of either with a figures folder. It stays on this device and is never uploaded.'
         : 'This copy of Systole carries no question bank. Pick the package you made with tools/pack-content.js (systole-content-v1.zip). It stays on this device.') + '</div>' +
+      '<div>Offline study requires a bank. After importing, check offline access in Progress.</div>' +
       '<label style="position:relative;padding:12px 20px;border-radius:12px;background:var(--primary,#187656);color:var(--on-primary,#fff);cursor:pointer">Choose file<input id="bankFile" type="file" accept=".zip,.csv,.tsv,.txt,.json,application/zip,text/csv,text/tab-separated-values,text/plain,application/json" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>' +
       '<div id="bankStatus" aria-live="polite" style="min-height:3em;max-width:100%;overflow-wrap:break-word;overflow-wrap:anywhere;margin-bottom:auto"></div>';
     document.body.appendChild(box);
@@ -661,7 +695,22 @@ const LOADER = `<script>
       try{ if(reloadedLately()) return; }catch(_){ return; }   // no sessionStorage means no loop guard, so do not reload
       location.reload();
     });
-    try{ await navigator.serviceWorker.register('sw.js'); }catch(_){}
+    // Status refreshes must never interfere with takeover or reload suppression.
+    navigator.serviceWorker.addEventListener('controllerchange', function(){
+      offline.show('Checking offline access…');
+      refreshOffline();
+    });
+    window.addEventListener('online', refreshOffline);
+    window.addEventListener('offline', refreshOffline);
+    try{ await navigator.serviceWorker.register('sw.js'); }
+    catch(_){ offline.failed = true; refreshOffline(); }
+  }else{
+    offline.show('Offline study is unavailable in this browser.');
+  }
+  function refreshOffline(){
+    var node = document.getElementById('settingsOffline') || document.getElementById('studyOffline');
+    if(node && !node.closest('[inert]') && typeof StatsScreen !== 'undefined')
+      StatsScreen.survey(STATS_ENV);
   }
 })();
 </script>`;
@@ -1683,6 +1732,20 @@ self.addEventListener('activate', e => {
     .then(ks => Promise.all(ks.filter(k => owned(k) && k !== SHELL && k !== CONTENT).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+self.addEventListener('message', e => {
+  if (!e.data || e.data.type !== 'study-cache' || !e.ports[0]) return;
+  const reply = data => e.ports[0].postMessage(data);
+  if (e.data.build !== BUILD_ID) return reply(null);
+  e.waitUntil((async () => {
+    const essential = ['.', 'index.html', 'app.js'${NO_CONTENT ? '' : ", 'content/questions.json'"}];
+    const saved = await Promise.all(essential.map(async path => {
+      const req = new Request(path);
+      const res = await caches.match(req, { cacheName: isContent(path) ? CONTENT : SHELL });
+      return keepable(req, res);
+    }));
+    reply({ core: saved.every(Boolean), cache: CONTENT });
+  })().catch(() => reply(null)));
+});
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -1692,7 +1755,7 @@ self.addEventListener('fetch', e => {
   /* The API is never cached and never intercepted. Non-GET already falls
      through above, but the model list is a GET, and a cached model list would
      outlive the key that produced it. */
-  if (url.pathname.startsWith('/api/apex/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/cdn-cgi/access/')) return;
 
   /* SIGNING IN AGAIN GOES TO THE NETWORK. Every launch is answered from the
      cache, so once the Access session lapses (24 hours) Access never sees a

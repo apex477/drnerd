@@ -319,6 +319,7 @@ function screenHtml(S, LOG, CHAPTERS, CH_COLORS, kit){
       <div class="stat-tile"><div class="st-v">${acc}%</div><div class="st-l">accuracy</div></div>
       <div class="stat-tile"><div class="st-v">${dueN}</div><div class="st-l">due now</div></div>
     </div>
+    ${root.studyOffline?`<p class="off-note" role="status" id="studyOffline">${e(root.studyOffline.note)}</p>`:''}
     ${offlineCapable()?`<div class="off-card" id="offlineCard">
       <div class="off-head">
         <span class="off-tag">${icon('image','icon-sm')} On this device</span>
@@ -326,7 +327,7 @@ function screenHtml(S, LOG, CHAPTERS, CH_COLORS, kit){
       </div>
       <div class="off-track"><span class="off-fill" style="width:0%"></span></div>
       <div class="off-foot">
-        <span class="off-note">Pull every figure down once and the bank works with no network at all.</span>
+        <span class="off-note">Download missing figures while connected.</span>
         <button class="off-btn" data-action="offlineButton">Download the rest</button>
       </div>
     </div>`:''}
@@ -386,6 +387,8 @@ function survey(env){
      Here rather than in mountHero because this is where the card is now. */
   if(env.capable()&&!env.busy()){
     env.later(function(){ env.survey(); });
+  }else if(root.studyOffline && !env.busy()){
+    env.later(checkImported);
   }
 }
 function confirmBackup(env){
@@ -500,21 +503,49 @@ function figures(imgs){
   return out;
 }
 
-/* caches.match() with no cache named searches every cache the origin has, so
-   this asks the same question the worker's fetch handler asks, without needing
-   to know what the worker called its cache. */
+// Only the controlling worker knows which content cache survives activation.
+// A matching URL in another app's cache cannot make this bank available.
+async function inspectOffline(){
+  const status=root.studyOffline;
+  if(!status) return null;
+  status.show('Checking offline access…');
+  const result=await status.probe();
+  if(!root.ALL_Q || !root.ALL_Q.length) result.problem='Offline study requires a bank.';
+  return result;
+}
+function reportOffline(result,complete){
+  if(!result) return;
+  const controlled=result.worker && result.worker===root.navigator.serviceWorker.controller;
+  root.studyOffline.show(result.problem || (!controlled?'Offline installation incomplete. Reopen Systole.'
+    :complete?'Ready for offline study.':'Questions saved. Some figures need a connection.'));
+}
+async function checkImported(){
+  const result=await inspectOffline();
+  // BankStore loads the bank and its blobs in one IndexedDB transaction.
+  const complete=root.SPLIT_BUILD===false && root.ALL_Q.every(q=>
+    !q.figs || !q.figs.length || (root.IMGS[q.id]||[]).length===q.figs.length);
+  reportOffline(result,complete);
+}
+function storedFigure(env,result,url){
+  if(!result) return env.match(url);
+  return result.cache ? result.cache.match(url) : Promise.resolve(null);
+}
 async function countFigures(env){
   const O=env.offline();
   if(!env.capable()) return O.job;
   const urls=env.figures();
   O.job.total=urls.length;
+  const job=O.job;
+  const result=root.studyOffline ? await inspectOffline() : null;
   let have=0;
   for(let i=0;i<urls.length;i+=24){
     const batch=urls.slice(i,i+24);
     const hits=await Promise.all(batch.map(u=>
-      env.match(u).then(r=>env.isImage(r)).catch(()=>false)));
+      storedFigure(env,result,u).then(r=>env.isImage(r)).catch(()=>false)));
     have+=hits.filter(Boolean).length;
   }
+  if(job!==O.job) return O.job;
+  reportOffline(result,have===urls.length);
   O.job.have=have; O.job.counted=true;
   env.paint();
   return O.job;
@@ -527,8 +558,9 @@ async function download(env){
   const urls=env.figures();
   O.job={have:O.job.have,total:urls.length,bad:0,busy:true,stop:false,counted:true};
   env.paint();
+  const result=root.studyOffline ? await inspectOffline() : null;
   const todo=[];
-  for(const u of urls) if(!env.isImage(await env.match(u).catch(()=>null))) todo.push(u);
+  for(const u of urls) if(!env.isImage(await storedFigure(env,result,u).catch(()=>null))) todo.push(u);
   O.job.have=urls.length-todo.length;
   let i=0;
   async function worker(){
@@ -549,6 +581,8 @@ async function download(env){
     }
   }
   await Promise.all([worker(),worker(),worker(),worker(),worker(),worker()]);
+  // Receiving a response does not prove the worker could store it.
+  if(root.studyOffline) await countFigures(env);
   O.job.busy=false; O.job.stop=false;
   env.paint();
 }
@@ -571,8 +605,9 @@ function paintFigures(doc, env){
   const note=card.querySelector('.off-note');
   if(note) note.textContent=O.job.bad
     ?`${O.job.bad} did not come back as an image — if this is behind a sign-in, open it in a browser tab, sign in again, and retry.`
-    :done?'This device has the whole bank. It works with no network at all.'
-    :'Pull every figure down once and the bank works with no network at all.';
+    :O.job.counted&&!O.job.total?'This bank has no figures.'
+    :done?'All figures are saved.'
+    :'Download missing figures while connected.';
   card.classList.toggle('has-trouble',O.job.bad>0);
   const btn=card.querySelector('.off-btn');
   if(btn){
