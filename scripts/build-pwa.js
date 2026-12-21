@@ -1887,13 +1887,13 @@ try {
     encoding: 'utf8',
     env: { ...process.env, SYSTOLE_ICONS_OUT: path.join(DIST, 'icons'), NODE_PATH: [process.env.NODE_PATH, globalRoot].filter(Boolean).join(path.delimiter) },
   });
-  const made = fs.existsSync(path.join(DIST, 'icons', 'icon-192.png'));
-  console.log(made ? '\n  icons                generated'
-                   : '\n  icons                NOT generated — run: node scripts/make-icons.js\n' +
-                     '                       (the app still works offline; the install icon will be missing)');
-  if (!made && r.stderr) console.log('    ' + r.stderr.split('\n')[0]);
+  require('./icon-output').checkIcons(DIST, manifest.icons, r);
+  console.log('\n  icons                generated');
 } catch (err) {
-  console.log('\n  icons                skipped (' + err.message.split('\n')[0] + ')');
+  // A public upload promises every declared icon. Stop at the failed step,
+  // before a partial set can be mistaken for an inventory mismatch.
+  if (PUBLIC) throw err;
+  console.log('\n  icons                NOT generated (' + err.message.split('\n')[0] + ') — run: node scripts/make-icons.js');
 }
 
 /* The public builder receives the intended paths through a separate pipe.

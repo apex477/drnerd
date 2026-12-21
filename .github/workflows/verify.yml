@@ -279,7 +279,7 @@ jobs:
         run: node tests/verify-selftest-pure.js
       - name: an expired sign-in's HTML page is told from data, the sign-in probe from the manifest it asked for, and a figure from anything that is not an ok image, and the Claude adapter's check throws only on the sign-in page, and the sign-in bar asked at most every thirty seconds, online, and shown once (20 checks)
         run: node tests/verify-accessgate-pure.js
-      - name: the public build - no Worker, a header policy, no bank, figures or notes, the public and code-only flags, and build-pwa refusing --public without its own folders or an --out it would empty that is not a build folder (42 checks)
+      - name: the public build - no Worker, a header policy, no bank, figures or notes, the public and code-only flags, and build-pwa refusing --public without its own folders or an --out it would empty that is not a build folder (64 checks)
         run: node tests/verify-public-pure.js
       - name: Android Digital Asset Links and the Bubblewrap manifest from the public build (6 checks)
         run: node tests/verify-assetlinks-pure.js

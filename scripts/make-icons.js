@@ -16,7 +16,6 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require('playwright');
 
 /* SYSTOLE_ICONS_OUT: where build-pwa.js is writing, when that is not dist/ (--out, as the public build does). */
 const OUT = process.env.SYSTOLE_ICONS_OUT || path.join(__dirname, '..', 'dist', 'icons');
@@ -60,17 +59,26 @@ const JOBS = [
 ];
 
 (async () => {
-  fs.mkdirSync(OUT, { recursive: true });
+  const { chromium } = require('playwright');
   const browser = await chromium.launch();
-  for (const j of JOBS) {
-    const page = await browser.newPage({ viewport: { width: j.size, height: j.size } });
-    await page.setContent(
-      `<style>html,body{margin:0;padding:0;background:transparent}</style>${svg(j.size, j.scale, j.rounded)}`,
-      { waitUntil: 'load' });
-    await page.screenshot({ path: path.join(OUT, j.file), omitBackground: true });
-    await page.close();
-    console.log(`  ✓ ${j.file}  ${j.size}×${j.size}  ${(fs.statSync(path.join(OUT, j.file)).size / 1024).toFixed(1)} KB`);
+  const images = [];
+  try {
+    const page = await browser.newPage();
+    for (const j of JOBS) {
+      await page.setViewportSize({ width: j.size, height: j.size });
+      await page.setContent(
+        `<style>html,body{margin:0;padding:0;background:transparent}</style>${svg(j.size, j.scale, j.rounded)}`,
+        { waitUntil: 'load' });
+      images.push(await page.screenshot({ omitBackground: true }));
+    }
+  } finally {
+    await browser.close();
   }
-  await browser.close();
+  // A failed screenshot must not leave a partial set in the upload.
+  fs.mkdirSync(OUT, { recursive: true });
+  JOBS.forEach((j, i) => {
+    fs.writeFileSync(path.join(OUT, j.file), images[i]);
+    console.log(`  ✓ ${j.file}  ${j.size}×${j.size}  ${(images[i].length / 1024).toFixed(1)} KB`);
+  });
   console.log(`\nwritten to ${OUT}`);
 })();

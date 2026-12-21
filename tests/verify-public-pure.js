@@ -127,6 +127,54 @@ head('a folder is the public build, or says why not');
   ok('a loader that fetches a bank is named', says(full, /NO_CONTENT is not true/), full.join('; '));
 }
 
+head('what the public build can report about its generated icons');
+{
+  const { checkIcons } = require('../scripts/icon-output.js');
+  const dist = path.join(TMP, 'render');
+  const icons = ICONS.map(src => ({ src }));
+  const problem = result => {
+    try { checkIcons(dist, icons, result); return ''; }
+    catch (e) { return e.message; }
+  };
+  put(ICONS[0])(dist);
+  ok('the first icon alone is not a complete set even after a clean exit',
+     problem({ status: 0 }).includes(ICONS[1]));
+  put(ICONS[1])(dist);
+  put(ICONS[2], '')(dist);
+  ok('an empty final icon is named', problem({ status: 0 }).includes(ICONS[2]));
+  put(ICONS[2])(dist);
+  ok('all declared icons and a clean exit are accepted', !problem({ status: 0 }));
+  const failed = problem({ status: 7, stderr: 'private-marker' });
+  ok('a failed renderer reports its exit status without echoing its output',
+     failed.includes('exit 7') && !failed.includes('private-marker'));
+  ok('a killed renderer reports its signal', problem({ status: null, signal: 'SIGKILL' }).includes('SIGKILL'));
+
+  // Stop a real invocation of the drawing script at its second screenshot.
+  // The stand-in honours both an in-memory screenshot and a direct file write.
+  const script = path.join(TMP, 'make-icons.js');
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'make-icons.js'), script);
+  put('node_modules/playwright/index.js', `
+    let count = 0;
+    const page = {
+      setContent() {}, setViewportSize() {}, close() {},
+      screenshot({ path }) {
+        if (++count === 2) throw new Error('second screenshot failed');
+        const bytes = Buffer.from('fixture');
+        if (path) require('fs').writeFileSync(path, bytes);
+        return bytes;
+      }
+    };
+    exports.chromium = { launch: () => ({ newPage: () => page, close() {} }) };
+  `)(TMP);
+  const out = path.join(TMP, 'interrupted');
+  const render = spawnSync(process.execPath, [script], {
+    encoding: 'utf8', env: { ...process.env, SYSTOLE_ICONS_OUT: out }
+  });
+  ok('a second screenshot failure leaves no partial upload',
+     render.status === 1 && render.stderr.includes('second screenshot failed') &&
+     (!fs.existsSync(out) || fs.readdirSync(out).length === 0));
+}
+
 head('build-pwa.js keeps a public build away from the private one');
 {
   const pwa = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-pwa.js'), path.join(TMP, 'none.html'), ...args], { cwd: ROOT, encoding: 'utf8' });
