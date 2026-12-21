@@ -144,9 +144,9 @@ function settingsApex(env,p=env.AI().provider){
     box.innerHTML=env.setupHtml(p)+'<button type="button" class="btn" data-action="settingsMemory">Apex memory</button>';
     env.bindSetup(box,()=>settingsProvider,env.settingsApex,()=>env.settingsApex(env.AI().provider),true); return;
   }
-  box.innerHTML=env.setupHtml(p)+`<p role="status" id="apexKeyStatus">${env.AI()[p].key?'A personal key is saved on this device.':p==='gemini'&&env.apexHosted()?'Using the site connection.':'No personal key saved.'}</p>
+  box.innerHTML=env.setupHtml(p)+`<p role="status" id="apexKeyStatus">${env.AI()[p].key?(env.AI()[p].remember===true?'A personal key is saved on this device.'+(env.AI()[p].rememberedBy==='migration'?' It was saved before keys were kept for one session by default; remove it and connect again to keep it for a session only.':''):'A personal key is kept for this session only, and forgotten when the app closes.'):p==='gemini'&&env.apexHosted()?'Using the site connection.':'No personal key saved.'}</p>
     <button type="button" class="btn" id="removeApexKey">Remove saved key</button>
-    <div id="removeApexConfirm" hidden><p>Remove this provider's saved key from this device?</p>
+    <div id="removeApexConfirm" hidden><p>Remove this provider's key from this device and this session?</p>
       <button type="button" class="btn" id="confirmRemoveApexKey">Remove key</button>
       <button type="button" class="btn" id="cancelRemoveApexKey">Cancel</button></div>
     <button type="button" class="btn" data-action="settingsMemory">Apex memory</button>`;
@@ -157,17 +157,19 @@ function settingsApex(env,p=env.AI().provider){
   cancel.onclick=()=>{confirmation.hidden=true;remove.focus();};
   box.querySelector('#confirmRemoveApexKey').onclick=()=>{
     // Keep the active connection until the device confirms the new setting.
-    const ai=env.AI(),cfg=env.AI_CFG(),next={...ai,[p]:{...ai[p],key:''}};
+    const ai=env.AI(),cfg=env.AI_CFG(),next={...ai,[p]:{...ai[p],key:'',remember:false}};
+    delete next[p].rememberedBy;
     let removed=false;
     try{
-      removed=env.saveJSON(cfg,next)&&JSON.parse(localStorage.getItem(cfg))?.[p]?.key==='';
+      /* Read back from both stores (src/core/aikeys.js): removed only when neither holds the key. */
+      removed=env.saveJSON(cfg,next)&&JSON.parse(localStorage.getItem(cfg))?.[p]?.key===''&&env.apexKeyGone(p);
     }catch(_){}
     if(!removed){
       box.querySelector('#apexKeyStatus').textContent='Could not confirm key removal. Your connection is unchanged for this session. Check device storage and try again.';
       return;
     }
     env.APEX_SHARING().revoke();
-    ai[p].key='';env.settingsApex(p);
+    ai[p].key='';ai[p].remember=false;delete ai[p].rememberedBy;env.settingsApex(p);
     document.getElementById('removeApexKey')?.focus();
   };
 }

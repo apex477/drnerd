@@ -183,6 +183,9 @@ jobs:
       - if: ${{ !cancelled() && contains(steps.shard.outputs.suites, ',verify-settings,') }}
         name: unified Settings preserves reading preferences, credentials and drafts (26 checks)
         run: node tests/verify-settings.js build/synthetic/systole.html
+      - if: ${{ !cancelled() && contains(steps.shard.outputs.suites, ',verify-aikeys,') }}
+        name: a key kept for this session unless Remember is ticked, an older saved key kept as migrated, Remove leaving it nowhere, and no key in an exported backup (17 checks)
+        run: node tests/verify-aikeys.js build/synthetic/systole.html
       - if: ${{ !cancelled() && contains(steps.shard.outputs.suites, ',verify-topicrunscreen,') }}
         name: the Topic runs card asks three to five questions about one thing, in one chapter, each holding the words it says they share, from what you missed (13 checks)
         run: node tests/verify-topicrunscreen.js build/synthetic/systole.html

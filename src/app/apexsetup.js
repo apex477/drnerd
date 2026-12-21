@@ -100,6 +100,8 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
   btn.onclick=async()=>{
     const p=provider(), name=(env.PROVIDERS().find(x=>x[0]===p)||['',p])[1];
     const k=env.cleanKey(inp.value);
+    /* Remembered only when asked (src/core/aikeys.js): an unticked box keeps the key for this session alone. */
+    const rememberBox=find('aiRemember'), remember=!!(k&&rememberBox&&rememberBox.checked);
     if(!k&&noRelay()){ keyMsg('Paste your key first.','warn'); return; }
     const validPrefixes=[].concat(env.KEY_PREFIX()[p]);
     if(k&&!validPrefixes.some(pfx=>k.startsWith(pfx))){
@@ -133,7 +135,7 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
         if(!have) model=d.pickDefault(found.models);
         if(env.aiAbort()) env.aiAbort().abort();
         env.APEX_SHARING().revoke();
-        env.AI().provider=p; env.AI()[p]=k?{key:k,model}:{key:'',model,tiers:env.ApexWire().gemini.tiers(found.models,model)}; env.saveJSON(env.AI_CFG(),env.AI());
+        env.AI().provider=p; env.AI()[p]=k?{key:k,model,remember}:{key:'',model,tiers:env.ApexWire().gemini.tiers(found.models,model)}; env.saveJSON(env.AI_CFG(),env.AI());
         const label=(found.models.find(m=>m[0]===model)||[model,model])[1];
         keyMsg('Connected — '+env.e(label)
               +(have?'':' <span class="err-raw">(the model you picked is not on this key)</span>'),'good');
@@ -144,7 +146,7 @@ function bind(env, root=document, provider=()=>env.AI().provider, switched=env.s
       if(!r.ok){ keyMsg(await env.apiError(r,p),'bad'); btn.disabled=false; btn.textContent='Connect'; return; }
       if(detachCancels&&!btn.isConnected)return;
       env.APEX_SHARING().revoke();
-      env.AI().provider=p; env.AI()[p]={key:k,model}; env.saveJSON(env.AI_CFG(),env.AI());
+      env.AI().provider=p; env.AI()[p]={key:k,model,remember}; env.saveJSON(env.AI_CFG(),env.AI());
       keyMsg('Connected','good');
       setTimeout(()=>{if(!detachCancels||btn.isConnected)connected();},450);
     }catch(err){
@@ -177,15 +179,16 @@ function html(env, p=env.AI().provider){
         spellcheck="false" autocapitalize="off" inputmode="text" value="${e(active.key)}">
       <button class="key-paste" id="aiPaste" title="Paste from clipboard">${icon("clipboard","icon-sm")}</button>
     </div>
+    <label class="key-remember"><input type="checkbox" id="aiRemember"${active.remember===true?' checked':''}> Remember this key on this device</label>
     <button type="button" class="btn" id="aiKeyVisibility" aria-pressed="false">Show key</button>
     <div id="keyMsg" class="key-msg" role="status"></div>
-    <p>Active connection: ${active.key?'This device’s saved key':onSite?'Hosted key':'No key configured'} · ${e(active.model||'No model selected')}</p>
+    <p>Active connection: ${active.key?(active.remember===true?'This device’s saved key':'This session’s key'):onSite?'Hosted key':'No key configured'} · ${e(active.model||'No model selected')}</p>
     <button type="button" class="btn" id="aiTestGeneration">Test saved connection</button>
     <p class="note">Sends a small test prompt using the saved model. Uses API allowance; your notes and questions are not included.</p>
     <p id="aiTestResult" role="status">Generation has not been tested here.</p>
     <select id="aiModel" aria-label="Model">${models.map(m=>`<option value="${e(m[0])}"${active.model===m[0]?' selected':''}>${e(m[1])}</option>`).join('')}</select>
     <button class="btn btn-next" id="aiSave" style="width:100%;margin-top:10px">Connect</button>
-    <div class="note" id="setupNote">${meta[3]} Stored only in this device's storage, sent only to the provider you picked, never written into this file.</div>
+    <div class="note" id="setupNote">${meta[3]} Kept for this session only and forgotten when the app closes, unless you tick Remember; sent only to the provider you picked, never written into this file.</div>
   </div>`;
 }
 

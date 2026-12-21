@@ -89,7 +89,10 @@ for (const failure of ['refused', 'stale', 'unreadable']) {
   const box = w.els.settingsApex = el('settingsApex');
   box.q = Object.fromEntries(['removeApexKey', 'removeApexConfirm', 'cancelRemoveApexKey', 'confirmRemoveApexKey', 'apexKeyStatus'].map(k => ['#' + k, el(k)]));
   let retry = false, redraws = 0;
-  const env = envFor({ AI: () => ai, settingsApex: () => { redraws++; }, saveJSON: (k, value) => {
+  /* The key read back from both stores (roadmap T05): the stored settings here, and a session copy the suite holds. */
+  const session = { gemini: 'marker' };
+  const env = envFor({ AI: () => ai, settingsApex: () => { redraws++; }, apexKeyGone: p => !(JSON.parse(w.store.CFG || '{}')[p] || {}).key && !session[p], saveJSON: (k, value) => {
+    if (retry && !value.gemini.key) delete session.gemini;
     if (!retry && failure === 'refused') return false;
     if (retry || failure !== 'stale') w.store[k] = J(value);
     extra.throws = !retry && failure === 'unreadable';
@@ -106,6 +109,18 @@ for (const failure of ['refused', 'stale', 'unreadable']) {
   remove();
   ok(failure + ' storage can be retried without losing model or provider',
     redraws === 1 && ai.gemini.key === '' && ai.gemini.model === 'chosen' && ai.provider === 'gemini' && w.store.CFG === J(ai));
+}
+{
+  /* The settings were written without the key, but this session's copy is still there: not removed, and said so. */
+  const ai = { provider: 'gemini', gemini: { key: 'marker', model: 'chosen' } };
+  const w = world({ CFG: J(ai) }, {});
+  const box = w.els.settingsApex = el('settingsApex');
+  box.q = Object.fromEntries(['removeApexKey', 'removeApexConfirm', 'cancelRemoveApexKey', 'confirmRemoveApexKey', 'apexKeyStatus'].map(k => ['#' + k, el(k)]));
+  let redraws = 0;
+  const env = envFor({ AI: () => ai, settingsApex: () => { redraws++; }, apexKeyGone: () => false, saveJSON: (k, value) => { w.store[k] = J(value); return true; } });
+  w.M.settingsApex(env);
+  box.q['#confirmRemoveApexKey'].onclick();
+  ok('a key still held for the session is not called removed', !redraws && ai.gemini.key === 'marker' && /could not confirm/i.test(box.q['#apexKeyStatus'].textContent || ''));
 }
 
 head('the text-size and reading-width rows');

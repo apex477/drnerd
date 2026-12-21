@@ -10,7 +10,8 @@
      state(boot)              S as a launch builds it from the record load() read
      load(env)                the record read at launch: the strangers kept, the version noted, a newer one said
      save(S, env)             the whole record written at once, unless the page is restoring or about to reload
-     write(k, v, env)         any store written (saveJSON): said when it fails, seen only when it lands
+     write(k, v, env)         any store written (saveJSON): said when it fails, seen only when it lands; the Apex
+                              settings without the keys kept for this session (src/core/aikeys.js)
      adopt(S, text, env)      another window's record taken, by the rules a restore follows
 
    THE PAGE KEEPS ITS NAMES AND ITS STATE. S is still the page's `const S`, the same object every ENV's
@@ -108,6 +109,12 @@ function load(env){try{
 }catch(_){env.foreign={};env.version=SCHEMA_VERSION;return{};}}
 
 function write(k,v,env){
+  /* The Apex settings go out with every key not remembered taken off and kept for this session (src/core/aikeys.js, roadmap
+     T05). Without AiKeys in the page, nothing is written rather than a key written in full. */
+  if(k==='accsap12.ai'&&v&&typeof v==='object'){
+    const A=root.AiKeys; if(!A){ env.warn(); return false; }
+    A.keepSession(v,A.session()); v=A.forStorage(v);
+  }
   const saved=env.store().set(k,v);
   if(!saved) env.warn();
   /* Only the bytes this save wrote are seen. Another window may have replaced them before a read-back. */

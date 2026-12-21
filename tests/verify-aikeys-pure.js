@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+'use strict';
+/*
+ * Where a personal API key is kept (roadmap T05), in bare Node.
+ *
+ *   node tests/verify-aikeys-pure.js
+ *
+ * src/core/aikeys.js over stand-in stores, and its wiring, read with comments
+ * blanked (tests/_source.js) and run: every write of accsap12.ai, which is
+ * Progress.write, goes through keepSession() and forStorage() or is refused,
+ * and the settings are read through load(). tests/verify-aikeys.js holds the same in
+ * the real app. Every key here is invented.
+ */
+const fs = require('fs');
+const path = require('path');
+const { blankComments } = require('./_source.js');
+const { AiKeys } = require('../src/core/aikeys.js');
+
+let passed = 0, failed = 0;
+const ok = (label, cond, detail = '') => {
+  cond ? passed++ : failed++;
+  console.log((cond ? '  PASS  ' : '  FAIL  ') + label + (detail ? '  → ' + detail : ''));
+};
+const head = t => console.log('\n── ' + t + ' ──');
+const store = (refuse) => {
+  const m = new Map();
+  return { m, getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => { if (refuse) throw new Error('refused'); m.set(k, String(v)); }, removeItem: k => m.delete(k) };
+};
+
+head('what reaches each store');
+{
+  const ai = { provider: 'gemini', gemini: { key: 'AIzaS', model: 'm' }, other: { key: 'sk-R', model: 'x', remember: true }, claude: { models: {} } };
+  const out = AiKeys.forStorage(ai);
+  ok('a key not remembered is blank in what localStorage gets', out.gemini.key === '' && out.gemini.model === 'm');
+  ok('a remembered key is kept', out.other.key === 'sk-R');
+  ok('the settings in use are not changed', ai.gemini.key === 'AIzaS');
+  ok('a slot with no key is left as it is', JSON.stringify(out.claude) === '{"models":{}}');
+  const s = store();
+  ok('the session store gets the keys not remembered, and only those', AiKeys.keepSession(ai, s) && s.getItem(AiKeys.SESSION_KEY) === '{"gemini":"AIzaS"}');
+  ai.gemini.key = '';
+  AiKeys.keepSession(ai, s);
+  ok('and none once there are none', s.getItem(AiKeys.SESSION_KEY) === null);
+  ok('a session store that refuses says so', AiKeys.keepSession({ gemini: { key: 'k' } }, store(true)) === false);
+}
+
+head('the settings read at launch');
+{
+  const s = store();
+  s.setItem(AiKeys.SESSION_KEY, '{"gemini":"AIzaS"}');
+  const a = AiKeys.load({ provider: 'gemini', gemini: { key: '', model: 'm', remember: false } }, s);
+  ok('this session\'s key is put back', a.ai.gemini.key === 'AIzaS' && !a.migrated);
+  const b = AiKeys.load({ gemini: { key: '', model: 'm' } }, store());
+  ok('a new session has none', b.ai.gemini.key === '');
+  const c = AiKeys.load({ gemini: { key: 'AIzaOLD', model: 'm' } }, store());
+  ok('a key saved before this choice existed is kept, remembered by migration', c.migrated && c.ai.gemini.key === 'AIzaOLD' && c.ai.gemini.remember === true && c.ai.gemini.rememberedBy === 'migration');
+  const d = AiKeys.load({ gemini: { key: 'AIzaKEPT', model: 'm', remember: true } }, s);
+  ok('a remembered key is not replaced by a session one', d.ai.gemini.key === 'AIzaKEPT' && !d.migrated);
+  const bad = store(); bad.setItem(AiKeys.SESSION_KEY, '{not json');
+  ok('an unreadable session copy is no key, not a throw', AiKeys.load({ gemini: { key: '' } }, bad).ai.gemini.key === '');
+  ok('where a key is: the device, the session or none', AiKeys.where(d.ai, 'gemini') === 'device' && AiKeys.where(a.ai, 'gemini') === 'session' && AiKeys.where(b.ai, 'gemini') === 'none');
+}
+
+head('removal, read back');
+{
+  const local = store(), session = store();
+  local.setItem(AiKeys.CFG_KEY, JSON.stringify({ gemini: { key: '', model: 'm' } }));
+  ok('in neither store: gone', AiKeys.gone('gemini', local, session));
+  session.setItem(AiKeys.SESSION_KEY, '{"gemini":"AIzaS"}');
+  ok('still in the session: not gone', !AiKeys.gone('gemini', local, session));
+  session.removeItem(AiKeys.SESSION_KEY);
+  local.setItem(AiKeys.CFG_KEY, JSON.stringify({ gemini: { key: 'AIzaR', remember: true } }));
+  ok('still on the device: not gone', !AiKeys.gone('gemini', local, session));
+  local.setItem(AiKeys.CFG_KEY, '{not json');
+  ok('a device copy that cannot be read is not called gone', !AiKeys.gone('gemini', local, session));
+}
+
+head('the page writes and reads the settings only through it');
+{
+  const page = blankComments(fs.readFileSync(path.join(__dirname, '..', 'app', 'systole.html'), 'utf8'));
+  const prog = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'progress.js'), 'utf8'));
+  const write = (prog.match(/function write\(k,v,env\)\{[\s\S]*?\n\}/) || [''])[0];
+  ok('Progress.write, the page\'s saveJSON, hands accsap12.ai to keepSession and writes forStorage\'s copy',
+    /if\(k==='accsap12\.ai'&&v&&typeof v==='object'\)\{[\s\S]*?A\.keepSession\(v,A\.session\(\)\); v=A\.forStorage\(v\);[\s\S]*?\}\s*const saved=env\.store\(\)\.set\(k,v\);/.test(write), write.slice(0, 160));
+  ok('and, without AiKeys in the page, writes nothing', /const A=root\.AiKeys; if\(!A\)\{ env\.warn\(\); return false; \}/.test(write));
+  ok('saveJSON is that write', /\nfunction saveJSON\(k,v\)\{ return Progress\.write\(k,v,PROGRESS_ENV\); \}/.test(page));
+  const ak = page.indexOf('@@SLOT[src:src/core/aikeys.js]@@'), pg = page.indexOf('@@SLOT[src:src/core/progress.js]@@'), first = page.search(/\nconst AI_LOADED=/);
+  ok('AiKeys is in the page before Progress and before the settings are read', ak >= 0 && ak < pg && ak < first && page.split('@@SLOT[src:src/core/aikeys.js]@@').length === 2, [ak, pg, first].join(' '));
+  ok('the settings are read through load()', /let AI = AI_LOADED\.ai;/.test(page) && /AiKeys\.load\(loadJSON\(AI_CFG, AI_DEFAULT\),AiKeys\.session\(\)\)/.test(page));
+  const direct = [...page.matchAll(/localStorage\.setItem\(\s*(?:AI_CFG|'accsap12\.ai')/g)].length;
+  ok('and nothing in the page writes accsap12.ai to localStorage directly', direct === 0, String(direct));
+  const mods = ['src/app/apexsetup.js', 'src/app/settings.js', 'src/core/apexwire.js'].filter(f =>
+    /localStorage\.setItem\(\s*(?:env\.AI_CFG\(\)|cfg|'accsap12\.ai')/.test(blankComments(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'))));
+  ok('nor do the modules that change it', mods.length === 0, mods.join(' '));
+}
+
+head('the write itself, run');
+{
+  /* In Node each file's root is its exports: AiKeys is what Progress's root holds, sessionStorage what AiKeys's does. */
+  const P = require('../src/core/progress.js'), K = require('../src/core/aikeys.js'), { Progress } = P;
+  const saved = {}, warned = [];
+  const env = { store: () => ({ set: (k, v) => { saved[k] = JSON.stringify(v); return true; } }), seen: () => ({}), warn: () => warned.push(1) };
+  const s = store(); K.sessionStorage = s; P.AiKeys = AiKeys;
+  try {
+    const ai = { gemini: { key: 'AIzaW', model: 'm' } };
+    ok('a key not remembered reaches the session store, not the write', Progress.write('accsap12.ai', ai, env) && JSON.parse(saved['accsap12.ai']).gemini.key === '' && s.getItem(AiKeys.SESSION_KEY) === '{"gemini":"AIzaW"}' && ai.gemini.key === 'AIzaW', saved['accsap12.ai']);
+    delete P.AiKeys;
+    delete saved['accsap12.ai'];
+    ok('without AiKeys nothing is written, and the failure is said', Progress.write('accsap12.ai', ai, env) === false && !('accsap12.ai' in saved) && warned.length === 1);
+  } finally { delete P.AiKeys; delete K.sessionStorage; }
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

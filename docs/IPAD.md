@@ -241,8 +241,11 @@ rather than left to be rediscovered.
 ### Hosted providers
 
 The Pages Worker keeps provider keys on the server. Gemini uses
-`GEMINI_API_KEY` by default. A personal Gemini key saved in Apex settings
+`GEMINI_API_KEY` by default. A personal Gemini key typed in Apex settings
 takes precedence for Gemini. A standalone HTML file can use that personal key.
+The key lasts for the session unless "Remember this key on this device" is
+ticked; a key saved by an older build is kept as remembered, and Settings
+says so (`src/core/aikeys.js`).
 
 To offer Claude, add `ANTHROPIC_API_KEY` as an encrypted Pages secret and
 redeploy. The optional `APEX_CLAUDE_MODELS` regular expression restricts

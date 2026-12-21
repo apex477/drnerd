@@ -7,8 +7,9 @@ decisions (9 December 2026):
   imports a bank they have the right to use. The licensed ACCSAP bank is
   never part of it, and the owner's private build and deploy are unchanged.
 - **Apex: bring your own key.** No relay and no key of the owner's. A user
-  types their own key, which is kept on their device and sent only to that
-  provider.
+  types their own key, which is sent only to that provider and kept for the
+  session (sessionStorage) unless they tick Remember, which keeps it on the
+  device (`src/core/aikeys.js`, roadmap T05).
 - **Google Play first**, as a Trusted Web Activity around the public site.
   The App Store comes later and needs a Mac.
 
