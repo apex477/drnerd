@@ -351,6 +351,8 @@ jobs:
         run: node tests/verify-offlineready-pure.js
       - name: release evidence is judged against the release it certifies — another target, project or commit, or a failed job or stage, is NOT CERTIFIED; a missing or skipped one, or unknown coverage, is INCOMPLETE; a public pass never certifies a private release (41 checks)
         run: node tests/verify-releaseevidence-pure.js
+      - name: the daily counter's retention experiment runs the Worker's own statements, assumes no retention, never removes today's row or one dated ahead, reports only a count, and the cap still refuses after a sweep (58 checks)
+        run: node tests/verify-dailyretention-pure.js
       - name: no :hover rule in any stylesheet the pages ship applies where a device cannot hover, so a tap leaves no hover style behind (21 checks)
         run: node tests/verify-hover-pure.js
       - name: every var() with no fallback in the stylesheets the pages ship names a custom property something defines (13 checks)
