@@ -30,7 +30,7 @@ node tools/prepare-heart.js source/medical-original.glb source/medical-web.glb
 SYSTOLE_HERO_GLB=source/medical-web.glb npm run pwa
 ```
 
-The separate lock pins glTF Transform CLI 4.4.0 and its dependencies. Preparation
+The separate lock pins glTF Transform CLI 4.5.1 and sharp 0.35.6. Preparation
 simplifies geometry, quantizes vertices and resizes textures to at most 2048
 pixels per side. Check the model, moving parts and artist credit before release.
 Keep local overrides outside the public build, which always uses the bundled model.
