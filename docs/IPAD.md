@@ -155,6 +155,19 @@ without opening their content.
 | Local development | Keep any authentication override on loopback with synthetic content and stubbed providers. Do not copy it into a hosted configuration. |
 | Public project | Use the [public target checklist](PUBLIC-APP.md#check-the-public-target). Check for a distinct project and origin, no private aliases, no hosted relay and no private material. |
 
+To check the hosted settings before a deploy, type what the dashboard shows
+for each environment into a settings file (variable values, the names of the
+secrets that are set, and the bindings) and run
+`npm run worker-policy -- <settings.json>`. It runs the Worker's own handler
+on those settings, with no network and synthetic identities. It reports an
+open relay, roles or a daily cap with no `APEX_DB`, each role's measured
+requests a minute and a day, whether a second person keeps their own
+allowance, the models the allowlist admits, and a preview that shares
+production's D1 database. It exits 1 on an unsafe finding. It refuses a
+secret's value and prints no identity. It does not read the dashboard, so it
+checks the settings as typed. The file format is at the top of
+`scripts/worker-policy.mjs`.
+
 Record the date, revision, host class, policy scope, binding status and outcome
 for each check. Omit identities, tokens, response bodies and private addresses.
 **Hold the release** for an uncovered host, unknown binding, unclear rights or
