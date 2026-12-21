@@ -566,15 +566,12 @@ head('iPadOS standalone safe areas, fast sequential taps, cold-start chrome and 
      /\.ambient-stage\{width:min\(88vw,1100px\);height:min\(72vh,720px\);height:min\(72dvh,720px\);display:flex\}/.test(shellCode),
      'inline overlays & ambient-stage');
 
-  /* The owner's study-attribution footer (build-pwa.js, showStudyAttribution) is fixed to the bottom-left corner: it keeps clear
-     of the home indicator and of the left edge (REVIEW-2026-12-14, Low). Its z-index (90, under the app's sheets) is left as it
-     was: whether an attribution line should show over a sheet is a decision of the owner's, not a measurement. */
   const attributionFooter = (pwaCode.match(/const footer = [\s\S]*?;\n/) || [''])[0];
   ok('the study-attribution footer carries the bottom and the left safe-area inset',
      /bottom:calc\(env\(safe-area-inset-bottom/.test(attributionFooter) && /left:calc\(env\(safe-area-inset-left/.test(attributionFooter), attributionFooter.slice(0, 90));
-  /* The owner asked for the watermark across the background to go (December 2026): the attribution is that corner line alone,
-     never turned or centred over the page, and only a verified owner is exempt. */
   const attribution = (pwaCode.match(/function showStudyAttribution\(\) \{[\s\S]*?\n\}\n/) || [''])[0];
+  ok('private attribution stays in Settings and never overlays study content',
+     attribution.includes('#generalSettings footer') && !/position:fixed|document.body.append/.test(attribution));
   ok('the study attribution has no background mark and exempts only the owner',
      attribution.length > 0 && !/rotate\(|justify-content:center|align-items:center/.test(attribution) &&
      /if \(user\.role === 'owner'\) return;/.test(attribution) && !/'Owner: '/.test(attribution), attribution.length ? 'found' : 'showStudyAttribution not found');

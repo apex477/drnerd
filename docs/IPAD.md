@@ -348,7 +348,7 @@ list, or when a default below differs from the Worker's.
 | `APEX_DB` | unbound | A D1 database binding, the shared counter (above). |
 | `APEX_RPM` | 20 | Requests a minute per caller, when `APEX_OWNER_EMAIL` is unset. `0` turns this limiter off. |
 | `APEX_OWNER_EMAIL` | unset | The owner's Access address. Setting it turns on owner and guest quotas, and it alone names the owner for every owner check. Requires `APEX_DB`. |
-| `APEX_OWNER_LABEL` | `SYSTOLE_ATTRIBUTION`, then `Systole` | The name shown as the owner of the study material. |
+| `APEX_OWNER_LABEL` | `SYSTOLE_ATTRIBUTION`, then `Systole` | The name shown to verified non-owner and role-less users in private Settings. Study screens never display the personal attribution. |
 | `SYSTOLE_ATTRIBUTION` | unset | The older name of `APEX_OWNER_LABEL`, read only when that is unset. |
 | `APEX_OWNER_RPM` | 20 | The owner's requests a minute. |
 | `APEX_OWNER_DAILY` | 300 | The owner's model requests a UTC day. |

@@ -1131,24 +1131,48 @@ head('role-aware AI quotas and authenticated session identity');
     profile.role === 'guest' && profile.owner === env.APEX_OWNER_LABEL && profile.email === 'fellow@example.org' &&
     attribution.headers.get('Cache-Control') === 'private, no-store');
   /* Exercise the footer shipped by the private build against a real identity response.
-     Await the online refresh so the initial asynchronous lookup cannot win the race. */
+     Simulate Settings, role changes and disconnection, including an in-flight response. */
   const noQuotas = await worker.fetch(req('/api/apex/identity'), { ...env, APEX_OWNER_EMAIL: '' });
   const user = await noQuotas.json();
   const source = require('./_source.js').blankComments(require('fs').readFileSync(
     require('path').resolve(__dirname, '../scripts/build-pwa.js'), 'utf8'));
   const footer = source.match(/function showStudyAttribution\(\) \{[\s\S]*?\n\}\n/)[0];
   const events = {}, label = {};
+  let opened = false, lookups = 0, mounted = '', role;
+  const panel = { appendChild() { mounted = 'settings'; } };
   require('vm').runInNewContext(footer + '\nshowStudyAttribution();', {
     document: {
-      body: { appendChild() {} }, addEventListener() {},
-      createElement: tag => tag === 'span' ? label : { style: {}, setAttribute() {}, appendChild() {} },
+      body: { appendChild() { mounted = 'body'; } },
+      querySelector: sel => opened && sel === '#generalSettings footer' ? panel : null,
+      addEventListener(type, fn) { events[type] = fn; },
+      createElement: tag => tag === 'span' ? label : { style: {}, setAttribute() {}, appendChild() {}, remove() { mounted = ''; } },
     },
     window: { addEventListener: (type, fn) => { events[type] = fn; } },
-    fetch: async url => url === '/api/apex/identity' && { ok: noQuotas.ok, json: async () => user },
+    fetch: async url => {
+      lookups++;
+      return url === '/api/apex/identity' && { ok: noQuotas.ok, json: async () => ({ ...user, role }) };
+    },
   });
   await events.online();
+  ok('no identity lookup or watermark on study screens', !lookups && !mounted);
+  opened = true;
+  await events['settings-open']?.();
+  ok('attribution mounts inside Settings only', mounted === 'settings');
   ok('with role quotas off the verified identity has no role and still shows the study label',
     user.role === undefined && label.textContent === env.APEX_OWNER_LABEL + ' · Authorized user: fellow@example.org · Private educational use');
+  role = 'owner';
+  await events.online();
+  ok('verified owner sees no attribution', label.textContent === '');
+  role = 'guest';
+  await events.online();
+  ok('guest attribution remains in Settings', label.textContent.includes(user.email));
+  events.offline();
+  ok('offline clears and detaches the label', !mounted && label.textContent === '');
+  const pending = events.online();
+  opened = false;
+  events['settings-close']?.();
+  await pending;
+  ok('closing Settings clears identity even during refresh', label.textContent === '');
   /* The identity endpoint is the one place a caller's role is read (the unused /api/apex/session, which answered the same
      question in a drifted shape, is gone: REVIEW-2026-12-14, Low). */
   const spoofed = await worker.fetch(req('/api/apex/identity', { headers: { 'cf-access-authenticated-user-email': 'owner@example.org' } }), env);
