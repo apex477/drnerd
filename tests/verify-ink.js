@@ -323,13 +323,13 @@ const TOOLS = () => {
     ok('nothing is drawn over the question\'s stem', layers.text && layers.over.length === 0, JSON.stringify(layers));
     ok('and the card keeps its tint, behind the text', layers.bg === 'radial-gradient', layers.bg);
     const low = [], seen = new Set();
+    await page.evaluate(() => goHome());
+    await onScreen(page, 'home', { marker: '.hero-h1' });
+    await page.evaluate(() => { (S.resume = {}, startQuiz)(null, 'due'); });
+    await onScreen(page, 'quiz', { marker: '.opt' });
+    await page.evaluate(() => selectOpt(S.questions[S.qIdx].ci));
     for (const [id, scheme, name] of STATES) {
       await theme(id, scheme);
-      await page.evaluate(() => goHome());
-      await onScreen(page, 'home');
-      await page.evaluate(() => { (S.resume = {}, startQuiz)(null, 'due'); });
-      await onScreen(page, 'quiz', { marker: '.opt' });
-      await page.evaluate(() => selectOpt(S.questions[S.qIdx].ci));
       await quiet(page);
       await atRest(page);
       const r = await page.evaluate(() => { const T = window.__ink; return [...document.querySelectorAll('.rate-btn .rate-label')].map(el =>

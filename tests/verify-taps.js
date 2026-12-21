@@ -199,9 +199,9 @@ const FITS = `(sel) => [...document.querySelectorAll(sel)].map(el => {
     const miss = await fits('.miss-chip');
     /* The score's pill stays in the bar on every screen after an answer, and pushed Settings off its end on all but the quiz. */
     const bars = {};
-    for (const [name, go] of [['results', () => { S.qIdx = S.questions.length - 1; S.answered = true; nextQ(); }], ['stats', () => goStats()], ['study', () => goStudy()], ['refs', () => goRefs()], ['sessions', () => goSessions()], ['home', () => goHome()]]) {
+    for (const [name, marker, go] of [['results', '.results-wrap', () => { S.qIdx = S.questions.length - 1; S.answered = true; nextQ(); }], ['stats', '.data-row', () => goStats()], ['study', '#planCard', () => goStudy()], ['refs', '.ref-card', () => goRefs()], ['sessions', '#sessionsPage', () => goSessions()], ['home', '.hero-h1', () => goHome()]]) {
       await page.evaluate(go);
-      await onScreen(page, name);
+      await onScreen(page, name, { marker });
       await transitionDone(page);   // its overlay covers the page, here and for the next width's first measure
       await quiet(page);
       bars[name] = await page.evaluate(() => {
