@@ -211,7 +211,7 @@ function build() {
     lines.join('\n');
 }
 
-root.Memory = { add, remove, clear, all, count, build, prune, replaceAll,
-                MEM_KEY, MAX, KINDS };
+root.Memory = { add, remove, clear, all, count, build, replaceAll,
+                MAX, KINDS };
 
 })(typeof window !== 'undefined' ? window : this);

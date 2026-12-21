@@ -297,6 +297,6 @@ function eventsFor(id, C) {
   try { return Circ.cycle(id).EVENTS.map(e => ({ id: e.id, at: e.at })); } catch (_) { return null; }
 }
 
-root.HeartSounds = { LESIONS, SOUND, RATE, render, frac, lesionById, eventsFor, ENGINE };
+root.HeartSounds = { LESIONS, RATE, render, frac, lesionById, eventsFor, ENGINE };
 
 })(typeof window !== 'undefined' ? window : this);

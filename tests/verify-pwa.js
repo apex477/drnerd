@@ -431,7 +431,7 @@ async function heapAfterBoot(page, url) {
     /* THE FAILURE THIS DEFENDS AGAINST. Cloudflare Access with a lapsed session
        answers 200 OK and an HTML sign-in page for any URL. res.ok is true. The
        service worker used to cache on res.ok alone, so one lapsed session while
-       the shell was being refreshed in the background would write the login page
+       a shell file was being fetched would write the login page
        into the precache AS app.js — permanently, on a device that then launches
        offline into a blank screen.
 
@@ -486,7 +486,7 @@ async function heapAfterBoot(page, url) {
        workers more aggressively than desktop browsers, and this app is built
        for an iPad: a figure that renders once and is never actually
        persisted for offline use is a real, not theoretical, failure mode
-       here. Both call sites — figures and the shell's background refresh —
+       here. Every call site — figures and shell files the cache lacks —
        must wrap their cache write in e.waitUntil(), not call it bare. */
     const waitUntilWrites = (fetchSrc.match(/e\.waitUntil\(c\.put\(req, res\.clone\(\)\)\)/g) || []).length;
     ok('fetch cache writes are kept alive with e.waitUntil',
@@ -1241,8 +1241,8 @@ async function heapAfterBoot(page, url) {
   }
 
   head('a shell and a code file from different builds do not run together');
-  /* THE WINDOW THIS CLOSES. sw.js serves the shell cache-first and refreshes it
-     in the background, one request at a time. A deploy that lands between the
+  /* THE WINDOW THIS CLOSES. sw.js served the shell cache-first and refreshed it
+     in the background, one request at a time (it no longer does). A deploy that lands between the
      request for index.html and the request for app.js leaves a launch running
      one build's HTML against the other build's code — and because the refresh
      writes each file as it arrives, the mixed pair persists in the cache until

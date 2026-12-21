@@ -195,6 +195,6 @@ function extraRhythmMV(kind, tms, state) {
   return null;
 }
 
-root.RhythmsExtra = { EXTRA, extraRhythmMV, xBeat };
+root.RhythmsExtra = { EXTRA, extraRhythmMV };
 
 })(typeof window !== 'undefined' ? window : this);

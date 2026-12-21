@@ -47,6 +47,7 @@ function hasStaged() {
   return false;
 }
 let mem = Object.create(null);      // key -> data: URL
+const unsaved = new Set();          // keys in mem the database refused: add() writes these again
 let db = null;                      // null once we know there is no IndexedDB
 let opened = null;                  // the open() promise, so boot only opens once
 
@@ -109,7 +110,7 @@ function ready() {
         const c = req.result;
         if (!c) return resolve(n);
         if (typeof c.value === 'string') {
-          staged.delete(c.key);
+          staged.delete(c.key); unsaved.delete(c.key);
           mem[c.key] = c.value;
           n++;
         } else if (c.value && typeof c.value.staged === 'string') {
@@ -145,7 +146,7 @@ function flush() {
 
 function write(key, dataUrl) {
   mem[key] = dataUrl;                          // memory first: import works regardless
-  return track(open().then(d => {
+  const p = open().then(d => {
     if (!d) return false;
     return new Promise(resolve => {
       let tx;
@@ -155,11 +156,12 @@ function write(key, dataUrl) {
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);       // quota, most likely
     });
-  }).catch(() => false));
+  }).catch(() => false);
+  return track(p.then(saved => { if (saved) unsaved.delete(key); else unsaved.add(key); return saved; }));
 }
 
 function drop(key) {
-  staged.delete(key);
+  staged.delete(key); unsaved.delete(key);
   delete mem[key];
   return open().then(d => {
     if (!d) return false;
@@ -204,7 +206,7 @@ function add(bytes, filename) {
   if (!mime) return null;
   const ext = filename.split('.').pop().toLowerCase();
   const key = PREFIX + hashBytes(bytes) + '.' + ext;
-  if (mem[key]) return key;                    // same bytes already here
+  if (mem[key] && !unsaved.has(key)) return key;   // same bytes already here, and stored or on their way
   write(key, 'data:' + mime + ';base64,' + toBase64(bytes));
   return key;
 }
@@ -257,7 +259,7 @@ function imageBatch(d, entries, finish) {
     tx.oncomplete = () => {
       clearTimeout(timer);
       for (const [key, value] of entries) {
-        mem[key] = value;
+        mem[key] = value; unsaved.delete(key);
         if (added.has(key)) staged.set(key, added.get(key));
         else staged.delete(key);
       }
@@ -296,7 +298,7 @@ async function restoreBackup(assets) {
   }
   if (!d) {
     // Preserve the session-only fallback, but never certify it as durable.
-    for (const [key, value] of entries) if (!has(key)) mem[key] = value;
+    for (const [key, value] of entries) if (!has(key)) { mem[key] = value; unsaved.add(key); }
     return false;
   }
   return track(imageBatch(d, entries, false));
@@ -400,7 +402,6 @@ function imagesForHits(hits,env){
 
 root.RefAssets = { ready, add, get, has, keys, count, bytes, drop, sweep, flush, pending,
                    backup, validateBackup, restoreBackup, finishRestore, isStaged, hasStaged, openInfo, OPEN_TIMEOUT_MS,
-                   isImageName, mimeFor, hashBytes, PREFIX, src, size, figuresForHits, imagesForHits,
-                   _mem: () => mem };
+                   isImageName, mimeFor, hashBytes, PREFIX, src, size, figuresForHits, imagesForHits };
 
 })(typeof window !== 'undefined' ? window : this);

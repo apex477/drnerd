@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 
-const OUT = process.argv[2] || path.join(__dirname, '..', 'demo', 'shape-check.png');
+const OUT = process.argv[2] || path.join(__dirname, '..', 'build', 'shape-check.png');
 const ROOT = path.join(__dirname, '..');
 const heart3d = fs.readFileSync(path.join(ROOT, 'src', 'core', 'heart3d.js'), 'utf8');
 
@@ -79,6 +79,7 @@ const page_html = `<!doctype html><meta charset="utf-8">
   await page.waitForFunction(() => window.__ready === true, { timeout: 60000 });
   if (await page.evaluate(() => window.__failed)) throw new Error('Heart3D.create returned null — no WebGL2?');
 
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
   await page.screenshot({ path: OUT });
   await browser.close();
 

@@ -107,7 +107,7 @@ const md = compile(REFERENCE, { k: 'data:image/png;base64,AAAA' });
 head('the function under test is the one the page ships');
 {
   ok('md() was found and is a whole function',
-     /^function render\(t, e, refImgSrc, refImgSize\) \{/.test(MD_SRC.trim()) && /return s;/.test(MD_SRC),
+     /^function render\(t, e, refImgSrc, refImgSize\) \{/.test(MD_SRC.trim()) && /return s\.replace\(/.test(MD_SRC),
      `${MD_SRC.split('\n').length} lines`);
   /* Vacuity guard: a cut that stopped early would still compile and would
      test a fragment. The figure branch is the last thing md() learned. */
@@ -427,9 +427,17 @@ head('and the blocks around them');
      md('| a | b |\n|---|---|\n| 1 | 2 |\n\nAfter the table.').endsWith('</div><p>After the table.</p>')
      && md('> quoted\n\nAfter the quote.').endsWith('</blockquote><p>After the quote.</p>')
      && md('- a\n\nAfter the list.').endsWith('</ul><p>After the list.</p>'));
-  ok('a code fence with a blank line inside is as it was: cut at the blank line, not made worse',
-     md('Run:\n\n```\nline one\n\nline three\n```\n\nDone.') === '<p>Run:</p><pre><code>\nline one<p>line three </code></pre></p><p>Done.</p>',
+  ok('a code fence with a blank line inside is one block, as it was written',
+     md('Run:\n\n```\nline one\n\nline three\n```\n\nDone.') === '<p>Run:</p><pre><code>\nline one\n\nline three\n</code></pre><p>Done.</p>',
      md('Run:\n\n```\nline one\n\nline three\n```\n\nDone.'));
+  const raw = '\n# not a heading\n- not a bullet\n1. not a step\n---\n| a | b |\n|---|---|\n| **c** | `d` |\n2 * 3 * 4 *x*\n';
+  ok('and no other rule reads what is inside one', md('```' + raw + '```') === '<pre><code>' + raw + '</code></pre>', md('```' + raw + '```'));
+  ok('nor inside a span of code', md('Use `**a** *b*` and `7`, then **c**.') === '<p>Use <code>**a** *b*</code> and <code>7</code>, then <strong>c</strong>.</p>',
+     md('Use `**a** *b*` and `7`, then **c**.'));
+  ok('several come back in their own places, digits included', md('`1` `0`\n\n```\n1\n```\n\n```\n0\n```') === '<p><code>1</code> <code>0</code></p><pre><code>\n1\n</code></pre><pre><code>\n0\n</code></pre>',
+     md('`1` `0`\n\n```\n1\n```\n\n```\n0\n```'));
+  ok('a tag typed to look like the place one is kept in is text', md('<pre>0</pre> <code>0</code> `x`') === '<p>&lt;pre&gt;0&lt;/pre&gt; &lt;code&gt;0&lt;/code&gt; <code>x</code></p>',
+     md('<pre>0</pre> <code>0</code> `x`'));
   ok('and nothing written is still nothing: an empty answer is the empty paragraph it always was', md('') === '<p></p>', md(''));
 
   /* The same property over documents: blocks and prose in every order, with one newline or several between them. A fixed

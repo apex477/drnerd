@@ -63,6 +63,6 @@ const ITEMS = build();
 const ALL = ITEMS.sounds.concat(ITEMS.tracings, ITEMS.strips);
 const byId = id => ALL.find(i => i.id === id) || null;
 
-root.LabItems = { KINDS, ITEMS, ALL, byId, SOUND_LOOKALIKES };
+root.LabItems = { KINDS, ITEMS, ALL, byId };
 
 })(typeof window !== 'undefined' ? window : this);

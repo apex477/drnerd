@@ -216,6 +216,6 @@ function step(state, event, ctx) {
    handing over _voice and S. */
 function live(v, current, S) { return current === v && S.screen === 'quiz' && S.questions === v.deck && S.qIdx === v.at; }
 
-root.VoiceMode = { live, speakable, parseAnswer, init, step, feedbackText, clean };
+root.VoiceMode = { live, speakable, parseAnswer, init, step, clean };
 
 })(typeof window !== 'undefined' ? window : this);

@@ -98,7 +98,9 @@ function worker(noContent) {
     handlers.message({ data, ports: [port], waitUntil: p => { held = p; } });
     setTimeout(() => resolve({ reply: undefined, held }), 200);
   });
-  return { st, names, fill, ask, bucketOf, typeOf, net };
+  /* Install, run to its end: 'installed', or why it refused. */
+  const install = () => { let work; handlers.install({ waitUntil: p => { work = p; } }); return work.then(() => 'installed', e => e.message); };
+  return { st, names, fill, ask, bucketOf, typeOf, net, install };
 }
 
 /* offlineState, from the module Settings runs. */
@@ -156,7 +158,7 @@ const state = f => {
     w.fill();
     const same = await w.ask();
     ok(kind + ': a page pinned to the app.js beside it is paired', !!same.reply && same.reply.paired === true && same.reply.missing === 0, J(same.reply));
-    /* A deploy under a running page: the background refresh stored a newer app.js beside the old page. */
+    /* A mixed pair, as a worker from before install checked it could leave: a newer app.js beside the old page. */
     w.st.put(w.bucketOf('app.js'), 'app.js', 'newer code', 'text/javascript');
     const mixed = await w.ask();
     ok(kind + ': a newer app.js beside the old page is not paired, though both are keepable', !!mixed.reply && mixed.reply.paired === false && mixed.reply.missing === 0, J(mixed.reply));
@@ -169,6 +171,22 @@ const state = f => {
     w.st.put(w.bucketOf('.'), '.', '<html>no pin</html>', 'text/html');
     const bare = await w.ask();
     ok(kind + ': a page that pins no code is not paired', !!bare.reply && bare.reply.paired === false, J(bare.reply));
+  }
+
+  head('install stores one whole build, or nothing');
+  for (const noContent of [false, true]) {
+    const kind = noContent ? 'code-only' : 'split';
+    const held = async w => { const c = await w.st.caches.open(w.names.SHELL); return (await c.keys()).length; };
+    const good = worker(noContent); good.net.code = 'code';
+    const done = await good.install(), after = await good.ask();
+    ok(kind + ': a server on this build installs whole, and the pair is reported', done === 'installed' && after.reply.missing === 0 && after.reply.paired === true, done);
+    /* The deploy lands between the requests: the page is still the last build's, or the code is. */
+    for (const [what, late, body] of [['page', 'index.html', pin('old code', 'cccccccccccccccc')], ['start URL', '.', pin('old code', 'cccccccccccccccc')], ['app.js', 'app.js', 'old code']]) {
+      const w = worker(noContent), serve = w.net.serve; w.net.code = 'code';
+      w.net.serve = async req => ((new URL(req.url).pathname.slice(1) || '.') === late ? new Response(body, { status: 200, headers: { 'content-type': w.typeOf(late) } }) : serve(req));
+      const said = await w.install();
+      ok(kind + ': another build\'s ' + what + ' refuses the install, and nothing is stored', /both this build/.test(said) && await held(w) === 0, said);
+    }
   }
 
   head('saving again repairs what an installed worker lost');

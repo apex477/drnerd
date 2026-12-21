@@ -496,13 +496,13 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
     ok('reset: it asks once, in these words, and when the answer is no, uses nothing of the page and changes nothing',
        J(asks) === J([MSG]) && J(w.log) === J([]) && J(Object.assign({}, S, { missed: [...S.missed], flagged: [...S.flagged] })) === before, J(asks) + ' · ' + J(w.log)); }
   { answer = true; asks.length = 0; const S = full(); const oldMissed = S.missed; const w = make(S); W.reset(w.env);
-    const want = { chStats: {}, sessionCorrect: 0, sessionTotal: 0, quizCorrect: 0, quizTotal: 0, srs: {}, reviewStreak: 0, lastReviewDay: null, daily: {}, resume: {}, resumed: false, mocks: [], mockLast: null, mock: null };
+    const want = { chStats: {}, sessionCorrect: 0, sessionTotal: 0, quizCorrect: 0, quizTotal: 0, srs: {}, reviewStreak: 0, lastReviewDay: null, daily: {}, practice: {}, resume: {}, resumed: false, mocks: [], mockLast: null, mock: null };
     const got = Object.fromEntries(Object.keys(want).map(k => [k, S[k]]));
-    ok('reset: when the answer is yes, the scores, the schedule, the streak, the days, where each quiz was left and the mock blocks are cleared',
+    ok('reset: when the answer is yes, the scores, the schedule, the streak, the days, the practice counts mastery reads, where each quiz was left and the mock blocks are cleared',
        J(asks) === J([MSG]) && J(got) === J(want), J(got));
     ok('and the missed list is a new empty set, not the old one emptied', S.missed instanceof vm.runInContext('Set', wctx) && S.missed.size === 0 && S.missed !== oldMissed && oldMissed.size === 2, S.missed && S.missed.size);
-    ok('and the screen, the practice record, the flags, the exam date and the count since the last backup are left as they were',
-       S.screen === 'stats' && J(S.practice) === J({ q3: { c: 1, a: 1 } }) && J([...S.flagged]) === J(['q4']) && S.examDate === '2027-01-01' && S.sinceBackup === 12, J([S.screen, S.practice, [...S.flagged], S.examDate, S.sinceBackup]));
+    ok('and the screen, the flags, the exam date and the count since the last backup are left as they were',
+       S.screen === 'stats' && J([...S.flagged]) === J(['q4']) && S.examDate === '2027-01-01' && S.sinceBackup === 12, J([S.screen, [...S.flagged], S.examDate, S.sinceBackup]));
     ok('and the session is marked unsummarised, the two mock records removed, then it saves and goes home, in that order',
        J(w.log) === J(['state', 'unsummarise', 'clearMock', 'save', 'home']), J(w.log));
     const atSave = w.saved.length === 1 ? JSON.parse(w.saved[0]) : {};

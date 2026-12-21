@@ -127,5 +127,5 @@ function install(win) {
   return installed;
 }
 
-root.FrameMeter = { create, install, line, labelOf, WINDOW_MS, SLOT_MS };
+root.FrameMeter = { create, install, line, labelOf, WINDOW_MS };
 })(typeof window !== 'undefined' ? window : globalThis);
