@@ -1,0 +1,22 @@
+# Development skills
+
+Open the trusted repository root in Codex or Claude Code with Node 24 and npm on PATH. Start a fresh session after changing the configuration. Both clients discover skills by description. Use the skill name in a request to select it explicitly.
+
+| Skill | Try this request |
+| --- | --- |
+| systole-apex-review | Check whether the conflicting-notes case could pass with an unsupported citation. Stay offline. |
+| systole-ipad-review | Check a new CSS selector against the iPad floor and identify the fallback test. |
+| systole-physiology-review | Compare one circulation finding against normal and identify the evidence for its expected range. |
+| memory-leak-debugging | Inspect retained objects after closing the heart viewer on a synthetic build. |
+
+The files under `.agents/skills/` and `.claude/skills/` are copies for portability across Windows and Linux. Update both together. The memory skill and its reference come from [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp/tree/main/skills/memory-leak-debugging) version 1.17.0, with a local data-handling instruction and the upstream license alongside.
+
+## Connections
+
+Use `codex mcp list` in the trusted project or `/mcp` in Claude Code to check the servers. Both clients may ask for project trust or approval. The two local servers use npx and need registry access on first launch. No server is a build or CI dependency.
+
+- Chrome DevTools uses an isolated profile with memory tools enabled, usage statistics off and CrUX lookups off. Debug only synthetic builds. Keep traces and snapshots outside the checkout.
+- Browser Compat reads local compatibility data. Check the specific Safari iOS version, then verify against the project's CSS floor tests.
+- Context7 looks up public library documentation. Request the version pinned by the project and verify any mismatch.
+
+Send only generic API queries or independently written public research questions to remote servers. Keep study records, notes, bank text, figures, private URLs, credentials and raw logs local. Authentication belongs in the client's account store. No keys belong in either project config.
