@@ -22,6 +22,7 @@ const ok = (label, cond, detail = '') => {
   console.log((cond ? '  PASS  ' : '  FAIL  ') + label + (detail ? '  → ' + detail : ''));
 };
 const head = t => console.log('\n── ' + t + ' ──');
+const show = v => JSON.stringify(v);
 const store = (refuse) => {
   const m = new Map();
   return { m, getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => { if (refuse) throw new Error('refused'); m.set(k, String(v)); }, removeItem: k => m.delete(k) };
@@ -79,9 +80,9 @@ head('the page writes and reads the settings only through it');
   const page = blankComments(fs.readFileSync(path.join(__dirname, '..', 'app', 'systole.html'), 'utf8'));
   const prog = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'progress.js'), 'utf8'));
   const write = (prog.match(/function write\(k,v,env\)\{[\s\S]*?\n\}/) || [''])[0];
-  ok('Progress.write, the page\'s saveJSON, hands accsap12.ai to keepSession and writes forStorage\'s copy',
-    /if\(k==='accsap12\.ai'&&v&&typeof v==='object'\)\{[\s\S]*?A\.keepSession\(v,A\.session\(\)\); v=A\.forStorage\(v\);[\s\S]*?\}\s*const saved=env\.store\(\)\.set\(k,v\);/.test(write), write.slice(0, 160));
-  ok('and, without AiKeys in the page, writes nothing', /const A=root\.AiKeys; if\(!A\)\{ env\.warn\(\); return false; \}/.test(write));
+  ok('Progress.write, the page\'s saveJSON, writes forStorage\'s copy, and keeps the session copy only once that has landed',
+    /if\(k==='accsap12\.ai'&&v&&typeof v==='object'\)\{[\s\S]*?ai=v; v=root\.AiKeys\.forStorage\(v\);[\s\S]*?saved=env\.store\(\)\.set\(k,v\);[\s\S]*?const kept=!\(saved&&ai\)\|\|root\.AiKeys\.keepSession\(ai,root\.AiKeys\.session\(\)\);[\s\S]*?return saved&&kept;/.test(write), write.slice(0, 160));
+  ok('and, without AiKeys in the page, writes nothing', /if\(!root\.AiKeys\)\{ env\.warn\(\); return false; \}/.test(write));
   ok('saveJSON is that write', /\nfunction saveJSON\(k,v\)\{ return Progress\.write\(k,v,PROGRESS_ENV\); \}/.test(page));
   const ak = page.indexOf('@@SLOT[src:src/core/aikeys.js]@@'), pg = page.indexOf('@@SLOT[src:src/core/progress.js]@@'), first = page.search(/\nconst AI_LOADED=/);
   ok('AiKeys is in the page before Progress and before the settings are read', ak >= 0 && ak < pg && ak < first && page.split('@@SLOT[src:src/core/aikeys.js]@@').length === 2, [ak, pg, first].join(' '));
@@ -107,6 +108,57 @@ head('the write itself, run');
     delete saved['accsap12.ai'];
     ok('without AiKeys nothing is written, and the failure is said', Progress.write('accsap12.ai', ai, env) === false && !('accsap12.ai' in saved) && warned.length === 1);
   } finally { delete P.AiKeys; delete K.sessionStorage; }
+}
+
+head('#748 review: the session copy changes only once the device holds the settings');
+{
+  const P = require('../src/core/progress.js'), K = require('../src/core/aikeys.js'), { Progress } = P;
+  const device = { m: new Map(), refuse: null };
+  const env = { store: () => ({ set: (k, v) => {
+      if (device.refuse === 'throw') throw new Error('QuotaExceededError');
+      if (device.refuse) return false;
+      device.m.set(k, JSON.stringify(v)); return true; } }), seen: () => ({}), warn: () => {} };
+  const s = store(); K.sessionStorage = s; P.AiKeys = AiKeys;
+  const write = ai => { try { return Progress.write(AiKeys.CFG_KEY, ai, env); } catch (_) { return 'threw'; } };
+  try {
+    const ai = { provider: 'gemini', gemini: { key: 'AIzaSESSION', model: 'm' }, other: { key: 'sk-KEEP', model: 'x', remember: true } };
+    ok('(a session-only key is kept for the session)', write(ai) === true && s.getItem(AiKeys.SESSION_KEY) === '{"gemini":"AIzaSESSION"}');
+    device.refuse = true;
+    const promoted = { ...ai, gemini: { ...ai.gemini, remember: true } };
+    const r = write(promoted);
+    ok('Remember that the device refuses: the write says so', r === false, String(r));
+    ok('and the session still holds the working key', s.getItem(AiKeys.SESSION_KEY) === '{"gemini":"AIzaSESSION"}', String(s.getItem(AiKeys.SESSION_KEY)));
+    const reread = AiKeys.load(JSON.parse(device.m.get(AiKeys.CFG_KEY)), s).ai;
+    ok('so the same tab, reloaded, has its connection, and the device no key it was not given', reread.gemini.key === 'AIzaSESSION' && reread.gemini.remember !== true && reread.other.key === 'sk-KEEP', show(reread.gemini));
+    device.refuse = 'throw';
+    const thrown = write(promoted);
+    ok('a store that throws: the write answers false rather than throwing', thrown === false, String(thrown));
+    ok('and keeps the session copy too', s.getItem(AiKeys.SESSION_KEY) === '{"gemini":"AIzaSESSION"}');
+    device.refuse = null;
+    ok('the retry lands: the key on the device, the session copy gone, the other provider kept', write(promoted) === true &&
+      JSON.parse(device.m.get(AiKeys.CFG_KEY)).gemini.key === 'AIzaSESSION' && s.getItem(AiKeys.SESSION_KEY) === null && JSON.parse(device.m.get(AiKeys.CFG_KEY)).other.key === 'sk-KEEP');
+    const refusing = store(true); K.sessionStorage = refusing;
+    ok('a session store that refuses makes the write say so', write({ provider: 'gemini', gemini: { key: 'AIzaNEW', model: 'm' } }) === false);
+  } finally { delete P.AiKeys; delete K.sessionStorage; }
+}
+
+head('#748 review: removal is confirmed only when both stores were read');
+{
+  const local = store(); local.setItem(AiKeys.CFG_KEY, JSON.stringify({ gemini: { key: '' }, other: { key: 'sk-KEEP', remember: true } }));
+  const unreadable = { getItem: () => { throw new Error('SecurityError'); }, setItem: () => {}, removeItem: () => {} };
+  ok('a session store that cannot be read: not confirmed', AiKeys.gone('gemini', local, unreadable) === false);
+  const bad = store(); bad.setItem(AiKeys.SESSION_KEY, '{not json');
+  ok('a session copy that cannot be parsed: not confirmed', AiKeys.gone('gemini', local, bad) === false);
+  const arr = store(); arr.setItem(AiKeys.SESSION_KEY, '["AIza"]');
+  ok('nor one that is not an object', AiKeys.gone('gemini', local, arr) === false);
+  const g = typeof globalThis !== 'undefined' ? globalThis : global;
+  const K = require('../src/core/aikeys.js'); K.sessionStorage = unreadable;
+  try { ok('the stand-in for a session store the browser denies is no confirmation either', AiKeys.gone('gemini', local, AiKeys.session()) === false); }
+  finally { delete K.sessionStorage; }
+  ok('both read and empty: gone; another provider\'s remembered key is not this one', AiKeys.gone('gemini', local, store()) === true && AiKeys.gone('other', local, store()) === false);
+  const throwsLocal = { getItem: () => { throw new Error('SecurityError'); } };
+  ok('a device store that cannot be read: not confirmed', AiKeys.gone('gemini', throwsLocal, store()) === false);
+  void g;
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

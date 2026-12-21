@@ -110,12 +110,18 @@ function load(env){try{
 
 function write(k,v,env){
   /* The Apex settings go out with every key not remembered taken off and kept for this session (src/core/aikeys.js, roadmap
-     T05). Without AiKeys in the page, nothing is written rather than a key written in full. */
+     T05). Without AiKeys in the page, nothing is written rather than a key written in full. THE SESSION COPY CHANGES ONLY
+     ONCE THE DEVICE HOLDS THE SETTINGS: a Remember the device refuses (a full quota, a store that throws) would otherwise
+     have taken the session's working key away first, and a reload lost the connection (#748's review). A session store
+     that refuses is said too: the write is false, so Settings does not call a key kept or removed that is not. */
+  let ai=null;
   if(k==='accsap12.ai'&&v&&typeof v==='object'){
-    const A=root.AiKeys; if(!A){ env.warn(); return false; }
-    A.keepSession(v,A.session()); v=A.forStorage(v);
+    if(!root.AiKeys){ env.warn(); return false; }
+    ai=v; v=root.AiKeys.forStorage(v);
   }
-  const saved=env.store().set(k,v);
+  let saved;
+  try{ saved=env.store().set(k,v); }catch(_){ saved=false; }
+  const kept=!(saved&&ai)||root.AiKeys.keepSession(ai,root.AiKeys.session());
   if(!saved) env.warn();
   /* Only the bytes this save wrote are seen. Another window may have replaced them before a read-back. */
   else{
@@ -123,7 +129,7 @@ function write(k,v,env){
     if(k==='accsap12.v2'&&v&&typeof v==='object')
       env.version=Number.isFinite(+v.schemaVersion)?Math.max(SCHEMA_VERSION,+v.schemaVersion):SCHEMA_VERSION;
   }
-  return saved;
+  return saved&&kept;
 }
 
 function adopt(S,text,env){

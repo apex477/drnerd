@@ -12,7 +12,9 @@
  *     migration, and the settings say how to keep it for a session only;
  *   · Remove, in Settings, leaves the key in neither store, and a new tab has
  *     none;
- *   · a backup exported while a key is in use holds no key.
+ *   · a backup exported while a key is in use holds no key;
+ *   · Remember, refused by the device, leaves the session's working key in
+ *     place, so a reload of the tab keeps the connection.
  * The keys are invented and nothing is sent anywhere: every request off the
  * page is refused.
  */
@@ -71,6 +73,20 @@ const SESSION = 'AIzaSESSION-invented-0001', KEPT = 'AIzaREMEMBER-invented-0002'
     const text = dl ? fs.readFileSync(await dl.path(), 'utf8') : '';
     ok('the backup was written', text.length > 0);
     ok('and holds no key', text.length > 0 && !text.includes(SESSION) && !/AIza/.test(text));
+
+    section = 'remember refused';
+    head('Remember, while the device refuses the settings (#748\'s review)');
+    const refused = await pg.evaluate(k => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (n, v) { if (this === localStorage && n === AI_CFG) throw new DOMException('quota', 'QuotaExceededError'); return set.call(this, n, v); };
+      try { AI.gemini = { key: k, model: 'gemini-2.5-flash', remember: true }; return saveJSON(AI_CFG, AI); }
+      finally { Storage.prototype.setItem = set; }
+    }, SESSION);
+    ok('the save says it failed', refused === false, String(refused));
+    ok('the session still holds the working key', (await inSession(pg, SESSION)).length === 1);
+    await pg.reload(); await booted(pg); await quiet(pg);
+    ok('so a reload of the same tab still has its connection, and the device no key', await pg.evaluate(k => AI.gemini.key === k && AI.gemini.remember !== true, SESSION) &&
+      (await onDevice(pg, SESSION)).length === 0);
 
     section = 'remembered';
     head('a key connected with Remember');

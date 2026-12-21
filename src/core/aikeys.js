@@ -34,6 +34,18 @@ const SESSION_KEY = 'systole.ai.session';
 const slots = ai => ai && typeof ai === 'object' ? Object.keys(ai).filter(p => ai[p] && typeof ai[p] === 'object' && !Array.isArray(ai[p])) : [];
 const hasKey = slot => typeof slot.key === 'string' && slot.key !== '';
 
+/* As readSession, for a check that must not take what it could not read for
+   empty: → { ok: false } when the store throws or holds what is not an object. */
+function readSessionChecked(session) {
+  if (session && session.unusable) return { ok: false };
+  try {
+    const t = session.getItem(SESSION_KEY);
+    if (t == null) return { ok: true, held: {} };
+    const v = JSON.parse(t);
+    return v && typeof v === 'object' && !Array.isArray(v) ? { ok: true, held: v } : { ok: false };
+  } catch (_) { return { ok: false }; }
+}
+
 function readSession(session) {
   try { const t = session.getItem(SESSION_KEY); const v = t ? JSON.parse(t) : {}; return v && typeof v === 'object' ? v : {}; }
   catch (_) { return {}; }
@@ -43,7 +55,7 @@ function readSession(session) {
    holds nothing and refuses every write. */
 function session() {
   try { const s = root.sessionStorage; s.getItem(SESSION_KEY); return s; }
-  catch (_) { return { getItem: () => null, setItem: () => { throw new Error('no session storage'); }, removeItem: () => {} }; }
+  catch (_) { return { unusable: true, getItem: () => null, setItem: () => { throw new Error('no session storage'); }, removeItem: () => { throw new Error('no session storage'); } }; }
 }
 
 /* The settings as localStorage may hold them: a copy, every key not
@@ -92,14 +104,19 @@ function where(ai, p) {
   return slot.remember === true ? 'device' : 'session';
 }
 
-/* Is provider p's key in neither store? Read from the stores, not the object. */
+/* Is provider p's key in neither store? Read from the stores, not the object,
+   and only a store that was read counts: one that throws, holds what cannot be
+   parsed, or is the stand-in for a session store the browser denies is no
+   confirmation (#748's review), so Settings says it could not confirm rather
+   than that the key is removed. */
 function gone(p, local, session) {
   try {
     const cfg = JSON.parse(local.getItem(CFG_KEY) || '{}') || {};
     if (cfg[p] && hasKey(cfg[p])) return false;
   } catch (_) { return false; }
-  const held = readSession(session);
-  return !(typeof held[p] === 'string' && held[p]);
+  const r = readSessionChecked(session);
+  if (!r.ok) return false;
+  return !(typeof r.held[p] === 'string' && r.held[p]);
 }
 
 root.AiKeys = { CFG_KEY, SESSION_KEY, session, forStorage, keepSession, load, where, gone };

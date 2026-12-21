@@ -188,7 +188,7 @@ function html(env, p=env.AI().provider){
     <p id="aiTestResult" role="status">Generation has not been tested here.</p>
     <select id="aiModel" aria-label="Model">${models.map(m=>`<option value="${e(m[0])}"${active.model===m[0]?' selected':''}>${e(m[1])}</option>`).join('')}</select>
     <button class="btn btn-next" id="aiSave" style="width:100%;margin-top:10px">Connect</button>
-    <div class="note" id="setupNote">${meta[3]} Kept for this session only and forgotten when the app closes, unless you tick Remember; sent only to the provider you picked, never written into this file.</div>
+    <div class="note" id="setupNote">${meta[3]} Kept in this tab for this session, not on the device, unless you tick Remember. A browser that restores the tab may restore it too; sent only to the provider you picked, never written into this file.</div>
   </div>`;
 }
 
