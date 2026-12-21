@@ -2134,6 +2134,17 @@ supply no due total, so a week without snapshots reports `null`. The
 observed due total and ranges from zero to one. A zero or missing due total
 leaves the rate `null`.
 
+The report suggests at most one local experiment in `nextFocus`. Compare
+weeks only when each has seven observed queue days and a positive due total.
+If completion fell, `review-completion` means trying a regular review slot
+before starting new questions. Otherwise, if both weeks meet the existing
+Certain sample minimum and the Certain-and-wrong rate rose,
+`confidence-calibration` means checking the reasoning behind high-confidence
+misses. A missing comparison or no decline gives `null`. Recheck the same
+metric after two more complete weeks. This is a descriptive prompt for one
+experiment, without a claim of statistical significance or clinical benefit.
+Keep the backup and the report on the device.
+
 **S10 — A miss comes back, and stays until it graduates.** Brought from
 Memorizer's study protocol (drfahadkhan477-lab/Memorizer, `session.js` and
 `skill.js`) and fitted to the question screen, in `src/core/weaklist.js`:

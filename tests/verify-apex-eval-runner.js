@@ -28,6 +28,8 @@ async function verifyRetrieval(build, dir) {
             {candidates: [{finishReason: 'STOP', content: {role: 'model',
               parts: [{functionCall: {name: tool, args: search}}]}}]};
         }
+        assert.equal(checkpoint.accounting.attempts, 1, 'checkpoint counts only the completed tool exchange');
+        assert.ok(Number.isInteger(checkpoint.exchanges[0].elapsedMs));
         assert.ok(checkpoint.exchanges[0].response, 'the tool response is saved before its follow-up');
         if (process.platform !== 'win32') {
           assert.equal(fs.statSync(output).mode & 0o077, 0, 'replacement checkpoints retain private permissions');
@@ -87,12 +89,22 @@ async function main(build) {
         assert.match(JSON.stringify(results), /Lumen memo/);
       }
       const parts = calls === 1 ? [{functionCall: {name: 'search_question_bank', args: {query: 'Lumen'}}}] : [{text: answer}];
-      return {modelVersion: model, candidates: [{content: {role: 'model', parts}, finishReason: 'STOP'}]};
+      if (calls === 1) await new Promise(resolve => setTimeout(resolve, 8));
+      return {modelVersion: model, usageMetadata: calls === 1 ?
+        {promptTokenCount: 100, cachedContentTokenCount: 20, candidatesTokenCount: 5} :
+        {promptTokenCount: 50, candidatesTokenCount: 7}, candidates: [{content: {role: 'model', parts}, finishReason: 'STOP'}]};
     };
     await runCase(args, send, 'synthetic');
     const read = () => JSON.parse(fs.readFileSync(output, 'utf8'));
     assert.equal(calls, 2);
     assert.equal(read().provider, 'gemini');
+    const metrics = read().accounting;
+    assert.deepEqual([metrics.attempts, metrics.retries, metrics.toolFollowUps, metrics.errors], [2, 0, 1, 0]);
+    assert.deepEqual([metrics.inputTokens, metrics.outputTokens, metrics.cachedTokens], [150, 12, null]);
+    assert.deepEqual(metrics.pairedUsage, {exchanges: 1, promptTokens: 100, cachedTokens: 20, cacheShare: 0.2, coverage: 0.5});
+    assert.ok(read().exchanges[0].elapsedMs >= 5, 'duration covers the awaited provider call');
+    assert.equal(metrics.providerMs, read().exchanges.reduce((sum, e) => sum + e.elapsedMs, 0));
+    assert.doesNotMatch(JSON.stringify(metrics), /Lumen|firstToken|mock-key/i);
     assert.equal(read().cases[0].answer, answer);
     assert.equal(read().exchanges.length, 2);
     assert.equal(read().cases[0].criteria.every(row => row.verdict === 'unmeasured'), true);
@@ -115,6 +127,9 @@ async function main(build) {
     const report = read();
     const {elapsedMs, ...details} = report.exchanges[0].error;
     assert.ok(Number.isInteger(elapsedMs) && elapsedMs >= 0);
+    assert.equal(report.exchanges[0].elapsedMs, elapsedMs);
+    assert.equal(report.accounting.errors, 1);
+    assert.equal(report.accounting.providerMs, elapsedMs);
     assert.deepEqual(details, {kind: 'http', status: 503, retryAfterSeconds: 30});
     assert.equal(report.exchanges.length, 1);
     assert.equal(report.cases[0].answer, null);
@@ -131,6 +146,10 @@ async function main(build) {
     const recover = (model, body) => sendGemini(model, body, 'mock-key', transient);
     await runCase(args, recover, 'synthetic');
     assert.equal(attempts, 2);
+    const recovered = read().accounting;
+    assert.deepEqual([recovered.attempts, recovered.retries, recovered.toolFollowUps, recovered.errors], [2, 1, 0, 1]);
+    assert.equal(recovered.outputTokens, null);
+    assert.equal(recovered.pairedUsage.cacheShare, null);
     assert.equal(read().cases[0].answer, answer);
     assert.equal(read().exchanges[0].error.status, 503);
     assert.equal(read().exchanges.length, 2);
@@ -182,6 +201,11 @@ async function main(build) {
     const claudeReview = read();
     assert.equal(claudeReview.provider, 'claude');
     assert.equal(claudeReview.cases[0].answer, answer);
+    assert.equal(claudeReview.accounting.inputTokens, 112);
+    assert.equal(claudeReview.accounting.cachedTokens, 80);
+    assert.equal(claudeReview.accounting.pairedUsage.cacheShare, 80 / 112);
+    assert.equal(claudeReview.accounting.outputTokens, null);
+    assert.equal(claudeReview.accounting.toolFollowUps, 1);
     assert.equal(claudeReview.cases[0].finishReason, 'MAX_TOKENS');
     assert.equal(claudeReview.exchanges[1].request.model, 'claude-fixture');
     assert.equal(claudeReview.exchanges[1].request.stream, false);

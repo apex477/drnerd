@@ -3,6 +3,7 @@
 
 const fs = require('node:fs');
 const {replaceWhole} = require('./atomic.js');
+const {accounting} = require('./apex-eval-metrics');
 const {launch} = require('../tests/_engine');
 const {isSyntheticBuild} = require('./synthetic-export');
 const {askFixture, claudeSite} = require('./apex-eval-case');
@@ -112,8 +113,10 @@ async function runCase(args, send, answerSource, provider = 'gemini') {
     cases: [entry], exchanges: [], status: 'unfinished'};
   // Reserve the new path before launching. Each replacement is private too.
   const mode = 0o600;
-  const reviewJson = () => JSON.stringify({...review, exchanges: review.exchanges.filter(exchange =>
-    Object.hasOwn(exchange, 'response') || Object.hasOwn(exchange, 'error'))}, null, 2) + '\n';
+  const reviewJson = () => {
+    const exchanges = review.exchanges.filter(e => Object.hasOwn(e, 'response') || Object.hasOwn(e, 'error'));
+    return JSON.stringify({...review, exchanges, accounting: accounting(exchanges, provider)}, null, 2) + '\n';
+  };
   fs.writeFileSync(output, reviewJson(), {flag: 'wx', mode});
   const checkpoint = () => replaceWhole(output, reviewJson(), {mode});
   let browser;
@@ -133,7 +136,13 @@ async function runCase(args, send, answerSource, provider = 'gemini') {
       try {
         if (review.exchanges.length >= Number(limit)) throw new Error('Request limit reached.');
         const body = request.postDataJSON();
-        const exchange = {request: claude ? claudeBody(model, body) : body};
+        // The bounded runner continues after a 503 only for a retry. A successful
+        // tool response may instead trigger another request with local results.
+        const previous = review.exchanges.at(-1);
+        const parts = claude ? body.messages?.at(-1)?.content : body.contents?.at(-1)?.parts;
+        const tool = Array.isArray(parts) && parts.some(p => claude ? p.type === 'tool_result' : p.functionResponse);
+        const kind = !previous ? 'initial' : previous.error ? 'retry' : tool ? 'tool-follow-up' : 'continuation';
+        const exchange = {kind, request: claude ? claudeBody(model, body) : body};
         review.exchanges.push(exchange);
         const started = performance.now();
         let response;
@@ -142,9 +151,10 @@ async function runCase(args, send, answerSource, provider = 'gemini') {
           exchange.response = response;
         } catch (error) {
           exchange.error = error instanceof ProviderRequestError ? error.details : {kind: 'request'};
-          exchange.error.elapsedMs = Math.round(performance.now() - started);
           throw error;
         } finally {
+          exchange.elapsedMs = Math.round(performance.now() - started);
+          if (exchange.error) exchange.error.elapsedMs = exchange.elapsedMs; // retain legacy error detail
           // Save before the browser can start a retry or a tool follow-up.
           if (accepting) checkpoint();
         }

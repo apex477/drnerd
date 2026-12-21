@@ -267,5 +267,76 @@ head('moved from the page in E1, part 7l: the streak, and the day\'s answers, ra
   ok('and the bodies are no longer the page\'s', !page.includes("setTimeout(()=>toast('150 answers") && !page.includes('S.reviewStreak = (S.lastReviewDay===addDays(t,-1))'));
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+head('two local study weeks, including the spring and autumn clock changes');
+async function outcomes() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'systole-weeks-'));
+  const originalTZ = process.env.TZ;
+  try {
+    const { report } = require('../scripts/study-activity.js');
+    const plain = path.join(dir, 'plain.json'), sealed = path.join(dir, 'sealed.json');
+    const phrase = 'invented test phrase';
+    const decode = async () => phrase;
+    for (const tz of ['UTC', 'America/New_York']) {
+      process.env.TZ = tz;
+      for (const [first, second, asOf] of [['2026-03-02', '2026-03-09', '2026-03-16'],
+                                          ['2026-10-26', '2026-11-02', '2026-11-09']]) {
+        const label = tz + ' ' + first;
+        const local = day => new Date(day + 'T00:00:00').getTime();
+        const daily = {}, log = [];
+        const sample = { v: 6, stats: { daily }, log };
+        const answer = (t, ok) => ({ t, ok, cf: 3, m: 'review-answer', id: 'secret-fixture' });
+        for (let i = 0; i < 14; i++) {
+          const date = new Date(first + 'T12:00:00');
+          date.setDate(date.getDate() + i);
+          const key = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+          daily[key] = { sessions: i < 7 ? 1 : 2, r: 5, reviewQueues: { bank: { due: 4, done: i < 7 ? 4 : 2 } } };
+        }
+        for (const start of [first, second]) {
+          for (let i = 0; i < 11; i++) log.push(answer(local(start) + i * 60000, i >= (start === first ? 2 : 5)));
+        }
+        log.push(answer(local(second) - 1, 0), answer(local(asOf) - 1, 0),
+          answer(local(first) - 1, 1), answer(local(asOf), 0), { ...answer(local(first), 0), m: 'exam' });
+        const measure = async () => {
+          fs.writeFileSync(plain, JSON.stringify(sample));
+          return report(plain, asOf, () => { throw new Error('unexpected prompt'); });
+        };
+        const result = await measure();
+        fs.writeFileSync(sealed, JSON.stringify(await globalThis.BackupCrypto.encrypt(JSON.stringify(sample), phrase)));
+        const opened = await report(sealed, asOf, decode);
+        ok(label + ' encrypted and plain reports agree and omit identities', show(opened) === show(result) &&
+          !show(result).includes('secret-fixture') && !show(result).includes(phrase));
+        const [a,b] = result.weeks;
+        ok(label + ' counts full calendar weeks and separates ratings from due completions',
+          result.timeZone === tz && a.start === first && b.start === second && a.sessions === 7 && b.sessions === 14 &&
+          a.reviewsDone === 35 && b.reviewsDone === 35 && a.daysWithDueSnapshots === 7 && b.daysWithDueSnapshots === 7 &&
+          a.dueReviewCompletionRate === 1 && b.dueReviewCompletionRate === 0.5);
+        ok(label + ' Certain answers respect week edges and exclude mocks', a.certainAnswers === 12 &&
+          b.certainAnswers === 12 && a.certainAndWrongRate === 0.25 && b.certainAndWrongRate === 0.5);
+        ok(label + ' when both measures worsen, select just due reviews', result.nextFocus === 'review-completion');
+        for (const row of Object.values(daily)) row.reviewQueues.bank.done = 4;
+        ok(label + ' steady completion isolates a calibration decline', (await measure()).nextFocus === 'confidence-calibration');
+        log.splice(11, 1);
+        const sparse = await measure();
+        ok(label + ' 11 Certain answers are insufficient for a decision',
+          sparse.weeks[1].certainAnswers === 11 && sparse.weeks[1].certainAndWrongRate === null && sparse.nextFocus === null);
+        log.splice(11, 0, answer(local(second), 0));
+        delete daily[second].reviewQueues;
+        const gap = await measure();
+        ok(label + ' a missing snapshot leaves only the observed total and defers the decision',
+          gap.weeks[1].reviewsDue === 24 && gap.weeks[1].daysWithDueSnapshots === 6 && gap.nextFocus === null);
+        for (const row of Object.values(daily)) row.reviewQueues = { bank: { due: 0, done: 0 } };
+        const zero = await measure();
+        ok(label + ' an empty queue is observed but has no rate or decision',
+          zero.weeks[0].reviewsDue === 0 && zero.weeks[0].dueReviewCompletionRate === null && zero.nextFocus === null);
+      }
+    }
+  } finally {
+    if (originalTZ === undefined) delete process.env.TZ; else process.env.TZ = originalTZ;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+outcomes().catch(() => { ok('two-week local report completed', false); }).finally(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exitCode = failed ? 1 : 0;
+});

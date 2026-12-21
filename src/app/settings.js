@@ -135,6 +135,7 @@ function refreshSettingsThemes(env){
 
 function closeSettings(env){
   const box=document.getElementById('generalSettings');if(!box)return;
+  document.dispatchEvent?.(new Event('settings-close'));
   if(typeof box.close==='function')box.close();box.remove();document.getElementById('settingsBackdrop')?.remove();
   document.querySelectorAll('[data-settings-inert]').forEach(el=>{env.setInert(el,false);el.removeAttribute('data-settings-inert');const hidden=el.getAttribute('data-settings-hidden');if(hidden==='missing')el.removeAttribute('aria-hidden');else if(hidden!==null)el.setAttribute('aria-hidden',hidden);el.removeAttribute('data-settings-hidden');});settingsProvider=null;
   if(env.buildAI)env.buildAI();  // a key connected or removed in Settings changes what the Apex panel shows
@@ -264,6 +265,7 @@ function openSettings(env,section='reading'){
     for(const el of document.body.children){if(el!==box&&el!==backdrop&&!el.hasAttribute('inert')&&!el.inert){env.setInert(el,true);el.setAttribute('data-settings-inert','');el.setAttribute('data-settings-hidden',el.getAttribute('aria-hidden')??'missing');el.setAttribute('aria-hidden','true');}}
     box.setAttribute('open','');
   }
+  document.dispatchEvent?.(new Event('settings-open'));
   document.getElementById(section==='apex'?'apexSettingsHeading':'settingsTitle').focus();
 }
 

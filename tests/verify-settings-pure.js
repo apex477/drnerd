@@ -57,13 +57,13 @@ let log = [];
 function world(store = {}, extra = {}) {
   log = [];
   const els = {}, made = [];
-  const document = { activeElement: null, head: {}, documentElement: { classList: { contains: () => false } },
+  const document = { dispatchEvent: e => log.push(e.type), activeElement: null, head: {}, documentElement: { classList: { contains: () => false } },
     getElementById: id => els[id] || null, querySelectorAll: sel => (sel === '[data-settings-inert]' ? Object.values(els).filter(e => 'data-settings-inert' in e.attrs) : []),
     createElement: tag => { const e = el('made-' + tag, tag); made.push(e); return e; },
     createTreeWalker: () => { const list = (extra.comments || []).slice(); return { nextNode: () => (list.length ? { data: list.shift() } : null) }; },
     body: { append: e => { log.push('append ' + e.id); els[e.id] = e; }, insertBefore: () => {}, children: [] } };
   const localStorage = { getItem: k => { if (extra.throws) throw new Error('blocked'); return k in store ? store[k] : null; }, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
-  const c = Object.assign({ document, localStorage, NodeFilter: { SHOW_COMMENT: 128 }, requestAnimationFrame: f => f, navigator: {}, location: { protocol: 'https:' } }, extra.globals || {});
+  const c = Object.assign({ Event, document, localStorage, NodeFilter: { SHOW_COMMENT: 128 }, requestAnimationFrame: f => f, navigator: {}, location: { protocol: 'https:' } }, extra.globals || {});
   c.window = c; vm.createContext(c); vm.runInContext(MOD, c);
   return { M: c.SettingsScreen || {}, els, store, made, document, c };
 }
@@ -218,6 +218,7 @@ head('closing');
   a.attrs = { 'data-settings-inert': '', 'data-settings-hidden': 'missing', 'aria-hidden': 'true' }; b.attrs = { 'data-settings-inert': '', 'data-settings-hidden': 'false', 'aria-hidden': 'true' };
   Object.assign(w.els, { generalSettings: box, settingsBackdrop: bd, a, b, settingsBtn: gear }); log = [];
   safe(() => w.M.closeSettings(envFor()));
+  ok('Settings signals close before removing the dialog', log[0] === 'settings-close', J(log));
   ok('with one: closed and removed with its backdrop, what it made inert given back with aria-hidden as it was, Apex drawn again, focus to the gear',
      box.closed && box.removed && bd.removed && J([a.attrs, b.attrs]) === J([{}, { 'aria-hidden': 'false' }]) && log.includes('setInert [{},false]') === false && log.filter(x => x.startsWith('setInert')).length === 2
        && log.includes('buildAI') && gear.focused === 1 && log.indexOf('buildAI') < log.indexOf('focus settingsBtn'), J(log));
@@ -238,6 +239,7 @@ head('opening');
   const order = log.filter(x => !x.startsWith('readSizeHtml') && !x.startsWith('readWidthHtml'));
   ok('then appends it, fills it in the page\'s order, and focuses its title', J(order.slice(0, 5)) === J(['append generalSettings', 'syncSettingsControls', 'refreshSettingsThemes', 'settingsApex', 'settingsDevice'])
      && /^settingsSpy /.test(order[5] || '') && t2.focused === 1, J(order));
+  ok('Settings signals open after mounting the dialog', order.indexOf('settings-open') > 0 && order[0] === 'append generalSettings', J(order));
   ok('its icons are drawn by the page\'s icon()', /\[nav-settings\]/.test(box.innerHTML) && /\[set-device\]/.test(box.innerHTML));
 }
 

@@ -31,7 +31,18 @@ async function readPassphrase() {
   }
 }
 
-async function report(file, asOf) {
+// A single local suggestion for the next fortnight. Partial snapshots still
+// contribute observed counts, but cannot establish a comparable weekly rate.
+function nextFocus(weeks) {
+  if (weeks.some(w => w.daysWithDueSnapshots !== 7 || w.dueReviewCompletionRate === null)) return null;
+  const [before, after] = weeks;
+  if (after.dueReviewCompletionRate < before.dueReviewCompletionRate) return 'review-completion';
+  if (before.certainAndWrongRate !== null && after.certainAndWrongRate !== null &&
+      after.certainAndWrongRate > before.certainAndWrongRate) return 'confidence-calibration';
+  return null;
+}
+
+async function report(file, asOf, prompt = readPassphrase) {
   const day = FSRS.isoToLocalDate(asOf);
   if (!day || FSRS.localDateToISO(day) !== asOf) throw new Error('Enter a real date as YYYY-MM-DD.');
 
@@ -42,7 +53,7 @@ async function report(file, asOf) {
     throw new Error('Could not read the backup as JSON.');
   }
   if (BackupCrypto.isEncrypted(backup)) {
-    const passphrase = await readPassphrase();
+    const passphrase = await prompt();
     try {
       backup = JSON.parse(await BackupCrypto.decrypt(backup, passphrase));
     } catch {
@@ -95,6 +106,7 @@ async function report(file, asOf) {
     asOf,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     weeks,
+    nextFocus: nextFocus(weeks),
     unmeasured: {
       ...(weeks.some(week => week.sessions === null) ? { sessions: 'No completed session counts were recorded for the weeks marked null.' } : {}),
       ...(weeks.some(week => week.reviewsDue === null) ? { reviewsDue: 'No queue snapshots were recorded for the weeks marked null.' } : {}),
@@ -107,7 +119,8 @@ async function main() {
   if (!file || extra.length) throw new Error('Usage: node scripts/study-activity.js <backup.json> [YYYY-MM-DD]');
   console.log(JSON.stringify(await report(file, asOf), null, 2));
 }
-main().catch(error => {
+module.exports = { report };
+if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
 });

@@ -1225,35 +1225,39 @@ if (medicalAsset) {
   appCode = 'window.HERO_MEDICAL_ASSET=' + JSON.stringify(medicalPaths) + ';\n' + appCode;
 }
 // Keep the identity out of the cached shell, local storage and public builds.
-/* The attribution is one small line in the bottom-left corner, shown to verified users unless identified as the owner. The large
-   diagonal mark across the background is gone, and the owner sees no line at all: the owner's ask of December 2026
-   ("remove my watermark from background"). */
+// Show verified attribution in the private Settings footer without overlaying study screens.
 function showStudyAttribution() {
   const mark = document.createElement('div');
-  mark.setAttribute('aria-hidden', 'true');
-  const footer = 'position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 5px);left:calc(env(safe-area-inset-left,0px) + 8px);max-width:62vw;' +
-    'font:10px/1.35 sans-serif;pointer-events:none;z-index:90;opacity:.7';
+  const footer = 'padding-bottom:calc(env(safe-area-inset-bottom,0px) + 5px);padding-left:calc(env(safe-area-inset-left,0px) + 8px);' +
+    'overflow-wrap:anywhere;text-align:start';
   mark.style.cssText = footer;
   const label = document.createElement('span');
   mark.appendChild(label);
-  document.body.appendChild(mark);
   let sequence = 0;
   function clear() {
     sequence++;
+    mark.hidden = true;
+    mark.remove();
     label.textContent = '';
   }
   async function refresh() {
-    const current = ++sequence;
-    label.textContent = '';
+    clear();
+    const panel = document.querySelector('#generalSettings footer');
+    if (!panel || document.hidden) return;
+    const current = sequence;
     try {
       const res = await fetch('/api/apex/identity', { cache: 'no-store', redirect: 'error' });
       if (!res.ok) return;
       const user = await res.json();
       if (current !== sequence || !user.email || document.hidden) return;
       if (user.role === 'owner') return;
+      panel.appendChild(mark);
+      mark.hidden = false;
       label.textContent = user.owner + ' · Authorized user: ' + user.email + ' · Private educational use';
     } catch (_) { /* Offline study stays available. */ }
   }
+  document.addEventListener('settings-open', refresh);
+  document.addEventListener('settings-close', clear);
   window.addEventListener('online', refresh);
   window.addEventListener('offline', clear);
   window.addEventListener('pagehide', clear);
@@ -1262,7 +1266,6 @@ function showStudyAttribution() {
     if (document.hidden) clear();
     else refresh();
   });
-  refresh();
 }
 if (!PUBLIC) appCode += '\n;(' + showStudyAttribution.toString() + ')();\n';
 
@@ -1882,16 +1885,16 @@ const shellBytes = fs.statSync(path.join(DIST, 'index.html')).size
    that enforces it. Gzip at a pinned level: deterministic, and an upper bound
    on what a device gets — Cloudflare serves brotli to anything that accepts
    it, which is smaller again. See the budget note in tests/verify-pwa.js. */
-const gzipOf = f => require('zlib')
-  .gzipSync(fs.readFileSync(path.join(DIST, f)), { level: 6 }).length;
-const shellWire = gzipOf('index.html') + gzipOf('app.js');
+const transfer = require('./shell-report').shellReport(COMMIT,
+  fs.readFileSync(path.join(DIST, 'index.html')), fs.readFileSync(path.join(DIST, 'app.js')));
 console.log('Stage 1 PWA build\n');
 steps.forEach(s => console.log('  ✓ ' + s));
 console.log('');
 console.log(`  index.html           ${kb(fs.statSync(path.join(DIST, 'index.html')).size)}`);
 console.log(`  app.js               ${kb(fs.statSync(path.join(DIST, 'app.js')).size)}`);
 console.log(`  shell total          ${kb(shellBytes)}   (was ${mb(fs.statSync(SRC).size)} in one file)`);
-console.log(`  shell transferred    ${kb(shellWire)} gzipped   (the budget: 360 KB)`);
+console.log(`  shell transferred    ${kb(transfer.totalBytes)} gzipped   (${PUBLIC ? 'public, report only' : 'private, under 360 KiB required'})`);
+console.log('  shell gzip level 6   ' + JSON.stringify(transfer));
 console.log(`  content/             ${mb(contentManifest.figureBytes)} of figures + questions.json`);
 console.log(`  content/splash-heart ${splashAssets.map(([n,b])=>`${n} ${(b.length/1024).toFixed(0)}KB`).join(', ')}`);
 console.log(`  largest file         ${hostCheck.largest.rel} ${(hostCheck.largest.bytes / 1e6).toFixed(2)} MB   (the host's ceiling: 25.00 MB, decimal)`);
