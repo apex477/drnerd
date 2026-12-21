@@ -67,11 +67,21 @@ function storage() {
   };
 }
 
+/* The loader names its app.js by digest; the worker's report compares the two it holds. */
+const pin = (code, build = BUILD) => "var SHELL_BUILD_ID = '" + build + "'; var appIntegrity = 'sha256-" + require('crypto').createHash('sha256').update(code).digest('base64') + "';";
 function worker(noContent) {
   const handlers = {}, st = storage();
+  /* No network unless a case serves one: then every request answers as install would want it, app.js with code and the page pinned to it. */
+  const net = { code: null, fetched: [], serve: async req => {
+    const u = new URL(req.url).pathname.slice(1) || '.';
+    net.fetched.push(u);
+    if (net.code === null) throw new Error('no network in this suite');
+    const body = u === 'app.js' ? net.code : (u === '.' || u === 'index.html') ? pin(net.code, net.build || BUILD) : 'x';
+    return new Response(body, { status: 200, headers: { 'content-type': typeOf(u) } });
+  } };
   const names = vm.runInNewContext(swFor(noContent) + '\n;({ SHELL, CONTENT, PRECACHE, NICE_TO_HAVE, isContent });', {
     self: { addEventListener: (t, f) => { handlers[t] = f; }, skipWaiting: async () => {}, clients: { claim: async () => {} } },
-    location: { origin: ORIGIN }, caches: st.caches, fetch: async () => { throw new Error('no network in this suite'); }, URL, Response, console,
+    location: { origin: ORIGIN }, caches: st.caches, fetch: req => net.serve(req), URL, Response, console, crypto: globalThis.crypto, btoa, TextEncoder, Uint8Array,
     /* A worker resolves a relative URL against its own location; Node's Request has none. */
     Request: class extends Request { constructor(u, o) { super(typeof u === 'string' ? new URL(u, ORIGIN + '/').href : u, o); } },
   });
@@ -79,7 +89,7 @@ function worker(noContent) {
     : /\.(png|webp)$/.test(u) ? 'image/' + u.split('.').pop() : /\.woff2$/.test(u) ? 'font/woff2' : /webmanifest$/.test(u) ? 'application/manifest+json' : 'text/html';
   const bucketOf = u => (names.isContent(u) ? names.CONTENT : names.SHELL);
   /* Every entry install would store, as install would store it. */
-  const fill = () => { for (const u of [...names.PRECACHE, ...names.NICE_TO_HAVE]) st.put(bucketOf(u), u, 'x', typeOf(u)); };
+  const fill = () => { for (const u of [...names.PRECACHE, ...names.NICE_TO_HAVE]) st.put(bucketOf(u), u, u === 'app.js' ? 'x' : (u === '.' || u === 'index.html') ? pin('x') : 'x', typeOf(u)); };
   /* The report, asked the way Settings asks: a message with a port, answered on the port, the event held open. */
   const ask = (data = { type: 'systole-offline' }) => new Promise(resolve => {
     let held = null;
@@ -88,7 +98,7 @@ function worker(noContent) {
     handlers.message({ data, ports: [port], waitUntil: p => { held = p; } });
     setTimeout(() => resolve({ reply: undefined, held }), 200);
   });
-  return { st, names, fill, ask, bucketOf, typeOf };
+  return { st, names, fill, ask, bucketOf, typeOf, net };
 }
 
 /* offlineState, from the module Settings runs. */
@@ -98,7 +108,7 @@ const state = f => {
   const fn = ctx.SettingsScreen && ctx.SettingsScreen.offlineState;
   if (typeof fn !== 'function') return { state: 'NO offlineState' };
   try { return fn(Object.assign({ file: false, sw: true, failed: '', active: true, installing: false, page: BUILD, bank: 'shipped', figuresTotal: 4,
-    worker: { build: BUILD, required: 12, missing: 0, optional: 5, optionalMissing: 0, figures: 4 } }, f)); } catch (err) { return { state: 'THREW ' + err.message }; }
+    worker: { build: BUILD, required: 12, missing: 0, optional: 5, optionalMissing: 0, figures: 4, paired: true } }, f)); } catch (err) { return { state: 'THREW ' + err.message }; }
 };
 
 (async () => {
@@ -139,6 +149,74 @@ const state = f => {
     ok('the report opens only this build\'s own two caches', caches.size > 0 && [...caches].every(n => n === w.names.SHELL || n === w.names.CONTENT), J([...caches]));
   }
 
+  head('the page and the code it pins are from one build');
+  for (const noContent of [false, true]) {
+    const kind = noContent ? 'code-only' : 'split';
+    const w = worker(noContent);
+    w.fill();
+    const same = await w.ask();
+    ok(kind + ': a page pinned to the app.js beside it is paired', !!same.reply && same.reply.paired === true && same.reply.missing === 0, J(same.reply));
+    /* A deploy under a running page: the background refresh stored a newer app.js beside the old page. */
+    w.st.put(w.bucketOf('app.js'), 'app.js', 'newer code', 'text/javascript');
+    const mixed = await w.ask();
+    ok(kind + ': a newer app.js beside the old page is not paired, though both are keepable', !!mixed.reply && mixed.reply.paired === false && mixed.reply.missing === 0, J(mixed.reply));
+    w.st.put(w.bucketOf('index.html'), 'index.html', pin('newer code'), 'text/html');
+    const half = await w.ask();
+    ok(kind + ': a page and its start URL pinned to different code is not paired', !!half.reply && half.reply.paired === false, J(half.reply));
+    w.st.put(w.bucketOf('.'), '.', pin('newer code', 'cccccccccccccccc'), 'text/html');
+    const other = await w.ask();
+    ok(kind + ': a page of another build is not paired, though it pins the app.js beside it', !!other.reply && other.reply.paired === false, J(other.reply));
+    w.st.put(w.bucketOf('.'), '.', '<html>no pin</html>', 'text/html');
+    const bare = await w.ask();
+    ok(kind + ': a page that pins no code is not paired', !!bare.reply && bare.reply.paired === false, J(bare.reply));
+  }
+
+  head('saving again repairs what an installed worker lost');
+  {
+    const w = worker(false);
+    w.fill();
+    w.st.drop(w.bucketOf('app.js'), 'app.js');
+    w.st.drop(w.bucketOf('icons/icon-192.png'), 'icons/icon-192.png');
+    const down = await w.ask({ type: 'systole-offline-repair' });
+    ok('offline, a repair stores nothing and says what is still missing', !!down.reply && down.reply.missing === 1 && down.reply.build === BUILD && !!down.held, J(down.reply));
+    w.net.code = 'x'; w.net.fetched.length = 0;
+    const up = await w.ask({ type: 'systole-offline-repair' });
+    ok('online, a repair stores the lost file and the report says nothing is missing', !!up.reply && up.reply.missing === 0 && up.reply.paired === true && up.reply.optionalMissing === 0, J(up.reply));
+    ok('it fetched what was lost, with the page and start URL that pin app.js, and nothing else', w.net.fetched.slice().sort().join() === ['.', 'app.js', 'icons/icon-192.png', 'index.html'].join(), J(w.net.fetched));
+    w.st.put(w.bucketOf('app.js'), 'app.js', '<html>sign in</html>', 'text/html');
+    w.net.fetched.length = 0;
+    const signin = await w.ask({ type: 'systole-offline-repair' });
+    ok('a sign-in page held as app.js is fetched again', !!signin.reply && signin.reply.missing === 0 && w.net.fetched.includes('app.js'), J(w.net.fetched));
+    /* Mixed after a deploy: the page and its code come back together, from one answer of the server. */
+    w.st.put(w.bucketOf('app.js'), 'app.js', 'newer code', 'text/javascript');
+    w.net.code = 'served code'; w.net.fetched.length = 0;
+    const mended = await w.ask({ type: 'systole-offline-repair' });
+    ok('a page and code from two builds are fetched again together, and pair', !!mended.reply && mended.reply.paired === true
+      && ['.', 'index.html', 'app.js'].every(u => w.net.fetched.includes(u)), J({ r: mended.reply, f: w.net.fetched }));
+    /* The server answers app.js but not the page: the three land together or not at all, so the old pair stays. */
+    w.st.drop(w.bucketOf('app.js'), 'app.js');
+    w.net.fetched.length = 0;
+    const realServe = w.net.serve;
+    w.net.serve = async req => /index\.html$|\/$/.test(new URL(req.url).pathname) ? new Response('down', { status: 503 }) : realServe(req);
+    const partial = await w.ask({ type: 'systole-offline-repair' });
+    w.net.serve = realServe;
+    ok('when the page cannot be fetched, the new app.js is not stored beside the old page', !!partial.reply && partial.reply.missing === 1 && partial.reply.paired === false, J(partial.reply));
+    await w.ask({ type: 'systole-offline-repair' });
+    /* A deploy whose worker could not install: the server answers the next build's page and code, which pin each other. */
+    const before = await w.st.caches.open(w.names.SHELL).then(c => c.match('app.js')).then(r => r.text());
+    w.st.drop(w.bucketOf('app.js'), 'app.js');
+    w.net.build = 'cccccccccccccccc'; w.net.code = 'next build code';
+    const next = await w.ask({ type: 'systole-offline-repair' });
+    const after = await w.st.caches.open(w.names.SHELL).then(c => c.match('index.html')).then(r => r && r.text());
+    ok('a repair never stores another build\'s page and code in this worker\'s caches', !!next.reply && next.reply.missing === 1 && next.reply.paired === false
+      && !/cccccccccccccccc/.test(after || ''), J(next.reply));
+    w.net.build = null; w.net.code = before;
+    await w.ask({ type: 'systole-offline-repair' });
+    w.net.fetched.length = 0;
+    const whole = await w.ask({ type: 'systole-offline-repair' });
+    ok('a whole install fetches nothing on repair', !!whole.reply && whole.reply.missing === 0 && w.net.fetched.length === 0, J(w.net.fetched));
+  }
+
   head('Settings tells each state apart, and a controller alone is not "ready"');
   const s = f => state(f).state;
   ok('a single file opens without a connection', s({ file: true }) === 'single-file');
@@ -151,10 +229,13 @@ const state = f => {
   ok('a page with no build stamp cannot be matched, so it is not certified', s({ page: '' }) === 'stale');
   ok('a required file missing is incomplete, with a local action', s({ worker: { build: BUILD, required: 12, missing: 2, optional: 5, optionalMissing: 0, figures: 0 } }) === 'incomplete'
     && state({ worker: { build: BUILD, required: 12, missing: 2, optional: 5, optionalMissing: 0, figures: 0 } }).action === 'retry');
+  const mixed = state({ worker: { build: BUILD, required: 12, missing: 0, optional: 5, optionalMissing: 0, figures: 4, paired: false } });
+  ok('a page and code from two builds are incomplete, with a local action, though nothing is missing', mixed.state === 'incomplete' && mixed.action === 'retry' && /version|build/i.test(mixed.text), J(mixed));
+  ok('a report that does not say the two pair cannot certify ready', s({ worker: { build: BUILD, required: 12, missing: 0, optional: 5, optionalMissing: 0, figures: 4 } }) !== 'ready');
   ok('a saved shell with no bank on the device is not study-ready', s({ bank: 'none' }) === 'no-bank');
   ok('everything stored for this build, with a bank, is ready', s({}) === 'ready');
-  ok('an imported bank is ready without any figure in the cache', s({ bank: 'imported', figuresTotal: 0, worker: { build: BUILD, required: 12, missing: 0, optional: 5, optionalMissing: 0, figures: 0 } }) === 'ready');
-  const thin = state({ worker: { build: BUILD, required: 12, missing: 0, optional: 5, optionalMissing: 3, figures: 1 } });
+  ok('an imported bank is ready without any figure in the cache', s({ bank: 'imported', figuresTotal: 0, worker: { build: BUILD, required: 12, missing: 0, optional: 5, optionalMissing: 0, figures: 0, paired: true } }) === 'ready');
+  const thin = state({ worker: { build: BUILD, required: 12, missing: 0, optional: 5, optionalMissing: 3, figures: 1, paired: true } });
   ok('missing artwork and unsaved figures leave core study ready, and say so', thin.state === 'ready' && /1 of 4 figures/.test(thin.text) && /artwork/i.test(thin.text), J(thin));
   ok('a ready state offers no action', state({}).state === 'ready' && !state({}).action);
   ok('connection is not part of the verdict', s({ online: false }) === 'ready' && J(state({ online: false })) === J(state({ online: true })));

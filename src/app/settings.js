@@ -85,7 +85,8 @@ function buildStamp(){
    says some worker answers this page: not that it is this build's, that its install stored what the app needs to start,
    or that a bank is on the device. The facts: file (a single file), sw (the browser has service workers), failed (the
    name of a rejected registration, from the loader), active and installing (the registration's workers), worker (its
-   report, null when it did not answer: build, required and missing, optional and optionalMissing, figures cached), page
+   report, null when it did not answer: build, required and missing, optional and optionalMissing, figures cached, and
+   paired, whether its cached page pins the app.js beside it), page
    (this page's build), bank ('shipped' in the split build, 'imported' from IndexedDB, else 'none') and figuresTotal.
    Connection is not among them: being offline now says nothing about what is stored. */
 function offlineState(f){
@@ -98,6 +99,7 @@ function offlineState(f){
   if(!w) return {state:'unknown',text:'Could not check what is saved for offline use.',action:'check'};
   if(!f.page||w.build!==f.page) return {state:'stale',text:'An update is being saved. Close Systole and open it again to finish.',action:'reload'};
   if(w.missing>0) return {state:'incomplete',text:w.missing+' of '+w.required+' files Systole needs offline are not saved yet.',action:'retry'};
+  if(w.paired!==true) return {state:'incomplete',text:'The saved page and its code are from different versions, so Systole would not open offline.',action:'retry'};
   if(f.bank==='none') return {state:'no-bank',text:'Saved for offline use, but no question bank is on this device.'};
   const more=[];
   if(f.bank==='shipped'&&f.figuresTotal>w.figures) more.push(w.figures+' of '+f.figuresTotal+' figures saved; the rest need a connection');
@@ -107,12 +109,12 @@ function offlineState(f){
 
 /* The facts offlineState reads, from this page and its worker. Asked only while Settings is open, and the worker only
    looks its entries up: nothing goes to the network. */
-function askWorker(target,ms){
+function askWorker(target,ms,type){
   return new Promise(done=>{
     let ch;try{ch=new MessageChannel();}catch(_){return done(null);}
     const t=setTimeout(()=>done(null),ms);
     ch.port1.onmessage=ev=>{clearTimeout(t);done(ev.data&&!ev.data.error?ev.data:null);};
-    try{target.postMessage({type:'systole-offline'},[ch.port2]);}catch(_){clearTimeout(t);done(null);}
+    try{target.postMessage({type:type||'systole-offline'},[ch.port2]);}catch(_){clearTimeout(t);done(null);}
   });
 }
 async function offlineFacts(){
@@ -130,7 +132,8 @@ async function offlineFacts(){
   return f;
 }
 /* Save again: register, ask for the worker again, and wait for that install to end. An install that refused a file
-   left no worker, so the browser installs afresh rather than comparing with it. */
+   left no worker, so the browser installs afresh rather than comparing with it. With no new worker, the active one is
+   asked to fetch what it lost. */
 async function retryOffline(){
   const sw=navigator.serviceWorker;if(!sw)return;
   try{
@@ -139,6 +142,8 @@ async function retryOffline(){
     const w=reg.installing||reg.waiting;
     if(w) await new Promise(done=>{const t=setTimeout(done,30000);
       w.addEventListener('statechange',()=>{if(w.state==='activated'||w.state==='redundant'){clearTimeout(t);done();}});});
+    /* No new worker: this one is current, and only it can fetch what it lost (sw.js, "SAVE AGAIN"). */
+    else if(reg.active) await askWorker(reg.active,30000,'systole-offline-repair');
   }catch(err){window.SYSTOLE_SW_FAILED=(err&&err.name)||'Error';}
 }
 function settingsOffline(env){
