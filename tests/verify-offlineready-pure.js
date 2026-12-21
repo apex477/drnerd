@@ -126,6 +126,7 @@ const state = f => {
       !!full.reply && full.reply.build === BUILD && full.reply.required === w.names.PRECACHE.length && full.reply.missing === 0
         && full.reply.optional === w.names.NICE_TO_HAVE.length && full.reply.optionalMissing === 0, J(full.reply));
     ok(kind + ': the reply is held open by the event that asked', !!full.held && typeof full.held.then === 'function');
+    ok(kind + ': it names its own content cache, the one its fetch handler serves figures from', !!full.reply && full.reply.content === w.names.CONTENT, J(full.reply && full.reply.content));
     w.st.drop(w.bucketOf('app.js'), 'app.js');
     const gap = await w.ask();
     ok(kind + ': a required file not stored is counted missing', !!gap.reply && gap.reply.missing === 1, J(gap.reply));

@@ -1059,6 +1059,23 @@ async function heapAfterBoot(page, url) {
     ok('and one already in the cache is not counted as present',
        gated.counted === gated.before - 1, `${gated.before} → ${gated.counted}`);
 
+    /* A REAL FIGURE IN ANOTHER CACHE IS NOT HERE. The worker serves a figure from its own content cache alone, so a
+       copy an older build's cache or another app on this origin still holds does not open offline. The copy is the
+       real image, fetched with ?signin, which the worker never answers or stores. */
+    const foreign = await page.evaluate(async () => {
+      const url = offlineFigures()[0];
+      const res = await fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'signin=1', { cache: 'no-store' });
+      const c = await caches.open('accsap-test-foreign');
+      await c.put(url, res);
+      const stored = offlineIsImage(await c.match(url));
+      await offlineSurvey();
+      const counted = offlineJob.have;
+      await caches.delete('accsap-test-foreign');
+      return { stored, counted };
+    });
+    ok('a real figure held only in another cache on this origin is not counted as here',
+       foreign.stored === true && foreign.counted === gated.counted, `${foreign.stored ? 'an image' : 'not an image'} in the other cache, counted ${foreign.counted} of ${gated.before}`);
+
     /* Put the real one back so the offline check below has it. */
     await page.evaluate(() => offlineDownload());
     await page.waitForFunction(() => !offlineJob.busy, null, { timeout: 300000 });

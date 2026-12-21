@@ -2911,12 +2911,13 @@ function offlineIsImage(res){ return AccessGate.isImage(res); }
    across whatever caches this origin has and removed. */
 function offlinePurge(url){ return StatsScreen.purge(url,OFFLINE_ENV); }
 /* The survey, the download, Stop and the card's paint are src/app/stats.js, as the page wrote them, handed
-   OFFLINE_ENV: offlineJob stays here, lent through OFFLINE_STATE, and so do the four functions above, with
-   caches.match() and fetch(), which the module asks for by these names when it uses them. */
+   OFFLINE_ENV: offlineJob stays here, lent through OFFLINE_STATE, and so do the four functions above, with fetch(),
+   the caches and the worker controlling the page, which the module asks for by these names when it uses them. A
+   figure is looked up in that worker's own content cache (StatsScreen.storedFigure), not across the origin. */
 const OFFLINE_STATE={get job(){ return offlineJob; },set job(v){ offlineJob=v; }};
 const OFFLINE_ENV={offline:()=>OFFLINE_STATE,capable:()=>offlineCapable(),figures:()=>offlineFigures(),isImage:r=>offlineIsImage(r),
-  purge:u=>offlinePurge(u),match:u=>caches.match(u),fetch:(u,o)=>fetch(u,o),paint:()=>offlinePaint(),
-  imgs:()=>typeof IMGS!=='undefined'?IMGS:undefined,caches:()=>caches};
+  purge:u=>offlinePurge(u),match:u=>StatsScreen.storedFigure(u,OFFLINE_ENV),fetch:(u,o)=>fetch(u,o),paint:()=>offlinePaint(),
+  imgs:()=>typeof IMGS!=='undefined'?IMGS:undefined,caches:()=>caches,worker:()=>navigator.serviceWorker&&navigator.serviceWorker.controller};
 function offlineSurvey(){ return StatsScreen.countFigures(OFFLINE_ENV); }
 function offlineDownload(){ return StatsScreen.download(OFFLINE_ENV); }
 function offlineStop(){ StatsScreen.stop(OFFLINE_ENV); }
