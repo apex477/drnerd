@@ -2070,15 +2070,15 @@ document.addEventListener('visibilitychange',()=>{
 @@SLOT[src:src/core/themes.js]@@
 const THEMES=Themes.LIST, THEME_BY_ID=Themes.byId;
 function themeDef(){ return Themes.def(S.theme); }
-function themeIsDark(t){ return Themes.isDark(t||themeDef(),()=>!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)); }
+function themeIsDark(t){ return Themes.isDark(t||themeDrawn(),()=>!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)); }
 /* Auto's pair (D4) is kept on the device, and Auto is drawn as the theme its pair gives for the system's light or dark. */
 function autoPair(){ return Page.autoPair(Themes); }
-function themeDrawn(){ return Themes.resolve(themeDef(),autoPair(),()=>!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)); }
+function themeDrawn(){ return Themes.resolve(THEME_ENV.preview||themeDef(),autoPair(),()=>!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)); }
 function setAutoPair(key){ Page.setAutoPair(key,Themes,THEME_ENV); }
 function applyTheme(){ Page.applyTheme(document,themeDrawn(),themeIsDark,THEME_BY_ID.daylight.bar); }
 /* Focus mode, the theme chosen and the system's, and a chapter's ink are src/app/page.js's (E1, part 7g), handed THEME_ENV. The
    three renderers are asked for when they are used: each is a page name that may not be made yet. */
-const THEME_ENV={S:()=>S,save:()=>save(),render:()=>render(),applyTheme:()=>applyTheme(),themeIsDark:()=>themeIsDark(),themeFollowsSystem:()=>themeFollowsSystem(),
+const THEME_ENV={preview:null,S:()=>S,save:()=>save(),render:()=>render(),applyTheme:()=>applyTheme(),themeIsDark:()=>themeIsDark(),themeFollowsSystem:()=>themeFollowsSystem(),
   notifyThemeRenderers:()=>notifyThemeRenderers(),themeSystemChanged:()=>themeSystemChanged(),refreshSettingsThemes:()=>refreshSettingsThemes(),
   heroHeart3d:()=>typeof heroHeart3d!=='undefined'?heroHeart3d:undefined,twelve:()=>typeof twelve!=='undefined'?twelve:undefined,
   physio:()=>typeof physio!=='undefined'?physio:undefined};
@@ -2483,14 +2483,14 @@ const ACTIONS={
   setReadWidth:el=>setReadWidth(Number(el.dataset.width)),
   setTheme:el=>setTheme(el.dataset.themeId),
   setAutoPair:el=>setAutoPair(el.dataset.pair),
-  resetDisplaySettings:()=>resetDisplaySettings(),
+  resetDisplaySettings:()=>{ THEME_ENV.preview=null; resetDisplaySettings(); },
   closeSettings:()=>closeSettings(),
   settingsMemory:()=>{closeSettings();goMemory();},
   /* the bar along the top (buildNav()): its brand is goHome above and its search openSearch. Home's light and dark
      button asks which the theme is when it is tapped, as its handler did. */
   toggleFocusMode:()=>toggleFocusMode(),
   goNoteSearch:()=>goNoteSearch(),
-  toggleLightDark:()=>setTheme(themeIsDark()?'daylight':'midnight'),
+  toggleLightDark:()=>Page.toggleLightDark(Themes,THEME_ENV),
   openSettings:()=>openSettings(),
   /* the ways to Settings' sections, in its head */
   settingsJump:el=>settingsJump(el.dataset.to),

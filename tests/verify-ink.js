@@ -35,7 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const { launch, isEngineNoise } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
-const { booted, quiet } = require('./_render.js');
+const { booted, quiet, atRest } = require('./_render.js');
 const { blankComments } = require('./_source.js');
 
 const target = process.argv[2];
@@ -50,13 +50,11 @@ const ok = (label, cond, detail = '') => {
 let section = '';
 const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
 
-/* [theme, the device's own scheme, how a check names it] */
-/* Every theme the app offers, and Auto and Daylight on both kinds of device. */
-const STATES = [['auto', 'dark', 'Auto on a dark device'], ['midnight', 'light', 'Midnight'], ['contrast', 'light', 'Contrast'], ['nocturne', 'light', 'Nocturne'], ['monitor', 'light', 'Monitor'],
-  ['auto', 'light', 'Auto on a light device'], ['daylight', 'light', 'Daylight'], ['daylight', 'dark', 'Daylight on a dark device'], ['paper', 'dark', 'Paper on a dark device'],
-  /* The nine of December 2026, each on a device of the other scheme, as Paper and the dark ones above are. */
-  ['flexoki', 'dark', 'Flexoki'], ['latte', 'dark', 'Catppuccin Latte'], ['nord', 'dark', 'Nord Snow'], ['amber', 'dark', 'Amber'],
-  ['flexokidark', 'light', 'Flexoki Dark'], ['mocha', 'light', 'Catppuccin Mocha'], ['nordnight', 'light', 'Nord Night'], ['softdark', 'light', 'Soft Dark'], ['ink', 'light', 'Ink']];
+/* Exercise every fixed palette against the opposite system scheme, plus Auto and Daylight on both. */
+const { Themes } = require('../src/core/themes.js');
+const STATES = [['auto','dark','Auto on a dark device'], ['auto','light','Auto on a light device'],
+  ['daylight','light','Daylight'], ...Themes.LIST.filter(t=>t.mode!=='auto').map(t=>
+    [t.id,t.mode==='light'?'dark':'light',t.id==='daylight'?'Daylight on a dark device':t.name])];
 const INKS = ['green', 'red', 'amber'];
 
 /* In the page: colours as rgba arrays, alpha-composited grounds, WCAG contrast. Installed once per page. */
@@ -181,10 +179,14 @@ const TOOLS = () => {
       return { name, ratio: Math.round(T.contrast(c, g) * 100) / 100, inked: T.same(c, T.token('--' + k + '-ink')) }; }); }, probes);
   const sweep = async (probes, where) => {
     const per = {};
-    /* Read at rest: a theme change starts colour transitions, and text read mid-way is the last theme's colour on this
-       theme's ground (an option's letter read 1.05:1 so). Each finite animation is put at its end first, as below. */
-    const settle = () => page.evaluate(() => { for (let k = 0; k < 4; k++) { const a = document.getAnimations().filter(x => x.playState === 'running' && x.effect && x.effect.getComputedTiming().iterations !== Infinity); if (!a.length) break; a.forEach(x => { try { x.finish(); } catch (_) {} }); } });
-    for (const [id, scheme, label] of STATES) { await theme(id, scheme); await settle(); for (const r of await measure(probes)) (per[r.name] = per[r.name] || []).push([label, r]); }
+    // A system change can start a second redraw after setTheme. Wait for the
+    // media listener and transitions before comparing the letter and its badge.
+    for (const [id, scheme, label] of STATES) {
+      await theme(id, scheme);
+      await quiet(page);
+      await atRest(page);
+      for (const r of await measure(probes)) (per[r.name] = per[r.name] || []).push([label, r]);
+    }
     for (const [name] of probes) {
       const rows = per[name], bad = rows.filter(([, r]) => r.missing || !(r.ratio >= 4.5));
       ok(`${where}: ${name} clears 4.5:1 in every theme`, bad.length === 0,

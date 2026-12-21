@@ -202,21 +202,19 @@ function homeHtml(S, CHAPTERS, kit){
   };
 
   /* The first day's welcome. Where Home has the pearl and the question of the day, the welcome takes the question's place
-     beside the pearl (the owner's choice, December 2026), so nothing is squeezed and nothing scrolls, and Got it brings
+     beside the pearl (the owner's choice, December 2026), so nothing is squeezed and nothing scrolls, and dismissing the welcome brings
      the question in (dismissHello in the page); with no pearl it keeps a row of its own. */
   const hello=showHello();
   /* The hero's heading (the owner's screenshot, December 2026). The longest of the day's greetings, before 5 a.m., is drawn
      smaller: at the heading's size it took four lines and ran under the heart's top (verify-homepager). */
   const greeting=greet();
-  let helloPaired=false;
   const helloHtml=cls=>`<div class="hello${cls}" id="homeHello">
       <span class="hello-ic">${icon('zap')}</span>
       <div class="hello-txt">
         <b>New here?</b>
-        <i><b>Chapters</b>, in Brain, holds all ${TOTAL_Q} questions, grouped by topic.
-           <b>Apex</b> — your study companion — explains any answer,
-           and can read the figures with you.</i>
-        <button class="hello-x" data-action="dismissHello">Got it</button>
+        <i>Explore ${TOTAL_Q} questions by chapter. Track progress in <b>Brain</b> and ask <b>Apex</b> about answers and figures.</i>
+        <button type="button" class="hello-study" data-action="goStudy">Browse chapters ${icon('arrow-right','icon-sm')}</button>
+        <button class="hello-x" data-action="dismissHello">${cls?'Show today’s question':'Got it'}</button>
       </div>
     </div>`;
 
@@ -237,6 +235,7 @@ function homeHtml(S, CHAPTERS, kit){
     <div class="home-pager" id="homePager" data-action="homePagerScroll">
     <section class="home-page" id="homePage0" role="region" aria-label="Home"><div class="home-page-in">
     <div class="home-wrap anim-fade${atlasReading?' atlas-reading':''}" data-home="${S.homeLayout}">
+    ${hello&&!pearl?helloHtml(''):''}
     ${pearl ? intro : `<div class="home-without-pearl">${dailyHtml()}${intro}</div>`}
     <div class="hero-live${atlas3D?' atlas-3d':''}">
       ${ATLAS_IMG}
@@ -272,7 +271,7 @@ function homeHtml(S, CHAPTERS, kit){
       </div>`:''}
     </div>
 
-    ${(()=>{ const p=pearl; if(!p) return ''; helloPaired=hello;
+    ${(()=>{ const p=pearl; if(!p) return '';
       /* On an iPad mini upright the two share one card and this switch chooses which is shown (home.css, duoShow in the
          page); everywhere else it is not drawn and the two stand side by side. */
       return `<div class="home-duo" id="homeDuo"><div class="duo-tabs" role="group" aria-label="Show on Home">
@@ -302,7 +301,6 @@ function homeHtml(S, CHAPTERS, kit){
         </div>
       </div>${hello?helloHtml(' hello-duo'):dailyHtml()}</div>`; })()}
 
-    ${hello&&!helloPaired?helloHtml(''):''}
     <nav class="home-doors" aria-label="More of Systole">
       ${masteryDoor()}
       <button class="home-door home-door-labs" data-action="homeOpen" data-page="2">

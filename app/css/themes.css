@@ -20,7 +20,9 @@
    colours, read from the swatch tokens in tokens.css: the ground, the hero and the question of the day on cards, the
    accent, and the Brain, Labs and Apex doors. A fixed height, not aspect-ratio, which the floor does not read. */
 #generalSettings .theme-shelf-h{margin:12px 2px 6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-#settingsThemes .theme-shelf-h:first-child{margin-top:4px}
+#settingsThemes .theme-shelf:first-child{display:block}
+#settingsThemes .theme-shelf:first-child .theme-opt{display:flex;gap:12px;align-items:center;padding:8px 10px}
+#settingsThemes .theme-shelf:first-child .theme-sw{width:96px;height:50px}
 #settingsThemes .theme-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px}
 #settingsThemes .theme-opt{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 4px;padding:6px 6px 8px;
   border:1px solid var(--border2);border-radius:14px}
@@ -44,7 +46,8 @@
 #settingsThemes .pv-half+.pv-half .pv-full{left:-100%}
 #settingsThemes .theme-opt .tk{padding-left:2px}
 /* Auto's pairs (D4): each the two themes it follows the device between, light then dark, and its name. */
-#settingsAutoPair{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px;margin-bottom:12px}
+#settingsAutoPair .pair-opt small{display:block;margin-top:3px;font-size:12px;font-weight:400;line-height:1.35;color:var(--muted)}
+#settingsAutoPair{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
 .pair-opt{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px;border:1px solid var(--border2);border-radius:14px;
   background:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
 .pair-opt.on{border-color:var(--teal);background:var(--teal4)}

@@ -296,9 +296,33 @@ function notifyThemeRenderers(env){
 
 function themeSystemChanged(env){
   if(!env.themeFollowsSystem()) return;
+  env.preview=null;
   env.applyTheme();
   try{ env.render(); }catch(_){}
   env.notifyThemeRenderers();
+}
+
+/* A paired fixed theme switches to its partner. For Auto and unpaired themes the opposite
+   appearance is temporary. Only the preference in S is saved, so reload restores it. */
+function toggleLightDark(T,env){
+  const choice=T.def(env.S().theme), dark=env.themeIsDark();
+  const fixed=T.PAIRS.find(p=>p[2]===choice.id||p[3]===choice.id);
+  const pair=fixed||T.pairOf(autoPair(T));
+  const target=pair[dark?2:3];
+  const focused=document.activeElement?.dataset?.action==='toggleLightDark';
+  let message;
+  if(fixed){
+    setTheme(target,env);
+    message=T.byId[target].name+' selected';
+  } else {
+    env.preview=env.preview?null:T.byId[target];
+    env.applyTheme(); env.render(); env.notifyThemeRenderers();
+    message=env.preview?env.preview.name+' preview. Switch back or reload to restore '+choice.name+'.':choice.name+' restored';
+    toast(message,document,window);
+  }
+  const live=document.getElementById('srLive');
+  if(live) live.textContent=message;
+  if(focused) document.querySelector('#navbar [data-action="toggleLightDark"]')?.focus({preventScroll:true});
 }
 
 function watchSystemTheme(env){
@@ -313,6 +337,7 @@ function watchSystemTheme(env){
 }
 
 function setTheme(id,env){
+  env.preview=null;
   env.S().theme=id; env.applyTheme(); env.save();
   /* The page under Settings is redrawn too: its chapter inks and the Home theme button were drawn for the old theme. */
   if(document.getElementById('generalSettings')) env.refreshSettingsThemes();
@@ -500,5 +525,5 @@ function goHome(env){if(typeof env.closePeek==='function')env.closePeek();
   Object.assign(env.S(),{screen:'home',selected:null,answered:false,zoomed:-1});env.render();env.toTop();}
 
 root.Page = { focusEl, goHome, toast, top, applyTheme, render, renderNow, display, TOAST_MS,
-  readSize, applyReadSize, setReadSize, readWidth, applyReadWidth, setReadWidth, clearTune, readingAnchor, displaySettings, scheduleDisplay, applyFocus, toggleFocusMode, notifyThemeRenderers, themeSystemChanged, watchSystemTheme, setTheme, autoPair, setAutoPair, glassSync, inert, keysSeen, chInk, dismissSplash, crash, settle, mountScrollReveal, buildScreen, mountChapterBars, attachEvents };
+  readSize, applyReadSize, setReadSize, readWidth, applyReadWidth, setReadWidth, clearTune, readingAnchor, displaySettings, scheduleDisplay, applyFocus, toggleFocusMode, notifyThemeRenderers, themeSystemChanged, watchSystemTheme, setTheme, toggleLightDark, autoPair, setAutoPair, glassSync, inert, keysSeen, chInk, dismissSplash, crash, settle, mountScrollReveal, buildScreen, mountChapterBars, attachEvents };
 })(typeof window !== 'undefined' ? window : this);

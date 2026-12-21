@@ -129,6 +129,9 @@ head('the options');
   ok('after a wrong answer: the right one marked right, the chosen one wrong and pressed, all disabled',
      wrong[1].cls === 'opt correct' && wrong[0].cls === 'opt wrong' && wrong[0].pressed === 'true' && wrong[1].pressed === 'false' && wrong.every(o => o.dis), J(wrong.map(o => o.cls)));
   const peers = draw({ answered: true, selected: 0 });
+  ok('only answered options get written verdicts, and percentages sit outside the clipped bars',
+     !draw().includes('opt-verdict') && peers.includes('class="opt-verdict">Your answer<') && peers.includes('class="opt-verdict">Correct<')
+     && (peers.match(/<\/div><\/div>\s*<span class="dist-pct">/g) || []).length === 2);
   ok('with peer figures, each option says its percentage in the ink of right, wrong or neither',
      peers.includes('<span class="opt-pct" style="color:var(--green-ink)">80%</span>') && peers.includes('<span class="opt-pct" style="color:var(--red-ink)">20%</span>'));
   const held = optsOf(draw({ selected: 0, answered: false }));

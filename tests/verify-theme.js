@@ -204,6 +204,19 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   head('the bar names actions');
   const inlineIn = sel => page.evaluate(s => { const n = document.querySelector(s); return n ? [n, ...n.querySelectorAll('*')].flatMap(el => [...el.attributes].filter(a => /^on/i.test(a.name)).map(a => el.tagName + ' ' + a.name)) : ['no ' + s]; }, sel);
   const homeBar = await inlineIn('#navbar .nav');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.evaluate(() => setAutoPair('nord'));
+  const shortcut = page.locator('#navbar [data-action="toggleLightDark"]');
+  await shortcut.focus();
+  await page.keyboard.press('Enter');
+  const night = await page.evaluate(() => [S.theme, themeDrawn().id, themeIsDark(), document.activeElement.dataset.action]);
+  const announcement = await page.locator('#srLive').textContent();
+  ok('the Home shortcut announces the temporary palette', announcement.includes('Nord Night') && announcement.includes('preview'), announcement);
+  await shortcut.click();
+  const day = await page.evaluate(() => [S.theme, themeDrawn().id, autoPair()]);
+  ok('the Home shortcut keeps keyboard focus and returns to the selected Auto pair',
+    night.join() === 'auto,nordnight,true,toggleLightDark' && day.join() === 'auto,nord,nord', JSON.stringify({night,day}));
+  await page.evaluate(() => { setAutoPair('systole'); setTheme('midnight'); });
   await page.click('#navbar [aria-label="Switch to light theme"]');
   await settled(page, () => !window.__vtLive, { timeout: 15000, label: 'the redraw after the light and dark button' });
   const flipped = await page.evaluate(() => ({ theme: S.theme, dark: themeIsDark(),
@@ -589,7 +602,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
       const out = [];
       for (const t of THEMES) {
         setTheme(t.id === 'auto' ? 'daylight' : t.id);
-        const cs = getComputedStyle(document.documentElement);
+        const cs = getComputedStyle(document.body);
         const bg = cs.getPropertyValue('--bg').trim();
         const ac = cs.getPropertyValue(t.id === 'midnight' ? '--accent-2' : '--teal').trim();
         reference.style.backgroundImage = `linear-gradient(135deg,${bg} 0 55%,${ac} 55% 100%)`;

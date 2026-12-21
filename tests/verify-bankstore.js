@@ -114,6 +114,15 @@ async function checkHost(browser) {
         return route.fulfill({ path: file, headers: { 'Content-Security-Policy': policy } });
       });
       await pg.goto('https://host.test/');
+      await pg.waitForSelector('#bankImport');
+      const picker = await pg.evaluate(() => {
+        const panel = document.getElementById('bankImport'), file = document.getElementById('bankFile');
+        return panel.getAttribute('aria-modal') === 'true' && !!document.getElementById(panel.getAttribute('aria-labelledby'))
+          && file === document.activeElement && file.getClientRects().length > 0;
+      });
+      await pg.keyboard.press('Tab');
+      ok('the named import dialog opens on a focusable file picker and keeps Tab inside', picker &&
+        await pg.evaluate(() => document.activeElement.id === 'bankFile'));
       await pg.setInputFiles('#bankFile', path.join(out, 'public-sample-content.zip'));
       await booted(pg);
       const sub = await pg.evaluate(() => document.querySelector('.nav-sub')?.textContent || '');

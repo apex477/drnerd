@@ -306,7 +306,10 @@ head('no session strip, and no bank line in the hero');
   /* The bank's line left the hero with the owner's screenshot of December 2026: its counts are the Brain page's. */
   ok('the hero has no line of counts, started or not, answered today or not', all.concat(homePage({ daily: {} }, { startedCount: () => 0 })).every(h => !h.includes('hero-line') && !h.includes('hl-item')));
   ok('mastery is the chapters\' weighed by their size: (0.666×3 + 0.25×2 + 0×0) of 5 is 50%, handed to the Brain page', (hcalls.length = 0, homePage(), hcalls.some(c => c.startsWith('brain [2,4,80,50,'))), J(hcalls));
-  ok('for someone new, what Chapters and Apex are, with the bank\'s size, and Got it by dismissHello; for others, nothing', homePage({}, { showHello: () => true }).includes('<i><b>Chapters</b>, in Brain, holds all 5 questions, grouped by topic.') && homePage({}, { showHello: () => true }).includes('<button class="hello-x" data-action="dismissHello">Got it</button>') && !html.includes('homeHello'));
+  ok('for someone new, the bank size and a way to show the daily question', homePage({}, { showHello: () => true }).includes('<i>Explore 5 questions by chapter.') && homePage({}, { showHello: () => true }).includes('<button class="hello-x" data-action="dismissHello">Show today’s question</button>') && !html.includes('homeHello'));
+  const withoutPearl=homePage({}, { showHello: () => true, pearlNow: () => null });
+  ok('without a pearl, the chapter shortcut comes before the daily question on phones',
+     withoutPearl.includes('data-action="goStudy"') && withoutPearl.indexOf('data-action="goStudy"') < withoutPearl.indexOf('[DAILY]'));
 }
 
 head('it reads what it is given and changes nothing');
@@ -773,7 +776,7 @@ head('the page hands the module what it has, and keeps what the markup names');
   ok('and the Home page\'s own words are no longer in the page', HWORDS.every(t => count(t) === 0), HWORDS.map(t => count(t)).join(' '));
   const hall = homePage({}, { showHello: () => true }) + homePage({}, { dueQuestions: () => [], startedCount: () => 0 }) + homePage({}, { dueQuestions: () => [] });
   const ha = [...new Set(actionsOf(hall))].sort();
-  ok('the Home page names its actions', J(ha) === J(['dismissHello', 'duoShow', 'goRefs', 'heroLesion', 'homeOpen', 'homePagerScroll', 'openHomeApex', 'pearlNext', 'pearlOpen', 'pearlScroll', 'pearlToggleAll', 'toggleAtlasMotion', 'toggleHeroCredit', 'toggleHeroMechanics', 'toggleHeroMenu']), ha.join(' '));
+  ok('the Home page names its actions', J(ha) === J(['dismissHello', 'duoShow', 'goRefs', 'goStudy', 'heroLesion', 'homeOpen', 'homePagerScroll', 'openHomeApex', 'pearlNext', 'pearlOpen', 'pearlScroll', 'pearlToggleAll', 'toggleAtlasMotion', 'toggleHeroCredit', 'toggleHeroMechanics', 'toggleHeroMenu']), ha.join(' '));
   ok('and the strip\'s review of every card due is gone from the tables with it', ['ACTIONS', 'INPUT_ACTIONS', 'CHANGE_ACTIONS', 'KEY_ACTIONS', 'SCROLL_ACTIONS'].every(t => !new RegExp('(^|\\s)reviewAllDue:').test((page.match(new RegExp('const ' + t + '=\\{([\\s\\S]*?)\\n\\};')) || [])[1] || '')));
   ok('and the four the old hero and pearl named are gone from the page with their functions', ['pearlRecall', 'pearlReading', 'pearlSourceToggle', 'toggleAtlas3D'].every(n => count('function ' + n + '(') === 0 && !new RegExp('[^.\\w$]' + n + '[:(]').test(page)), ['pearlRecall', 'pearlReading', 'pearlSourceToggle', 'toggleAtlas3D'].map(n => n + ':' + count('function ' + n + '(')).join(' '));
   ok('and carries no inline handler', inlineOf(hall).length === 0, inlineOf(hall).join(' ') || 'no on* attribute');
@@ -915,7 +918,7 @@ head('the page hands the module what it has, and keeps what the markup names');
   ok('on the first day the welcome stands beside the pearl in the question of the day\'s place, with no row of its own',
      /<div class="home-duo" id="homeDuo">[\s\S]*<div class="hello hello-duo" id="homeHello">[\s\S]*<\/div>\s*<\/div><\/div>/.test(withPearl) && !withPearl.includes('id="dailyQ"') && (withPearl.match(/id="homeHello"/g) || []).length === 1,
      String(withPearl.includes('hello-duo')) + ' · ' + withPearl.includes('id="dailyQ"'));
-  ok('someone new, with no history and not yet welcomed, is greeted with the bank\'s size', withPearl.includes('holds all 2 questions') && (store['accsap12.welcomed'] = '1', !String(hask('buildHome()')).includes('homeHello')));
+  ok('someone new, with no history and not yet welcomed, is greeted with the bank\'s size', withPearl.includes('Explore 2 questions by chapter') && (store['accsap12.welcomed'] = '1', !String(hask('buildHome()')).includes('homeHello')));
   /* The notes gone and the pearl let go; the last pick (pearlPicked) is left as it stands, so a pearlNow() that fell
      back to it would draw a card. */
   hask('pearlCache=[]; pearlCurrent=null;');
@@ -976,7 +979,7 @@ head('the page hands the module what it has, and keeps what the markup names');
   /* The first day: the welcome's Got it where the question of the day will be (the owner's choice, December 2026). */
   ok('tapped, the first day\'s Home: the notes, the heart\'s menu (handed the click), its chambers, motion and credit, the pearl\'s three, Got it in the question\'s place, the doors to Brain and Labs, and the way Home from each',
      greeted.includes('homeHello') && greeted.includes('pearl-card') && J(homeTaps) === J(['goRefs', 'toggleHeroMenu ["undefined","the event"]', 'toggleHeroMechanics', 'toggleAtlasMotion', 'toggleHeroCredit',
-       'duoShow ["p"]', 'duoShow ["q"]', 'pearlNext', 'pearlToggleAll', 'pearlOpen', 'dismissHello', 'homeOpen [1]', 'homeOpen [2]', 'openHomeApex', 'homeOpen [0]', 'homeOpen [0]']), J(homeTaps));
+       'duoShow ["p"]', 'duoShow ["q"]', 'pearlNext', 'pearlToggleAll', 'pearlOpen', 'goStudy', 'dismissHello', 'homeOpen [1]', 'homeOpen [2]', 'openHomeApex', 'homeOpen [0]', 'homeOpen [0]']), J(homeTaps));
   store['accsap12.welcomed'] = '1';
   const dayTaps = fire('click', String(hask('buildHome()')));
   delete store['accsap12.welcomed'];

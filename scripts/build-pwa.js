@@ -458,7 +458,13 @@ const LOADER = `<script>
     var box = document.createElement('div');
     box.id = id;
     box.setAttribute('role', 'dialog');
-    box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(24px + max(var(--sat,0px),env(safe-area-inset-top,0px))) calc(24px + max(var(--sar,0px),env(safe-area-inset-right,0px))) calc(24px + max(var(--sab,0px),env(safe-area-inset-bottom,0px))) calc(24px + max(var(--sal,0px),env(safe-area-inset-left,0px)));background:#0b1512;color:#e8f2ee;font:16px/1.45 system-ui,-apple-system,sans-serif;text-align:center';
+    box.setAttribute('aria-modal', 'true');
+    // Only this screen is available until reload, including on Safari without inert.
+    Array.from(document.body.children).forEach(function(el){ el.style.display = 'none'; });
+    box.addEventListener('keydown', function(ev){
+      if(ev.key === 'Tab'){ ev.preventDefault(); box.querySelector('button,input').focus(); }
+    });
+    box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;overflow:auto;gap:14px;padding:calc(24px + max(var(--sat,0px),env(safe-area-inset-top,0px))) calc(24px + max(var(--sar,0px),env(safe-area-inset-right,0px))) calc(24px + max(var(--sab,0px),env(safe-area-inset-bottom,0px))) calc(24px + max(var(--sal,0px),env(safe-area-inset-left,0px)));background:var(--bg,#eff3f8);color:var(--text,#0f172a);font:16px/1.45 system-ui,-apple-system,sans-serif;text-align:center';
     return box;
   }
   function showRecovery(state){
@@ -468,9 +474,9 @@ const LOADER = `<script>
       : state === 'timeout' ? 'Reading this device took too long. Wait a moment, then try again.'
       : 'Check that browser storage is available, then try again. Keep your site data to preserve any saved bank.';
     box.setAttribute('aria-labelledby', 'bankRecoveryTitle');
-    box.innerHTML = '<div id="bankRecoveryTitle" style="font-size:24px;font-weight:600">Could not open your bank</div>' +
+    box.innerHTML = '<div id="bankRecoveryTitle" style="margin-top:auto;font-size:24px;font-weight:600">Could not open your bank</div>' +
       '<div style="max-width:30em">' + message + '</div>' +
-      '<button type="button" style="padding:12px 20px;border:0;border-radius:12px;background:#14664f;color:white;font:inherit">Try again</button>';
+      '<button type="button" style="padding:12px 20px;border:0;border-radius:12px;background:var(--primary,#187656);color:var(--on-primary,#fff);margin-bottom:auto;font:inherit">Try again</button>';
     var retry = box.querySelector('button');
     retry.onclick = function(){ location.reload(); };
     document.body.appendChild(box);
@@ -478,17 +484,26 @@ const LOADER = `<script>
   }
   function showImport(){
     var box = bankScreen('bankImport');
-    box.innerHTML = '<div style="font-size:24px;font-weight:600">Import your study content</div>' +
-      '<div style="max-width:30em;opacity:.8">' + (PUBLIC_BUILD
+    box.setAttribute('aria-labelledby', 'bankTitle');
+    box.setAttribute('aria-describedby', 'bankHelp');
+    box.innerHTML = '<h1 id="bankTitle" style="margin:auto 0 0;font:600 24px/1.3 system-ui">Import your study content</h1>' +
+      '<div id="bankHelp" style="max-width:30em">' + (PUBLIC_BUILD
         ? 'Systole comes with no questions of its own. Import a question bank you have the right to use: a spreadsheet saved as CSV, a JSON file, or a .zip of either with a figures folder. It stays on this device and is never uploaded.'
         : 'This copy of Systole carries no question bank. Pick the package you made with tools/pack-content.js (systole-content-v1.zip). It stays on this device.') + '</div>' +
-      '<label style="padding:12px 20px;border-radius:12px;background:#1f8a6a;color:#fff;cursor:pointer">Choose file<input id="bankFile" type="file" accept=".zip,.csv,.tsv,.txt,.json,application/zip,text/csv,text/tab-separated-values,text/plain,application/json" style="display:none"></label>' +
-      '<div id="bankStatus" aria-live="polite" style="min-height:3em;max-width:34em;opacity:.9"></div>';
+      '<label style="position:relative;padding:12px 20px;border-radius:12px;background:var(--primary,#187656);color:var(--on-primary,#fff);cursor:pointer">Choose file<input id="bankFile" type="file" accept=".zip,.csv,.tsv,.txt,.json,application/zip,text/csv,text/tab-separated-values,text/plain,application/json" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>' +
+      '<div id="bankStatus" aria-live="polite" style="min-height:3em;max-width:100%;overflow-wrap:break-word;overflow-wrap:anywhere;margin-bottom:auto"></div>';
     document.body.appendChild(box);
-    var status = box.querySelector('#bankStatus');
-    box.querySelector('#bankFile').addEventListener('change', async function(ev){
+    var status = box.querySelector('#bankStatus'), picker = box.querySelector('#bankFile');
+    picker.addEventListener('focus', function(){
+      picker.parentNode.style.outline = '3px solid var(--text,#0f172a)';
+      picker.parentNode.style.outlineOffset = '4px';
+    });
+    picker.addEventListener('blur', function(){ picker.parentNode.style.outline = ''; });
+    picker.focus();
+    picker.addEventListener('change', async function(ev){
       var file = ev.target.files && ev.target.files[0];
       if(!file) return;
+      ev.target.value = ''; // allow retrying the same file after an error
       try{
         /* A package (a zip with a manifest) is checked as it is. A CSV, TSV or
            JSON file, or a zip of one with a figures folder, is read by

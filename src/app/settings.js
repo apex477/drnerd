@@ -115,13 +115,17 @@ function refreshSettingsThemes(env){
   /* One radiogroup, its themes on Themes.SHELVES (D3): a heading and a group per shelf, so the arrows still walk every
      theme in turn. */
   const all=env.THEMES(), T=window.Themes;
-  box.innerHTML=T.SHELVES.map(([k,name])=>{ const on=all.filter(t=>T.shelf(t)===k); return on.length?`<div class="theme-shelf-h" id="themeShelf-${k}">${name}</div>
-    <div class="theme-shelf" role="group" aria-labelledby="themeShelf-${k}">${on.map(t=>env.themeOptHtml(t).replace('role="menuitemradio"','role="radio"')).join('')}</div>`:''; }).join('');
+  const tile=t=>env.themeOptHtml(t).replace('role="menuitemradio"','role="radio"');
+  box.innerHTML='<div class="theme-shelf">'+tile(T.byId.auto)+'</div>'+
+    T.SHELVES.map(([k,name])=>{ const on=all.filter(t=>t.mode!=='auto'&&T.shelf(t)===k); return on.length?`<div class="theme-shelf-h" id="themeShelf-${k}">${name}</div>
+    <div class="theme-shelf" role="group" aria-labelledby="themeShelf-${k}">${on.map(tile).join('')}</div>`:''; }).join('');
   /* Auto's pairs (D4): one radio each, the pair Auto draws with checked. Choosing one chooses Auto too. */
   const pairs=document.getElementById('settingsAutoPair'), cur=env.autoPair(), pf=pairs&&pairs.contains(document.activeElement);
-  if(pairs) pairs.innerHTML=T.PAIRS.map(([k,name,lt,dk])=>{ const on=k===cur, n=id=>env.THEMES().find(t=>t.id===id).name;
-    return `<button type="button" class="pair-opt${on?' on':''}" role="radio" tabindex="${on?0:-1}" aria-checked="${on}" data-pair="${k}" data-action="setAutoPair"
-      aria-label="${name}: ${n(lt)} by day, ${n(dk)} by night"><span class="pair-sw" aria-hidden="true"><i class="pair-half" data-swatch="${lt}"></i><i class="pair-half" data-swatch="${dk}"></i></span>${name}</button>`; }).join('');
+  const active=T.followsSystem(T.def(env.S().theme));
+  document.getElementById('autoPairH').textContent=active?'Auto follows your device':'Choose a pair to turn on Auto';
+  if(pairs) pairs.innerHTML=T.PAIRS.map(([k,name,lt,dk])=>{ const on=active&&k===cur, n=id=>T.byId[id].name;
+    return `<button type="button" class="pair-opt${on?' on':''}" role="radio" tabindex="${k===cur?0:-1}" aria-checked="${on}" data-pair="${k}" data-action="setAutoPair"
+      aria-label="${name}: ${n(lt)} by day, ${n(dk)} by night"><span class="pair-sw" aria-hidden="true"><i class="pair-half" data-swatch="${lt}"></i><i class="pair-half" data-swatch="${dk}"></i></span><span><b>${name}</b><small>${n(lt)} / ${n(dk)}</small></span></button>`; }).join('');
   if(pf)pairs.querySelector('[aria-checked="true"]')?.focus();
   /* Auto's tile draws its pair: Home halved, the light theme's day on the left and the dark one's night on the right. */
   const [,,day,night]=T.pairOf(cur), sw=box.querySelector('[data-theme-id="auto"] .theme-sw'), home=sw&&sw.innerHTML;
@@ -205,8 +209,9 @@ function openSettings(env,section='reading'){
       <p>On folds the tools away a couple of seconds after the pen stops, and brings them back when an Apple Pencil touches a question.</p>
       ${env.readSizeHtml().split('role="menuitemradio"').join('role="radio"').replace('role="group"','role="radiogroup"')}
       ${env.readWidthHtml().split('role="menuitemradio"').join('role="radio"').replace('role="group"','role="radiogroup"')}</section>
-    <section aria-labelledby="appearanceSettingsHeading"><h3 id="appearanceSettingsHeading" tabindex="-1"><span class="set-ico" aria-hidden="true">${icon('set-appearance')}</span>Appearance</h3><p class="set-lede">The theme Systole is drawn in.</p><div id="settingsThemes" role="radiogroup" aria-label="Theme"></div>
+    <section aria-labelledby="appearanceSettingsHeading"><h3 id="appearanceSettingsHeading" tabindex="-1"><span class="set-ico" aria-hidden="true">${icon('set-appearance')}</span>Appearance</h3><p class="set-lede">Follow your device or choose a fixed theme.</p>
       <div class="theme-shelf-h" id="autoPairH">Auto follows your device between</div><div id="settingsAutoPair" role="radiogroup" aria-labelledby="autoPairH"></div>
+      <div id="settingsThemes" role="radiogroup" aria-label="Theme"></div>
       <button type="button" class="btn" data-action="resetDisplaySettings">Reset display settings</button></section>
     <section aria-labelledby="heartSettingsHeading"><h3 id="heartSettingsHeading" tabindex="-1"><span class="set-ico" aria-hidden="true">${icon('set-heart')}</span>Home heart</h3><p class="set-lede">The heart that beats on Home, and whether it moves. A tap on the heart pauses it too.</p>
       ${window.HERO_MEDICAL_ASSET?`<label>Heart model<select name="heartModel" data-action="setHeartModel"><option value="steampunk">Mechanical (steampunk)</option><option value="anatomical">Anatomical</option></select></label>`:''}

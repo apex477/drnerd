@@ -629,7 +629,7 @@ html[data-theme="dark"] .plab{
 /* Fixed previews for themes that may be inactive: each theme's ground, accent, card, text and Labs and Apex doors, for
    its swatch and Settings' drawing of Home (D3), and Auto's pairs (D4). Midnight previews its lighter accent. Auto uses
    the Daylight preview. verify-theme holds each value to its palette. */
-.theme-opt,.pair-half{--swatch-bg:#EFF3F8;--swatch-accent:#0284C7;--swatch-card:#FFFFFF;--swatch-text:#0F172A;--swatch-labs:#0F766E;--swatch-apex:#7C3AED}
+.theme-opt,.pair-half{--swatch-bg:#F7F6F2;--swatch-accent:#285E63;--swatch-card:#FCFBF8;--swatch-text:#0F172A;--swatch-labs:#0F766E;--swatch-apex:#7C3AED}
 .theme-opt[data-theme-id="paper"],.pair-half[data-swatch="paper"]{--swatch-bg:#F3EEE4;--swatch-accent:#8A3324;--swatch-card:#FFFCF5;--swatch-text:#221C15;--swatch-labs:#2B7262;--swatch-apex:#653A80}
 .theme-opt[data-theme-id="flexoki"],.pair-half[data-swatch="flexoki"]{--swatch-bg:#F2F0E5;--swatch-accent:#24837B;--swatch-card:#FFFCF0;--swatch-text:#100F0F;--swatch-labs:#2B7262;--swatch-apex:#653A80}
 .theme-opt[data-theme-id="latte"],.pair-half[data-swatch="latte"]{--swatch-bg:#E6E9EF;--swatch-accent:#1E66F5;--swatch-card:#EFF1F5;--swatch-text:#4C4F69;--swatch-labs:#11767C;--swatch-apex:#4E5FC9}

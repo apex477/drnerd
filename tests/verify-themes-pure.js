@@ -133,7 +133,7 @@ head('the page\'s names are the calls into this');
   const page = blankComments(fs.readFileSync(path.join(__dirname, '..', 'app', 'systole.html'), 'utf8'));
   const n = t => page.split(t).length - 1;
   const lines = ['const THEMES=Themes.LIST, THEME_BY_ID=Themes.byId;', 'function themeDef(){ return Themes.def(S.theme); }',
-    "function themeIsDark(t){ return Themes.isDark(t||themeDef(),()=>!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)); }",
+    "function themeIsDark(t){ return Themes.isDark(t||themeDrawn(),()=>!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)); }",
     'function themeFollowsSystem(){ return Themes.followsSystem(themeDef()); }'];
   const missing = lines.filter(l => n(l) !== 1);
   ok('each is one line handing over what the page holds', missing.length === 0, missing.join(' | ') || 'all ' + lines.length);
