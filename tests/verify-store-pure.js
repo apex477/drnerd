@@ -389,6 +389,23 @@ function reload(prev, opts) {
          say(c.held(CH)) === was + 'Q:again A:to A Q:again A:to B' && say(cb) === say(c.held(CH)), say(c.held(CH)));
       ok('and no message is one object twice in the page\'s thread (' + name + ')', new Set(cb.q).size === cb.q.length);
     }
+    /* A turn that looks something up saves its first words, and that save brings B's exchange in: the real turn, and two
+       real stores. Its last words were put at the end, under B's question. */
+    const { ApexTurn } = require('../src/core/apexturn.js');
+    const live = await pair({ [CH]: { q: [] } }), la = live.A.get(CH), lb = live.B.get(CH), st = ApexTurn.state();
+    la.q.push(U('mine')); await save(live.A, CH, la);
+    let step = 0;
+    await ApexTurn.run(st, { AbortController, groundedBudget: 1, wire: h => h, exchange() {}, grounded: () => false, away: () => false, render() {}, setState() {}, flush() {},
+      save: () => live.A.set(CH, la), runTool: () => ({ result: 'found' }),
+      oneTurn: async () => {
+        await settle(); await live.A.flush();
+        if (step++) return { text: 'last words', raw: [], calls: [], outcome: 'answer' };
+        lb.q.push(U('theirs'), R('to theirs')); await save(live.B, CH, lb);
+        return { text: 'first words', raw: [], calls: [{ id: 'c', name: 'look', input: {} }], outcome: 'tool_calls' };
+      } }, null, la.q, '');
+    await settle(); await live.A.flush();
+    ok('a turn still running keeps its replies together when another window\'s exchange is merged in',
+       /Q:mine A:first words A:last words/.test(say(live.held(CH))) && /Q:theirs A:to theirs/.test(say(live.held(CH))) && live.held(CH).q.length === 5, say(live.held(CH)));
     /* Saved when it is asked, and again when it is answered. */
     const s = await pair({ [CH]: { q: [] } }), sa = s.A.get(CH), sb = s.B.get(CH);
     sa.q.push(U('again')); await save(s.A, CH, sa); sb.q.push(U('again')); await save(s.B, CH, sb);

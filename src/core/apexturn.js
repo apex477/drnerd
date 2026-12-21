@@ -89,6 +89,10 @@ async function run(st, d, q, hist, extra, explainOnly=false){
     }
   }
   record(st.hits);
+  /* A save can bring another window's exchange into this thread while the turn runs (store.js, joinMap), so a reply goes
+     after what this turn said last, not at the thread's end. */
+  let last=hist[hist.length-1];
+  const say=m=>{ const at=hist.lastIndexOf(last); if(at<0)hist.push(m); else hist.splice(at+1,0,m); last=m; };
   const wire=d.wire(hist);
   let guard=0, truncated=false;
   try{
@@ -114,7 +118,7 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       const hasText=!refused&&!!turn.text.trim();
       if(hasText||tools){
         const partial=uncertain||outcome==='stopped';
-        if(hasText) hist.push({role:'assistant',content:turn.text,...(origin?{apexOrigin:origin,sources:Array.from(sources.values())}:{}),
+        if(hasText) say({role:'assistant',content:turn.text,...(origin?{apexOrigin:origin,sources:Array.from(sources.values())}:{}),
           ...(turn.reused?{reused:true}:{}),...(partial?{incomplete:true,unconfirmed:true}:limited?{incomplete:true}:{})});
         d.save();
       }
@@ -129,7 +133,7 @@ async function run(st, d, q, hist, extra, explainOnly=false){
           :reason==='MALFORMED_FUNCTION_CALL'
           ?'Gemini returned a malformed study-tool call. Try sending the question again, or use Explain draft · no tools.'
           :'The model stopped without confirming a complete explanation. Check the sources or rephrase your question.';
-        hist.push({role:'assistant',err:true,content:limited
+        say({role:'assistant',err:true,content:limited
           ?'This explanation reached the model’s output limit and may be incomplete. Ask a follow-up to continue; check the sources before relying on it.'
           :stoppedMsg});
         d.save();
@@ -167,13 +171,13 @@ async function run(st, d, q, hist, extra, explainOnly=false){
     /* Marked err:true so it renders as a notice rather than as teaching, and
        so rule 3 above keeps it out of the next request. */
     if(truncated){
-      hist.push({role:'assistant',err:true,
+      say({role:'assistant',err:true,
         content:'That needed more tool steps than one turn allows, so I stopped there. Ask again and I will carry on from where this left off.'});
       d.save();
     }
   }catch(err){
     if(err.name!=='AbortError'){
-      hist.push({role:'assistant',err:true,content:err.message||'Request failed. Check the connection.'});
+      say({role:'assistant',err:true,content:err.message||'Request failed. Check the connection.'});
       d.save();
     }
   }finally{
