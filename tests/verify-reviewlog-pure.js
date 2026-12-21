@@ -197,6 +197,11 @@ head('independent review log tails');
   const atCap=L.mergeTails(stored,mine,anchorA,true,5);
   ok('at the cap, two windows\' rows are put together, and trimmed to the cap from the front',
      atCap&&J(atCap.value)===J([r[2],r[3],r[4],{q:'b1',t:7},{q:'a1',t:6}])&&atCap.upto===mine[4], J(atCap&&atCap.value));
+  ok('the rows the two share are this window\'s own objects, so an edit it makes in place while the write is in flight is kept',
+     atCap&&atCap.value[0]===mine[1]&&atCap.value[1]===mine[2]&&atCap.value[2]===mine[3]);
+  const longer=L.mergeTails([{q:'old',t:0},...stored],[r[2],r[3],{...r[4]},{q:'a1',t:6}],r[4],true,9);
+  ok('and the database\'s rows this window had trimmed away stay the database\'s, in front of them',
+     longer&&J(longer.value.map(x=>x.q))===J(['old','r2','r3','r4','r5','b1','a1']), J(longer&&longer.value.map(x=>x.q)));
   const far=L.mergeTails([{q:'x',t:9}],mine,anchorA,true,5);
   ok('when the other window has trimmed the anchor away, nothing is put together', far===null);
 }

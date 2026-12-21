@@ -96,7 +96,13 @@ function mergeTails(stored, local, anchor, hasAnchor, cap){
     if(is<0)return null;
   }
   const mine=local.slice(il+1);
-  let value=stored.concat(mine);
+  /* The rows the two share are this window's own objects, not the database's copies of them: they are byte for byte the
+     same (checked above), and the page edits a row in place (a miss reason, QuizScreen.missReason) and saves again. Given
+     the database's copies, an edit made while this write was in flight went to an object the page no longer held, and the
+     next save wrote the old reason back. The database's rows this window has trimmed away, and the other window's new
+     rows, are the database's. */
+  const shared=Math.min(il,is)+1;
+  let value=stored.slice(0,is+1-shared).concat(local.slice(il+1-shared,il+1),stored.slice(is+1),mine);
   if(value.length>cap)value=value.slice(value.length-cap);
   return { value, upto: mine.length?mine[mine.length-1]:anchor };
 }
