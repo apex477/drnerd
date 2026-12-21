@@ -471,6 +471,9 @@ jobs:
         name: offline readiness in a real browser — saving, refused, saved again, opened with the server gone, another build's worker, and reconnected, as Settings says each (15 checks)
         run: node tests/verify-offline.js
       - if: ${{ !cancelled() }}
+        name: nothing leaves the device unasked — behind a deny-by-default transport, boot, a refused import, the import, a review, a backup, offline and back send only the deploy's own files, no seeded marker is sent, nothing is queued, and the identity lookup waits for Settings (22 checks)
+        run: node tests/verify-nosend.js
+      - if: ${{ !cancelled() }}
         name: the result cache's view of the browser — every file a page loads from disk is reported in the engines the cache traces, and the cache stays off for an engine that reports none (20 checks)
         run: node tests/verify-suitecache.js
 
