@@ -16,6 +16,8 @@ must work with synthetic fixtures; the licensed question bank stays private.
   `npm run build:public` makes the public app, with no bank and no relay,
   into `build/public/` (`docs/PUBLIC-APP.md`).
 - `src/lab/`: interactive learning tools.
+- `PRODUCT.md`: who the app is for and what wins a trade-off. `DESIGN.md`: the look
+  and its rules. Read both before a visual change.
 - `docs/SHELL-MAP.md`: what each function of the shell's script reads, writes
   and calls, and the order they can leave it. `tools/shell-map.js --write`
   writes it and `--check` says whether it is current; write it again in any

@@ -246,5 +246,26 @@ head('the Labs cards and Home\'s doors: white type on every stop of every palett
      read.length === palettes.length * (KEYS.length + 1) && low.length === 0, low.join(' | ') || 'lowest ' + r2(Math.min(...read.map(h => ratio('#FFFFFF', h)))) + ':1');
 }
 
+head('DESIGN.md quotes the tokens the stylesheet sets');
+{
+  /* DESIGN.md's front matter names each value by its token (bg is --bg), in Daylight. A retuned token fails here until
+     the document follows it. */
+  const front = (/^---\n([\s\S]*?)\n---\n/.exec(read('DESIGN.md')) || [])[1] || '';
+  const tokens = blankComments(read('app/css/tokens.css'));
+  const value = k => { const m = new RegExp('--' + k + '\\s*:\\s*([^;}]+)').exec(tokens); return m ? m[1].trim() : null; };
+  const quoted = [];
+  let group = '', role = '';
+  for (const line of front.split('\n')) {
+    let m;
+    if ((m = /^([a-z]+):/.exec(line))) { group = m[1]; role = ''; }
+    else if (group === 'typography' && (m = /^  ([\w-]+):$/.exec(line))) role = m[1];
+    else if (role && (m = /^    fontSize: "([^"]+)"$/.exec(line))) quoted.push([role, m[1]]);
+    else if (/^(colors|rounded|spacing)$/.test(group) && (m = /^  ([\w-]+): "([^"]+)"$/.exec(line))) quoted.push([m[1], m[2]]);
+  }
+  const wrong = quoted.filter(([k, v]) => value(k) !== v).map(([k, v]) => `${k} ${v}, the stylesheet ${value(k)}`);
+  ok('colours, type, radii and spacing were all read from it (precondition)', ['bg', 't-body', 'r', 's4'].every(k => quoted.some(q => q[0] === k)), quoted.length + ' values');
+  ok('every value it quotes is the token\'s own', quoted.length > 0 && wrong.length === 0, wrong.join('; ') || 'all agree');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
