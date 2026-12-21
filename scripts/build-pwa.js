@@ -472,13 +472,19 @@ const LOADER = `<script>
     box.dataset.state = state === 'blocked' || state === 'timeout' ? state : 'failed';
     var message = state === 'blocked' ? 'Close other Systole tabs, then try again.'
       : state === 'timeout' ? 'Reading this device took too long. Wait a moment, then try again.'
-      : 'Check that browser storage is available, then try again. Keep your site data to preserve any saved bank.';
+      : 'Check that browser storage is available, then try again. If it still will not open, import your package again: that replaces the stored bank, and your study progress is kept apart from it.';
+    /* A stored bank that cannot be opened is not opened by reloading, so the failed state also offers the import that
+       replaces it; Try again stays first. Blocked and timeout clear by themselves and offer only Try again. */
+    var failed = box.dataset.state === 'failed';
     box.setAttribute('aria-labelledby', 'bankRecoveryTitle');
     box.innerHTML = '<div id="bankRecoveryTitle" style="margin-top:auto;font-size:24px;font-weight:600">Could not open your bank</div>' +
       '<div style="max-width:30em">' + message + '</div>' +
-      '<button type="button" style="padding:12px 20px;border:0;border-radius:12px;background:var(--primary,#187656);color:var(--on-primary,#fff);margin-bottom:auto;font:inherit">Try again</button>';
+      '<button type="button" style="padding:12px 20px;border:0;border-radius:12px;background:var(--primary,#187656);color:var(--on-primary,#fff);' + (failed ? '' : 'margin-bottom:auto;') + 'font:inherit">Try again</button>' +
+      (failed ? '<button type="button" data-action="import" style="padding:12px 20px;border:1px solid var(--primary,#187656);border-radius:12px;background:transparent;color:var(--text,#0f172a);margin-bottom:auto;font:inherit">Import your package again</button>' : '');
     var retry = box.querySelector('button');
     retry.onclick = function(){ location.reload(); };
+    var again = box.querySelector('[data-action="import"]');
+    if(again) again.onclick = function(){ box.remove(); showImport(); };
     document.body.appendChild(box);
     retry.focus();
   }

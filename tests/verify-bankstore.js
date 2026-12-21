@@ -547,7 +547,10 @@ async function checkHost(browser) {
     async function waitForRecovery(pg, state, timeout) {
       return pg.waitForFunction(expected => {
         const retry = document.querySelector('#bankRecovery button');
-        return retry && retry.parentNode.dataset.state === expected && !document.querySelector('#bankImport,input[type=file]') &&
+        /* Only a bank that cannot be opened offers the import again: blocked and timeout clear by themselves. */
+        const again = !!document.querySelector('#bankRecovery [data-action="import"]');
+        return retry && retry.parentNode.dataset.state === expected && again === (expected === 'failed') &&
+          !document.querySelector('#bankImport,input[type=file]') &&
           !window.__appRan && !window.ALL_Q;
       }, state, { timeout }).then(() => true, () => false);
     }
@@ -627,6 +630,23 @@ async function checkHost(browser) {
       await slow.pg.reload();
       ok('inconsistent bank pointer requires recovery: ' + JSON.stringify(pointer), await waitForRecovery(slow.pg, 'failed', 6000));
     }
+    /* A stored bank that cannot be opened is not opened by reloading: Try again comes back to this screen every time,
+       and the screen asks to keep the site data. So the failed state, and only it (blocked and timeout clear by
+       themselves), also offers to import the package again, which replaces the stored bank. */
+    const offered = await slow.pg.evaluate(() => {
+      const b = document.querySelector('#bankRecovery [data-action="import"]');
+      return { offered: !!b, first: (document.querySelector('#bankRecovery button') || {}).textContent || '' };
+    });
+    ok('a bank that cannot be opened offers to import the package again, after Try again',
+       offered.offered && /try again/i.test(offered.first), JSON.stringify(offered));
+    if (offered.offered) {
+      await slow.pg.click('#bankRecovery [data-action="import"]');
+      await settle(slow.pg, () => document.getElementById('bankImport') && !document.getElementById('bankRecovery'));
+      await slow.pg.setInputFiles('#bankFile', { name: 'systole-content-v1.zip', mimeType: 'application/zip', buffer: Buffer.from(ONE) });
+      await settle(slow.pg, () => window.__appRan);
+    }
+    ok('and importing it there opens the app on the bank again', offered.offered &&
+       await slow.pg.evaluate(() => !!window.__appRan && window.__appRan.ids.join() === 'ZQ_9'));
     await slow.ctx.close();
   }
 
