@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { blankComments } = require('./_source.js');
@@ -18,6 +19,28 @@ function measure(shellHtml, appJs) {
   if (meters?.length !== 1) throw new Error('expected one shell transfer calculation in verify-pwa.js');
   const meter = new Function('require', 'shellHtml', 'appJs', meters[0] + '\nreturn { gzip, wireBytes };');
   return meter(require, shellHtml, appJs);
+}
+
+// Exercise the private browser gate itself. Never give the public build a cap.
+function checkMeters() {
+  const source = blankComments(fs.readFileSync(path.join(__dirname, 'verify-pwa.js'), 'utf8'));
+  const gates = [...source.matchAll(/ok\('the shell transfers under [^']+',\s*([^,]+),/g)];
+  assert.equal(gates.length, 1, 'expected one private shell check');
+  const accepts = new Function('wireBytes', 'return ' + gates[0][1]);
+  for (const [bytes, expected] of [[368639, true], [368640, false], [368641, false]])
+    assert.equal(accepts(bytes), expected, 'private limit at ' + bytes + ' bytes');
+  assert.equal(PUBLIC_BUDGET_BYTES, null, 'public size is report-only');
+
+  const { shellReport } = require('../scripts/shell-report');
+  const index = Buffer.from(Array.from({length: 5000}, (_, i) => 'fixture ' + (i % 137) + ' group ' + (i % 213)).join('\n'));
+  const app = Buffer.from('synthetic app '.repeat(3000));
+  const { gzip, wireBytes } = measure(index, app);
+  const level6 = value => require('node:zlib').gzipSync(value, { level: 6 }).length;
+  assert.equal(wireBytes, level6(index) + level6(app), 'browser transfer uses level 6 for each file');
+  const report = shellReport('abcdef012345-dirty', index, app);
+  assert.deepEqual(report, { commit: 'abcdef012345-dirty', indexBytes: gzip(index), appBytes: gzip(app), totalBytes: wireBytes },
+    'aggregate fields match the browser meter exactly');
+  assert.equal(shellReport('untrusted input', index, app).commit, 'unknown', 'no unvalidated metadata');
 }
 
 function reportParts(html, js, gzip) {
@@ -65,6 +88,9 @@ const build = path.join(ROOT, 'build');
 fs.mkdirSync(build, { recursive: true });
 const out = fs.mkdtempSync(path.join(build, 'publicbudget-'));
 try {
+  checkMeters();
+  console.log('  PASS  private boundaries and aggregate report');
+  passed++;
   check(out);
   passed++;
   console.log('  PASS  public shell transfer measured\n' + passed + ' passed, 0 failed');
