@@ -46,7 +46,7 @@
 #settingsThemes .pv-half+.pv-half .pv-full{left:-100%}
 #settingsThemes .theme-opt .tk{padding-left:2px}
 /* Auto's pairs (D4): each the two themes it follows the device between, light then dark, and its name. */
-#settingsAutoPair .pair-opt small{display:block;margin-top:3px;font-size:12px;font-weight:400;line-height:1.35;color:var(--muted)}
+#settingsAutoPair .pair-opt small{display:block;margin-top:3px;font-size:var(--t-meta);font-weight:400;line-height:1.35;color:var(--muted)}
 #settingsAutoPair{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
 .pair-opt{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 8px;border:1px solid var(--border2);border-radius:14px;
   background:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
