@@ -72,7 +72,7 @@ head('one policy, not three copies of one');
      buildPwa.includes('CSP.HEADER_POLICY'));
 
   /* The public build has no Worker, only _headers: a header set in one and not the other is a header one site lacks. */
-  const block = (/const SECURITY_HEADERS = \{([\s\S]*?)\n\};/.exec(worker) || ['', ''])[1];
+  const block = (/const SECURITY_HEADERS = \{([\s\S]*?)\n\};/.exec(blankComments(worker)) || ['', ''])[1];
   const sent = [...block.matchAll(/^  '([\w-]+)': (["'])(.*)\2,$/gm)].map(m => `${m[1]}: ${m[3]}`).sort();
   const file = CSP.HEADERS_FILE.split('\n').slice(1).map(l => l.trim()).filter(Boolean).sort();
   const differ = [...sent.filter(h => !file.includes(h)).map(h => 'Worker only: ' + h),
