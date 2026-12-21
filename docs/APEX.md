@@ -154,6 +154,20 @@ Apex applies its usual backoff and honors Retry-After. A network timeout ends
 the run because the provider may already have processed the request. Token
 charges depend on the model and the exchanges.
 
+Each completed exchange records its kind and elapsed milliseconds, including
+failed requests. The review's `accounting` object counts completed attempts,
+errors, retries and tool follow-ups. `providerMs` adds time spent awaiting
+provider calls. Browser work, retry backoff and replay are excluded. These
+non-streaming calls cannot measure time to first token. An interrupted
+checkpoint covers only the exchanges saved so far.
+
+A token total is `null` if any attempt lacks that counter. Gemini candidate
+output and thinking are separate. Claude input includes uncached tokens,
+cache writes and reads. In `pairedUsage`, coverage is the fraction of
+attempts with both prompt and cache-read counts. Cache share divides the
+sum of those reads by the matching prompt sum, and stays unknown for a zero
+denominator. These counters do not measure answer quality or clinical accuracy.
+
 The output is a review file with all criteria initially unmeasured. Fill in the
 criteria and score it using the command below. A failed run exits nonzero and
 keeps request diagnostics including time elapsed, HTTP status, and any

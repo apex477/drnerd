@@ -43,6 +43,27 @@ function check(assertion, ...args) {
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-eval-'));
 try {
+  const {accounting} = require('../scripts/apex-eval-metrics');
+  const attempt = usageMetadata => ({elapsedMs: 4, response: {usageMetadata}});
+  const gemini = (...rows) => accounting(rows.map(attempt), 'gemini');
+  const disjoint = gemini({promptTokenCount: 50}, {cachedContentTokenCount: 20});
+  check(assert.deepEqual, disjoint.pairedUsage,
+    {exchanges: 0, promptTokens: null, cachedTokens: null, cacheShare: null, coverage: 0});
+  const zeros = gemini({promptTokenCount: 0, cachedContentTokenCount: 0, candidatesTokenCount: 0});
+  check(assert.deepEqual, [zeros.outputTokens, zeros.pairedUsage.cacheShare, zeros.pairedUsage.coverage], [0, null, 1]);
+  check(assert.equal, gemini().pairedUsage.coverage, null);
+  check(assert.equal, gemini({promptTokenCount: 7, cachedContentTokenCount: 9}).cachedTokens, null);
+  const mixed = accounting([{kind: 'initial', elapsedMs: 31, error: {kind: 'timeout'}},
+    {...attempt({promptTokenCount: 40, cachedContentTokenCount: 10, candidatesTokenCount: 2}), kind: 'retry'},
+    {...attempt({promptTokenCount: 10, cachedContentTokenCount: 0}), kind: 'tool-follow-up'}], 'gemini');
+  check(assert.deepEqual, [mixed.attempts, mixed.errors, mixed.toolFollowUps, mixed.retries, mixed.providerMs],
+    [3, 1, 1, 1, 39]);
+  check(assert.deepEqual, [mixed.inputTokens, mixed.cachedTokens, mixed.outputTokens], [null, null, null]);
+  check(assert.deepEqual, mixed.pairedUsage,
+    {exchanges: 2, promptTokens: 50, cachedTokens: 10, cacheShare: 0.2, coverage: 2 / 3});
+  const partialUsage = accounting([{response: {usage: {input_tokens: 50, cache_read_input_tokens: 8, output_tokens: 3}}}], 'claude');
+  check(assert.deepEqual, [partialUsage.inputTokens, partialUsage.cachedTokens, partialUsage.outputTokens, partialUsage.cacheWriteTokens,
+    partialUsage.pairedUsage.cacheShare, partialUsage.providerMs], [null, 8, 3, null, null, null]);
   const input = path.join(directory, 'review.json');
   const output = path.join(directory, 'results.json');
   const cli = path.resolve(__dirname, '../scripts/score-apex-eval.js');
