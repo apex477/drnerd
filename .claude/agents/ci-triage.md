@@ -48,7 +48,7 @@ Below, `R` stands for `repos/drfahadkhan477-lab/drnerd`.
      `run_attempt`); a commit with the same tree (`.commit.tree.sha` in
      `R/commits/<sha>`: a squash merge has its PR head's tree); or a later master
      run, provided no commit between the failing and the passing run changes a file
-     the suite can reach (the list in **new** below). A later pass after such a
+     the suite can reach (as **new** below defines it). A later pass after such a
      change is a recovery, not flakiness: classify the failure as **new** and find
      its first bad commit.
      A passing *suite* means its log has that suite's own
@@ -65,9 +65,11 @@ Below, `R` stands for `repos/drfahadkhan477-lab/drnerd`.
      (`R/actions/workflows/verify.yml/runs?branch=master&per_page=20`).
    - **new**: none of the above. On a PR it is the PR's; say so if the PR's base
      sha has a green Verify run and its head does not. On master it is the first
-     bad commit's from step 6. If that commit changes no file the suite can reach
-     (nothing under `src/`, `app/`, `tests/`, `scripts/`, `.github/` or the package
-     files), say so and call it unexplained until the suite has been run alone.
+     bad commit's from step 6. Count any changed file as one the suite can reach
+     (suites read docs, tools and data files as well as code) unless every file
+     the commit changes is under `.claude/`. If so, say that the commit cannot
+     reach the suite and call the failure unexplained until the suite has been
+     run alone.
 6. For a new failure on master, or one already on master, find the first bad commit.
    Start at the failing run and walk back through **older** master Verify runs
    only (created before it, and whose commit is an ancestor of the failing one:
