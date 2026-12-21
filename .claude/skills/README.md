@@ -1,19 +1,26 @@
 # Vendored agent skills
 
 Third-party skills, copied unchanged so every session (cloud ones included)
-loads them from the repository. Each folder keeps its upstream MIT `LICENSE`.
+loads them from the repository. Each folder keeps its upstream `LICENSE`
+(MIT, or Apache 2.0 for `impeccable`).
 
 | Skills | Upstream | Commit |
 |--------|----------|--------|
-| `accessibility`, `best-practices`, `core-web-vitals`, `performance`, `seo`, `web-quality-audit` | https://github.com/addyosmani/web-quality-skills | `afa8da942115f2961fdbfa80807ea0b232ff6c00` |
+| `accessibility`, `best-practices`, `core-web-vitals`, `performance`, `web-quality-audit` | https://github.com/addyosmani/web-quality-skills | `afa8da942115f2961fdbfa80807ea0b232ff6c00` |
 | `pwa-review` | https://github.com/NexFabric/pwa-review-skill | `ec6b9ef9dc19cc6cc6c4d9520e4fac31fa52a794` |
 | `ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt` | https://github.com/DietrichGebert/ponytail | `c01848810e995f356b91dfcf5d1d24fa8c5dda67` |
+| `impeccable` (`SKILL.md` and `reference/` only) | https://github.com/pbakaus/impeccable | `ba1ff6f` (skill 4.13.16) |
 
 Upstream test fixtures and example reports were left out. From Ponytail only
 the skill files came: not its hooks or status band (code on every prompt),
 not `ponytail-task-to-pr` (needs `gh api graphql` and `gh pr`, which cloud
 sessions refuse, and pushes and posts in loops), `ponytail-help` (documents
-the plugin's band and config) or `ponytail-gain` (benchmark figures). To update, copy a
+the plugin's band and config) or `ponytail-gain` (benchmark figures). The
+`seo` skill was dropped: the app is private, and `web-quality-audit`'s link
+to it is dead on purpose. From Impeccable only the instructions came: its
+`scripts/` launcher downloads a prebuilt engine binary at run time and
+drives its hooks, so it is left out; the skill then reads PRODUCT.md and
+DESIGN.md directly, as its "Launcher unavailable" rule says. To update, copy a
 newer commit over the folder, read the diff, and change the commit here.
 
 ## Using them on Systole
@@ -34,6 +41,10 @@ newer commit over the folder, read the diff, and change the commit here.
   `@media (hover:hover)`, CSS newer than the floor needs its listed fallback,
   and a finding becomes a fix only with a check seen to fail.
 - SEO and indexability findings do not apply: the app is private by design.
+- `impeccable` is for critique, audit and polish of the existing design,
+  in its Operate and Read modes. Its own rule, "refinement preserves",
+  applies: no redesign, new palette or font unless asked, and the theme,
+  glass and floor suites decide what is correct.
 - `ponytail` makes changes smaller; it does not lower the bar. Its "one small
   test or self-check" means a regression seen to fail, its one-line closing
   note does not replace the handoff note and the measured-versus-reused count,
