@@ -226,10 +226,15 @@ head('a first try is counted once, and only when it is known (docs/ROADMAP-NOTES
   ok('a question met again counts as it was answered since: with a card before the reset, met before only in a review, and only in a mock block',
      said([...old, r('a', 'practice', 1), r('b', 'practice', 1), r('c', 'practice', 1)], { srs: cards('a', 'b', 'c'), practice: done({ a: 1, b: 1, c: 1 }) }) === '[["Rhythm",1,1],["Valves",2,2]]');
 
+  ok('an answer in a review left unrated, with another after it, is not known: a reset may lie between them, and an unrated answer is in no count to say so',
+     said([r('a', 'review-answer', 0), r('a', 'practice', 1), r('b', 'review-answer', 0), r('b', 'review-answer', 1), r('b', 'review', 1)], { srs: cards('a', 'b'), practice: done({ a: 1 }) }) === '[]'
+     && said([r('a', 'review-answer', 0)], { srs: cards('a') }) === '[["Valves",0,1]]');
+
   head('whatever the history, it is never wrong');
   /* Random histories through the page's own recordAnswer() and seedFirstCard(), the log's own row() and append(), and the
-     scheduler, with the truth kept beside them: each question's first answer since the last reset. A history whose log drops rows
-     may leave a question out; none may say a wrong answer was right, or count a question not met since a reset. */
+     scheduler, with the truth kept beside them: each question's first answer since the last reset. In the third, one review answer
+     in ten is left unrated. A history with those, or whose log drops rows, may leave a question out; none may say a wrong answer
+     was right, or count a question not met since a reset. (Not both at once: an unrated answer the log has dropped leaves no trace.) */
   const FS = require('../src/core/fsrs.js').FSRS, RL = require('../src/core/reviewlog.js').ReviewLog, WL = require('../src/core/weaklist.js').WeakList, QS = require('../src/app/quiz.js').QuizScreen;
   const play = (kind, seeds) => {
     const t = { right: 0, wrong: 0, unknown: 0, ghosts: 0 };
@@ -246,14 +251,14 @@ head('a first try is counted once, and only when it is known (docs/ROADMAP-NOTES
         if (!(q.id in truth)) truth[q.id] = right;
         QS.recordAnswer(q, right, mode, {}, env);
         if (!kind.old) QS.seedFirstCard(q, right, null, mode, env);
-        if (mode === 'due') { write(q, right ? 3 : 1, right, 'review'); S.srs[q.id] = FS.update(S.srs[q.id] || null, right ? 3 : 1, day, q.id); }
+        if (mode === 'due' && !(kind.leave && rnd() < 0.1)) { write(q, right ? 3 : 1, right, 'review'); S.srs[q.id] = FS.update(S.srs[q.id] || null, right ? 3 : 1, day, q.id); }
       }
       const by = C.firstTries(log, bank, S.srs, S.practice);
       bank.forEach(q => { const s = by[q.ch]; if (!(q.id in truth)) t.ghosts += s ? 1 : 0; else if (!s) t.unknown++; else t[!!s.correct === truth[q.id] ? 'right' : 'wrong']++; });
     }
     return t;
   };
-  const plain = play({}, 60), before = play({ old: true }, 60), resets = play({ reset: 1 }, 60), drops = play({ cap: 200 }, 60), all = play({ reset: 1, cap: 200, old: true }, 60);
+  const plain = play({}, 60), before = play({ old: true }, 60), resets = play({ reset: 1, leave: 1 }, 60), drops = play({ cap: 200 }, 60), all = play({ reset: 1, cap: 200, old: true }, 60);
   ok('practice, mock blocks and reviews in any order: every question known, and right', [plain, before].every(t => t.wrong === 0 && t.unknown === 0 && t.right === 720), JSON.stringify([plain, before]));
   ok('with resets, never wrong, and none counted that was not met since', resets.wrong === 0 && resets.ghosts === 0 && resets.right > 600, JSON.stringify(resets));
   ok('with a log that drops rows, some are left out and none is wrong', [drops, all].every(t => t.wrong === 0 && t.ghosts === 0 && t.unknown > 50 && t.right > 50), JSON.stringify([drops, all]));

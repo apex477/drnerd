@@ -209,7 +209,9 @@ function certainWrongQs(log, byId) { return certainWrong(log).map(id => byId[id]
      · the log began in August 2026, and until then a first answer made a card, in practice too: a question answered before
        it has a card in every row, and is not counted;
      · a reset clears the cards and the practice counts and leaves the log. More answers here than practice counts are from
-       before it; and a question with no card and no practice count has not been met since.
+       before it; and a question with no card and no practice count has not been met since. An answer in a review that was
+       left unrated made no card and is in no count, so with another after it a reset may lie between them: not known.
+       (One left unrated and since dropped by the log leaves no trace: the next answer is then read as the first.)
 
      pool       the bank's questions: [{ id, ch }]; a question the bank no longer has is not counted
      srs        the cards by question id; practice the practice record, {n, c} by question id
@@ -238,6 +240,7 @@ function firstTries(log, pool, srs, practice) {
     const rows = m.rows.slice();
     while (before > 0 && rows.length) if (counted(rows.shift())) before--;
     if (!rows.length || !(counted(rows[0]) || rows[0].m === 'review-answer')) return;
+    if (rows[0].m === 'review-answer' && rows.length > 1 && rows[1].m !== 'review') return;
     const c = by[q.ch] || (by[q.ch] = { correct: 0, total: 0 });
     c.total++;
     if (rows[0].ok) c.correct++;
