@@ -2200,8 +2200,8 @@ Answers already given on Home before this left no record and cannot be
 recovered; right answers they led to may stand in the log as first answers.
 `tests/verify-homestart.js` walks it in the app.
 
-*Home starts the next thing (December 2026; the owner's to keep or take out).* A
-start control has left Home twice. The session strip went in November 2026, its
+*Home starts the next thing (December 2026; kept by the owner, 22 December).* A
+start control had left Home twice. The session strip went in November 2026, its
 counts to be "the hero's line and the Brain page's" (#393); the hero's "Review
 due" / "Continue studying" button went on 6 December, a day old (#599). The
 hero's line has gone since, and on 21 December the owner confirmed what success
@@ -2231,8 +2231,9 @@ screen they would see. So one button came in, under the greeting, and one went
 
 Not measured: whether study starts sooner in real use. Compare S9's
 `dueReviewCompletionRate` for the two complete weeks after it is in use with the
-two before. If it does not move, or the owner finds they pass it by, take it
-out: its commit reverts by itself.
+two before, and take the result to the owner: taking the button out is their
+word, as keeping it was. The code and its tests revert without a conflict; this
+entry is then edited by hand, to say that it went.
 
 **S12 — Readiness counts only first tries.** *Not started, and before S7's
 blueprint.* `StudyPlan.readiness`, `weakChapters` and `examScore` read `chStats`,
@@ -2257,7 +2258,7 @@ that accuracy as often as its level says.
 
 One standing rule until S9 has data: no new screen and no new element on Home.
 (The owner lifted it for the Home heart's lesion chooser, S8, 2026-11-19. S11
-traded one control on Home for another.)
+traded one control on Home for another, and the owner kept it, 2026-12-22.)
 
 ## 7. Which model and effort for which work
 
