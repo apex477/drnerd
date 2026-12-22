@@ -92,12 +92,20 @@ const workerBuild = pg => pg.evaluate(() => navigator.serviceWorker.getRegistrat
 })));
 
 /* Until the active worker reports build b. An update's controllerchange reloads the page once (the loader's guard),
-   which destroys any evaluate in flight: that is the app working, so the poll waits through it. */
+   which destroys any evaluate in flight: that is the app working, so the poll waits through it. An install is refused
+   when one file it needs does not arrive, and is tried again at the next update, so the poll asks again every five seconds
+   while nothing is installing: asked once, one lost request on a busy runner failed every check after it. A worker that
+   never comes is still false. */
 async function untilWorker(pg, b) {
   const end = Date.now() + 30000;
+  let ask = Date.now() + 5000;
   while (Date.now() < end) {
     const now = await workerBuild(pg).catch(() => undefined);
     if (now === b) return true;
+    if (Date.now() >= ask) {
+      ask = Date.now() + 5000;
+      await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => { if (r && !r.installing && !r.waiting) r.update().catch(() => null); })).catch(() => null);
+    }
     await pg.waitForTimeout(500);
   }
   return false;

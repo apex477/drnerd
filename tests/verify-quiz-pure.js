@@ -219,6 +219,10 @@ head('the actions and the keys');
   const three = draw({ qIdx: 1, questions: [question('q1'), question('q2', { o: [{ l: 'A', t: 'x' }, { l: 'B', t: 'y' }, { l: 'C', t: 'z' }] })] });
   ok('the letters are those of the question on screen', three.includes('Press <kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> to answer'));
   ok('a screen narrower than 768 is told to tap', draw({}, { window: { innerWidth: 767 } }).includes('>Tap to answer</div>') && draw({ answered: true }, { window: { innerWidth: 390 } }).includes('>Tap Next to continue</div>') && !draw({}, { window: { innerWidth: 768 } }).includes('Tap to answer'));
+  ok('a wide screen is told the rating keys, and 1 alone after a miss answered Certain; a phone is told neither', (() => {
+    const at = (w, x) => draw(Object.assign({ mode: 'due', answered: true }, x || {}), { window: { innerWidth: w } });
+    const sureMiss = { selected: 0, answers: { 0: { selected: 0, rated: false, cf: 3 } } };
+    return at(1000).includes('<kbd>1</kbd> Again to <kbd>4</kbd> Easy') && at(1000, sureMiss).includes('<kbd>1</kbd> for Again') && !at(1000, sureMiss).includes('<kbd>4</kbd>') && !at(390).includes('<kbd>1</kbd>'); })());
   /* A review's card has no Next until it is rated, and the hint told the reader to tap one. */
   ok('a review waiting for its rating is told to rate it, not to press a Next that is not there', [390, 1000].every(innerWidth => {
     const h = draw({ answered: true, mode: 'due' }, { window: { innerWidth } });
@@ -621,7 +625,7 @@ head('the figure zoom and the keys (docs/ROADMAP.md, E1)');
     o = o || {}; const log = [], ls = [];
     const S = Object.assign({ screen: 'quiz', answered: false, questions: [{ o: [1, 2, 3] }], qIdx: 0 }, o.S || {});
     const doc = { addEventListener: (t, f) => ls.push([t, f]), querySelector: q => (q === '.peek-open' && o.peek ? {} : null) };
-    const env = { state: () => S, viewer: () => o.viewer || null, mockKey: ev => log.push('mockKey ' + ev.key), flag: () => log.push('flag'), next: () => log.push('next'), prev: () => log.push('prev'), select: i => log.push('select ' + i) };
+    const env = { state: () => S, viewer: () => o.viewer || null, mockKey: ev => log.push('mockKey ' + ev.key), flag: () => log.push('flag'), next: () => log.push('next'), prev: () => log.push('prev'), select: i => log.push('select ' + i), rate: g => log.push('rate ' + typeof g + ' ' + g) };
     W.installKeys(doc, env);
     const press = (key, x) => { x = x || {}; let prevented = 0; const inside = x.inside || null;
       const target = { tagName: x.tag || 'DIV', isContentEditable: !!x.editable, closest: sel => (inside && sel.split(',').some(p => p.trim() === inside) ? {} : null) };
@@ -643,6 +647,13 @@ head('the figure zoom and the keys (docs/ROADMAP.md, E1)');
   k = keysOf({ S: due() });
   ok('a review\'s answer not yet rated: Enter and Space do not move past it, and are left to the browser; the arrows still move',
      J(k.press('Enter')) === J(['', 0]) && J(k.press(' ')) === J(['', 0]) && J(k.press('ArrowRight')) === J(['next', 1]) && J(k.press('ArrowLeft')) === J(['prev', 1]), J([k.press('Enter'), k.press(' ')]));
+  ok('and 1 to 4 rate it, once however long one is held, a focused button or not; 0, 5 and a key with Meta, Ctrl or Alt do not',
+     ['1', '2', '3', '4'].every(n => J(k.press(n)) === J(['rate number ' + n, 1]) && J(k.press(n, { inside: 'button' })) === J(['rate number ' + n, 1])) && J(k.press('3', { mods: { repeat: true } })) === J(['', 1])
+     && ['0', '5'].every(n => J(k.press(n)) === J(['', 0])) && ['metaKey', 'ctrlKey', 'altKey'].every(m => J(k.press('3', { mods: { [m]: true } })) === J(['', 0])), J([k.press('3'), k.press('5')]));
+  { const x = keysOf({ S: due({ questions: [{ id: 'a', ci: 1, o: [1, 2] }], answers: { 0: { selected: 0, rated: false, cf: 3 } } }) });
+    ok('a miss answered Certain takes 1 alone, the one rating it offers', J(x.press('1')) === J(['rate number 1', 1]) && ['2', '3', '4'].every(n => J(x.press(n)) === J(['', 1])), J(x.press('4'))); }
+  ok('1 to 4 rate nothing before answering, in practice, once rated or on a retry',
+     [due({ answered: false }), due({ mode: 'all' }), due({ answers: { 0: { selected: 0, rated: true } } }), due({ qIdx: 1, answers: { 1: { selected: 0, rated: false } } })].every(s => { const x = keysOf({ S: s }); return ['1', '4'].every(n => J(x.press(n)) === J(['', 0])); }));
   ok('once it is rated, and on a retry, which is not rated, Enter and Space move on',
      [due({ answers: { 0: { selected: 0, rated: true } } }), due({ qIdx: 1, answers: { 1: { selected: 0, rated: false } } })].every(s => { const x = keysOf({ S: s }); return J(x.press('Enter')) === J(['next', 1]) && J(x.press(' ')) === J(['next', 1]); }));
   k = keysOf();
@@ -657,7 +668,7 @@ head('the figure zoom and the keys (docs/ROADMAP.md, E1)');
   const page = blankComments(raw), count = t => page.split(t).length - 1;
   ok('the page keeps toggleZoom() as one line, and installs the keys once, where its listener was', count('function toggleZoom(i){ QuizScreen.zoom(document,i,QUIZ_KEYS_ENV); }') === 1 && count('QuizScreen.installKeys(document,QUIZ_KEYS_ENV);') === 1
      && page.indexOf('QuizScreen.installKeys(document,QUIZ_KEYS_ENV);') > page.indexOf('const QUIZ_KEYS_ENV={') && page.indexOf('QuizScreen.installKeys(document,QUIZ_KEYS_ENV);') < page.indexOf('let lastTap=0;') && count('let lastTap=0;') === 1);
-  const ENV = 'const QUIZ_KEYS_ENV={state:()=>S,viewer:()=>figPs,mockKey:ev=>mockKey(ev),flag:()=>toggleFlag(),next:()=>nextQ(),prev:()=>prevQ(),\n  select:i=>selectOpt(i)};';
+  const ENV = 'const QUIZ_KEYS_ENV={state:()=>S,viewer:()=>figPs,mockKey:ev=>mockKey(ev),flag:()=>toggleFlag(),next:()=>nextQ(),prev:()=>prevQ(),\n  select:i=>selectOpt(i),rate:g=>rateReview(g)};';
   ok('the env lends the page\'s figPs and the handlers a tap calls, by name', count(ENV) === 1, count(ENV) + ' env line(s)');
   const GONE = ["S.zoomed = (S.zoomed===i) ? -1 : i;", "if(S.screen==='mock'){ mockKey(ev); return; }", "const idx='abcde'.indexOf(ev.key.toLowerCase());"];
   ok('and the bodies are no longer the page\'s', GONE.every(t => count(t) === 0), GONE.map(t => t.slice(0, 22) + ':' + count(t)).join(' '));

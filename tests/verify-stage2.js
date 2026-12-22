@@ -152,7 +152,9 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   await page.keyboard.press('Space');
   const waits = await page.evaluate(() => ({ qIdx: S.qIdx, answered: S.answered, log: LOG.length }));
   ok('Enter and Space on the verdict do not leave a review\'s card before it is rated', /reveal-header/.test(held.on) && waits.qIdx === 1 && waits.answered && waits.log === held.log, J({ held, waits }));
-  await page.evaluate(() => { rateReview(3); });
+  await page.keyboard.press('3');
+  const keyed = await page.evaluate(n => ({ rows: LOG.slice(n).map(r => [r.m, r.g]), srs: !!S.srs[S.questions[1].id] }), held.log);
+  ok('the 3 key rates it Good, in the log and on its card', J(keyed.rows) === J([['review', 3]]) && keyed.srs, J(keyed));
   await settled(page, () => S.qIdx === 2 && !S.answered, { label: 'the question dealt again' });
   const again = await page.evaluate(() => {
     const before = LOG.length, total = S.quizTotal;
