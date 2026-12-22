@@ -66,7 +66,7 @@ function kitOf(over, asked) {
     CH_SHORT: { Rhythm: 'Rh' }, CH_ICONS: { Rhythm: 'zap' }, POOL, TOTAL_Q: 5, NOTES: {}, INK: {}, QBYID: {}, _flagArm: false, _runsShown: [],
     dueQuestions: say('dueQuestions', [1, 2, 3]), startedCount: say('startedCount', 4), masteryFor: say('masteryFor', ch => (ch === 'Rhythm' ? 0.25 : 0)),
     planNow: say('planNow', { text: 'Ten minutes on "what" & is due' }), recentPerDay: say('recentPerDay', 12), examDaysLeft: say('examDaysLeft', null), flaggedQs: say('flaggedQs', []),
-    todayISO: () => '2026-11-15', FSRS: { daysBetween: (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5) },
+    firstTries: say('firstTries', { Rhythm: { correct: 1, total: 3 } }), todayISO: () => '2026-11-15', FSRS: { daysBetween: (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5) },
     StudyPlan: { readiness: say('readiness', () => Object.assign({}, READY)) },
     FlagSet: { annotated: say('annotated', []), phrase: n => 'PHRASE(' + n + ')' },
     chIcon: ch => '[ch ' + ch + ']', chInk: c => 'INK(' + c + ')', e: s => 'E(' + s + ')', icon: (name, cls) => '[icon ' + name + (cls ? ' ' + cls : '') + ']',
@@ -116,9 +116,12 @@ head('the chapters: a ring and a tile each');
   ok('a tile for each chapter, starting it by its name through e(), its accent the chapter\'s colour or a lighter teal, its ink chInk()\'s',
      J(tiles.map(t => [t.go, t.style])) === J([['E(Rhythm)', '--accent:#112233;--ch-ink:INK(#112233)'], ['E(Valves)', '--accent:var(--chapter-default);--ch-ink:INK(var(--chapter-default))']]), J(tiles.map(t => t.style)));
   ok('it says how many questions and figures the chapter has', (tiles[0] || {}).meta === '3 Q · 1 figures' && (tiles[1] || {}).meta === '2 Q', J(tiles.map(t => t.meta)));
-  ok('how many were right, or that it is begun or not, and how much is mastered', (tiles[0] || {}).foot === '75% correct<b>25%</b>' && (tiles[0] || {}).w === '25' && (tiles[1] || {}).foot === 'not started<b>0%</b>', J(tiles.map(t => t.foot)));
-  const oneTile = draw({}, { chStats: { Rhythm: { correct: 1, total: 1 } } }).split('<button class="ch-tile"')[1] || '';
-  ok('one answer, right, is "100% correct"', g1(oneTile, /class="ct-foot">([\s\S]*?)<\/span>/) === '100% correct<b>25%</b>', g1(oneTile, /class="ct-foot">([\s\S]*?)<\/span>/));
+  /* Three of its four answers were right, one of its three first tries: the tile says the first tries, as the plan's ranges do. */
+  ok('how many were right at first try, or that it is begun or not, and how much is mastered', (tiles[0] || {}).foot === '33% at first try<b>25%</b>' && (tiles[0] || {}).w === '25' && (tiles[1] || {}).foot === 'not started<b>0%</b>', J(tiles.map(t => t.foot)));
+  const oneTile = draw({ firstTries: () => ({ Rhythm: { correct: 1, total: 1 } }) }).split('<button class="ch-tile"')[1] || '';
+  ok('one first try, right, is "100% at first try"', g1(oneTile, /class="ct-foot">([\s\S]*?)<\/span>/) === '100% at first try<b>25%</b>', g1(oneTile, /class="ct-foot">([\s\S]*?)<\/span>/));
+  const known = draw({ firstTries: () => ({}), masteryFor: () => 0 }, { chStats: { Rhythm: { correct: 1, total: 2 } } }).split('<button class="ch-tile"')[1] || '';
+  ok('a chapter answered, whose first tries are not known, says how all its answers went, and that it is all of them', g1(known, /class="ct-foot">([\s\S]*?)<\/span>/) === '50% of all answers<b>0%</b>', g1(known, /class="ct-foot">([\s\S]*?)<\/span>/));
   const begun = draw({ masteryFor: () => 0.1 }, { chStats: {} }).split('<button class="ch-tile"')[2] || '';
   ok('a chapter with no answers but some mastery is "in progress"', g1(begun, /class="ct-foot">([\s\S]*?)<\/span>/) === 'in progress<b>10%</b>', g1(begun, /class="ct-foot">([\s\S]*?)<\/span>/));
 }
@@ -138,7 +141,7 @@ head('the study plan');
 {
   const asked = [], html = draw({}, { examDate: '2026-12-01' }, asked), pc = card(html, 'plan-card');
   const rd = asked.filter(a => a[0] === 'readiness');
-  ok('readiness is asked once, of the bank, the cards, the chapters, the pace and the exam date', rd.length === 1 && rd[0][1].pool === POOL && rd[0][1].recentPerDay === 12 && rd[0][1].examDate === '2026-12-01' && 'srs' in rd[0][1] && 'chStats' in rd[0][1], J(rd.map(a => Object.keys(a[1]))));
+  ok('readiness is asked once, of the bank, the cards, the first tries, the pace and the exam date, and is not handed every answer', rd.length === 1 && rd[0][1].pool === POOL && rd[0][1].recentPerDay === 12 && rd[0][1].examDate === '2026-12-01' && 'srs' in rd[0][1] && J(rd[0][1].firsts) === J({ Rhythm: { correct: 1, total: 3 } }) && !('chStats' in rd[0][1]), J(rd.map(a => Object.keys(a[1]))));
   ok('the outer ring is how much of the bank was seen, the inner how much of it is remembered', g1(pc, /class="pg-seen"[^>]*data-frac="([^"]*)"/) === '0.4000' && g1(pc, /class="pg-recall"[^>]*data-frac="([^"]*)"/) === '0.8000');
   ok('the middle says the recall, and the gauge says both to a screen reader', g1(pc, /class="pg-mid"><b>([^<]*)<\/b><span>([^<]*)/) === '80%' && pc.includes('aria-label="Seen 40% of the bank, remembering about 80% of it today"'));
   const noRecall = card(draw({ StudyPlan: { readiness: () => Object.assign({}, READY, { retention: null }) } }), 'plan-card');
@@ -202,7 +205,7 @@ const KIT_READS = new Set(), S_READS = new Set();
   const html = run(() => M.screenHtml(watched(S, S_READS, 'S'), CHAPTERS, COLORS, watched(kit, KIT_READS, 'kit')));
   const names = s => [...s].sort().join(' ');
   ok('of the state it reads chStats, examDate, missed, reviewStreak and srs', !html.startsWith('THREW') && names(S_READS) === 'chStats examDate missed reviewStreak srs', names(S_READS));
-  ok('of the kit, the names below and nothing else', names(KIT_READS) === 'CH_ICONS CH_SHORT FSRS FlagSet INK NOTES POOL QBYID StudyPlan TOTAL_Q _flagArm _runsShown chIcon chInk dueQuestions e examDaysLeft flaggedQs icon masteryFor planNow recentPerDay startedCount todayISO', names(KIT_READS));
+  ok('of the kit, the names below and nothing else', names(KIT_READS) === 'CH_ICONS CH_SHORT FSRS FlagSet INK NOTES POOL QBYID StudyPlan TOTAL_Q _flagArm _runsShown chIcon chInk dueQuestions e examDaysLeft firstTries flaggedQs icon masteryFor planNow recentPerDay startedCount todayISO', names(KIT_READS));
   ok('it sets, deletes and defines nothing on either', !html.startsWith('THREW') && wrote.length === 0, wrote.join(', ') || 'nothing');
   const deep = o => { if (o && typeof o === 'object' && !(o instanceof Set)) { Object.values(o).forEach(deep); Object.freeze(o); } return o; };
   /* Two runs, the longer first: a module that put them in order where they stood would move them. */
@@ -227,7 +230,7 @@ head('the page works the runs out, hands the module what it has, and keeps what 
   ok('the module is written into the page once, above them, and the page declares none of the three names', count(SLOT) === 1 && OWN.every(l => page.indexOf(l) > page.indexOf(SLOT))
      && !/(let|var|const)\s+_runs(Key|Shown)?\b/.test(page) && count('_runsShown=') === 0, `${count(SLOT)} slot(s)`);
   const handed = String(g1(page, /kit:\(\)=>\(\{([^}]*)\}\)\};/)).replace(/\s+/g, '').replace('_runsShown:STUDY_RUNS.shown', '_runsShown');
-  ok('the kit is the names the module was seen to ask for, each the page\'s own under its own name, the runs from STUDY_RUNS', KIT_READS.size === 24 && handed.split(',').sort().join(' ') === [...KIT_READS].sort().join(' '), handed);
+  ok('the kit is the names the module was seen to ask for, each the page\'s own under its own name, the runs from STUDY_RUNS', KIT_READS.size === 25 && handed.split(',').sort().join(' ') === [...KIT_READS].sort().join(' '), handed);
   /* What the buttons do moved into the module (docs/ROADMAP.md, E1); it reads the runs through STUDY_STATE, from _runsShown. */
   const MOD = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'study.js'), 'utf8'));
   ok('run() reads the runs from STUDY_RUNS.shown, where build() put them, through STUDY_STATE', MOD.split('const r=env.study().runs[i];').length === 2 && count('get runs(){ return STUDY_RUNS.shown; }') === 1 && MOD.split('env.runs().shown=env.runsNow();').length === 2);
@@ -261,7 +264,7 @@ head('the page works the runs out, hands the module what it has, and keeps what 
   const whole = (from, to) => { const a = page.indexOf(from); if (a < 0 || page.indexOf(from, a + 1) >= 0) return '\nthrow new Error("not in the page once: ' + from.replace(/["\\]/g, '') + '");\n'; const b = page.indexOf(to, a); return raw.slice(a, b + to.length); };
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const parts = read('src/core/textkit.js') + '\n' + read('src/app/page.js') + '\n' + [['function icon(name, cls){', '\n'], ['const e=s=>', '\n'], ['function chInk(hex){', '\n'], ['const THEME_ENV={', '};\n'], ['function chIcon(ch,cls){', '\n'], ['function isoLocal(d){', '\n'], ['function todayISO(){', '\n'],
-    ['function dueQuestions(){', '\n'], ['function masteryFor(ch){', '\n'], ['function startedCount(){', '\n'], ['function planNow(minutes){', '\n}'],
+    ['function dueQuestions(){', '\n'], ['function masteryFor(ch){', '\n'], ['function startedCount(){', '\n'], ['function planNow(minutes){', '\n}'], ['function firstTries(){', '\n'],
     ['function examDaysLeft(){', '\n'], ['function recentPerDay(){', '\n'], ['const flaggedQs=()=>', '\n']].map(([a, b]) => whole(a, b)).join('\n');
   const NOW = new Date(2026, 10, 15, 9, 0).getTime();
   class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }
@@ -271,7 +274,8 @@ head('the page works the runs out, hands the module what it has, and keeps what 
     stem('a4', 'Rhythm', 'flutter isthmus ablation'), stem('a5', 'Rhythm', 'pericarditis colchicine recurrence'), stem('v1', 'Valves & more', 'aortic stenosis')];
   const ctx = { Date: FixedDate, CHAPTERS: ['Rhythm', 'Valves & more'], CH_COLORS: { Rhythm: '#6366F1' }, CH_SHORT: { Rhythm: 'Rh' }, CH_ICONS: {}, TOTAL_Q: 6, NOTES: { v1: [{ id: 'n1', text: 'a note' }] }, INK: {}, _flagArm: false, themeIsDark: () => false,
     POOL: pool, QBYID: Object.fromEntries(pool.map(q => [q.id, q])),
-    S: { srs: { a1: { stability: 10, difficulty: 5, last: '2026-11-10', due: '2026-11-14', reps: 2, lapses: 0, state: 2 } }, practice: {}, chStats: { Rhythm: { correct: 1, total: 2 } }, daily: {}, missed: new Set(['a2']), flagged: new Set(['v1']), examDate: '2026-11-25', reviewStreak: 0 } };
+    LOG: [['a4', 0], ['a5', 1], ['a4', 1, 1], ['a4', 1, 1]].map(([q, right, had], t) => ({ t, q, ch: 'Rhythm', m: 'practice', ok: right, s: had ? 4 : null, ivl: had ? 4 : 0, reps: had ? 1 : 0 })),   // a4 missed at first, right twice since
+    S: { srs: { a1: { stability: 10, difficulty: 5, last: '2026-11-10', due: '2026-11-14', reps: 2, lapses: 0, state: 2 } }, practice: { a4: { n: 3, c: 2, t: 1 }, a5: { n: 1, c: 1, t: 1 } }, chStats: { Rhythm: { correct: 3, total: 4 } }, daily: {}, missed: new Set(['a2']), flagged: new Set(['v1']), examDate: '2026-11-25', reviewStreak: 0 } };
   const defaultAccent = g1(read('app/css/tokens.css'), /--chapter-default:(#[0-9A-Fa-f]{6});/);
   ctx.document = { documentElement: {} };
   ctx.getComputedStyle = root => ({
@@ -281,12 +285,13 @@ head('the page works the runs out, hands the module what it has, and keeps what 
   const ask = code => { try { return vm.runInContext(code, ctx); } catch (err) { return 'THREW ' + err.message; } };
   /* The page's own buildStudy(), topicRunsNow(), runs' state, views and env, as they stand in the page, not this file's copy. */
   const own = whole('const STUDY_RUNS=StudyScreen.runsState();', 'chIcon,chInk,e,icon})};');
-  const loaded = ask(['fsrs', 'studyplan', 'reviewqueue', 'topicrun', 'flagset', 'progressstats'].map(m => read('src/core/' + m + '.js')).join('\n') + '\n' + parts + '\n' + read('src/app/study.js') + '\n' + own + '\n"loaded"');
+  const loaded = ask(['fsrs', 'calib', 'studyplan', 'reviewqueue', 'topicrun', 'flagset', 'progressstats'].map(m => read('src/core/' + m + '.js')).join('\n') + '\n' + parts + '\n' + read('src/app/study.js') + '\n' + own + '\n"loaded"');
   const html = String(ask('buildStudy()'));
   ok('the page\'s own lines draw the screen over the real modules', loaded === 'loaded' && !html.startsWith('THREW') && html.includes('study-wrap'), String(loaded).slice(0, 80) + ' · ' + html.slice(0, 60));
   ok('one card is due (a1, due yesterday), one missed, one flagged and one written on', card(html, 'review-card').includes('1 card ready') && card(html, 'miss-card').includes('1 to reclaim') && g1(html, /id="flagCount">([^<]*)</) === '1 question flagged' && card(html, 'anno-card').includes('1 question you wrote on'), [g1(html, /<div class="fc-title">([^<]*)</), g1(html, /id="flagCount">([^<]*)</)].join(' · '));
   ok('the exam is ten days off on the reader\'s calendar, and the tile says so', g1(html, /id="examDays">([^<]*)</) === '10' && g1(html, /id="examLeft">([^<]*)</) === '10 days to your exam', g1(html, /id="examLeft">([^<]*)</));
   ok('the chapter\'s name is escaped by the page\'s e(), and a chapter with no colour takes the lighter teal on its tile', html.includes('<span class="ct-name">Valves &amp; more</span>') && defaultAccent === '#5EEAD4' && html.includes('style="--accent:var(--chapter-default);--ch-ink:#3a8b88"'));
+  ok('and of four answers, three right, the tile says the two first tries, one right', html.includes('50% at first try<b>'), g1(html, /class="ct-foot">([^<]*)</));
   const drawnRuns = [...html.matchAll(/data-run="(\d+)"/g)].map(m => +m[1]);
   ok('the page worked out topic runs into _runsShown, and the screen drew those, one for each',
      ask('_runsShown.length') > 0 && J(drawnRuns) === J(ask('_runsShown.map((r,i)=>i)')) && J([...html.matchAll(/<span class="run-n">(\d+) questions/g)].map(m => +m[1])) === J(ask('_runsShown.map(r=>r.ids.length)')), J(ask('_runsShown.map(r=>r.ids)')));
@@ -455,7 +460,7 @@ head('the wiring: the way in, a plan, a run, the exam date and clearing the flag
   const LENDS = ['state:()=>S', 'study:()=>STUDY_STATE', 'dwell:()=>FLAG_DWELL_MS', 'flagged:()=>flaggedQs()', 'plan:m=>planNow(m)', 'byId:()=>QBYID', 'quiz:(ch,mode,deck)=>startQuiz(ch,mode,deck)',
     'validDate:v=>validExamDate(v)', 'observe:d=>observeReviewQueue(d)', 'today:()=>todayISO()', 'save:()=>save()', 'render:()=>render()', 'top:()=>toTop()', 'focus:sel=>focusEl(sel)', 'toast:m=>toast(m)',
     'runs:()=>STUDY_RUNS', 'runsNow:()=>topicRunsNow()', 'due:()=>dueQuestions()', 'pool:()=>POOL', 'topicRun:()=>TopicRun', 'chapters:()=>CHAPTERS', 'colors:()=>CH_COLORS',
-    'kit:()=>({CH_SHORT,CH_ICONS,POOL,TOTAL_Q,NOTES,INK,QBYID,_flagArm,_runsShown:STUDY_RUNS.shown,dueQuestions,startedCount,masteryFor,planNow,recentPerDay,examDaysLeft,flaggedQs,todayISO,StudyPlan,FlagSet,FSRS,chIcon,chInk,e,icon})'];
+    'kit:()=>({CH_SHORT,CH_ICONS,POOL,TOTAL_Q,NOTES,INK,QBYID,_flagArm,_runsShown:STUDY_RUNS.shown,dueQuestions,startedCount,masteryFor,planNow,recentPerDay,examDaysLeft,flaggedQs,firstTries,todayISO,StudyPlan,FlagSet,FSRS,chIcon,chInk,e,icon})'];
   const lent = ENV.replace(/^const STUDY_ENV=\{|\};$/g, '').replace(/\s*\n\s*/g, '');
   ok('the env lends the twenty-three names the module asks for, each the page\'s own, asked when used', count('const STUDY_ENV={') === 1 && LENDS.every(l => lent.includes(l)) && lent.length === LENDS.join(',').length, lent.slice(0, 160));
   const STATE = (page.match(/const STUDY_STATE=\{[\s\S]*?\};/) || [''])[0];

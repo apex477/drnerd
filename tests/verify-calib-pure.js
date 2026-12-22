@@ -10,6 +10,9 @@
  * study plan on, and a silently wrong denominator is the kind of bug that
  * looks plausible for months.
  *
+ * And each question's first try, by chapter, which the study plan judges a
+ * chapter by: held over random histories, the truth kept beside them.
+ *
  * The cases that matter are the empty and the sparse ones. A calibration
  * readout that quotes 100% over three answers is worse than one that says it
  * does not know yet, because the first is believed.
@@ -193,6 +196,75 @@ head('a Brier score a week, from the bands\' stated chances');
   ok('an empty log has no weeks and no trend', C.brierTrend([]).weeks.length === 0 && C.brierTrend([]).enough === false);
   const long = C.brierTrend(Array.from({ length: 10 }, (_, i) => row({ t: day(2026, 9, 1 + 7 * i), cf: 1, ok: 1 })), 8);
   ok('only the last eight weeks are kept', long.weeks.length === 8 && long.weeks[7].week === C.weekOf(day(2026, 9, 64)), long.weeks.map(w => w.week).join(' '));
+}
+
+head('a first try is counted once, and only when it is known (docs/ROADMAP-NOTES.md, S12)');
+{
+  /* Rows as src/core/reviewlog.js writes them: with no card, s is null and ivl and reps 0; with one, its own. */
+  const card = { s: 5, ivl: 5, reps: 2 }, none = { s: null, ivl: 0, reps: 0 };
+  const r = (q, m, right, had) => Object.assign(row({ q, ch: 'the row\'s own', m, ok: right }), had ? card : none);
+  const pool = [{ id: 'a', ch: 'Valves' }, { id: 'b', ch: 'Valves' }, { id: 'c', ch: 'Rhythm' }];
+  const said = (log, o) => { o = o || {}; const by = C.firstTries(log, o.pool || pool, o.srs || {}, o.practice || {}); return JSON.stringify(Object.keys(by).sort().map(k => [k, by[k].correct, by[k].total])); };
+  const cards = (...ids) => Object.fromEntries(ids.map(id => [id, { reps: 1 }])), done = o => Object.fromEntries(Object.keys(o).map(id => [id, { n: o[id], c: 0, t: 1 }]));
+
+  ok('a question missed at first and right four times since is one first try, wrong',
+     said([r('a', 'practice', 0), r('a', 'practice', 1, 1), r('a', 'review-answer', 1, 1), r('a', 'review', 1, 1), r('a', 'review-answer', 1, 1), r('a', 'exam', 1, 1)], { srs: cards('a'), practice: done({ a: 3 }) }) === '[["Valves",0,1]]');
+  ok('met first in practice, in a mock block or in a review, it counts the same, under the bank\'s chapter',
+     said([r('a', 'practice', 1), r('b', 'exam', 0), r('c', 'review-answer', 1), r('c', 'review', 1)], { srs: cards('a', 'c'), practice: done({ a: 1, b: 1 }) }) === '[["Rhythm",1,1],["Valves",1,2]]');
+  ok('before November 2026 practice made no card: of three answers with none, the first is the try',
+     said([r('a', 'practice', 0), r('a', 'practice', 1), r('a', 'practice', 1)], { practice: done({ a: 3 }) }) === '[["Valves",0,1]]');
+  ok('a rating whose answer the log has dropped is no answer: not known, and not counted', said([r('a', 'review', 1), r('a', 'review-answer', 1, 1)], { srs: cards('a') }) === '[]');
+  ok('nor where the log has dropped its oldest rows: every row left had a card, or practice counts more answers than are here',
+     said([r('a', 'practice', 1, 1), r('b', 'practice', 1), r('b', 'practice', 1)], { srs: cards('a'), practice: done({ a: 2, b: 3 }) }) === '[]');
+  /* A row written before a card's difficulty and stability were kept says a card was there by its reps and its interval alone. */
+  ok('a row from before stability was kept had a card if it had a review count or an interval, as every question answered before the log did',
+     said([{ q: 'a', m: 'practice', ok: 1, reps: 0, ivl: 1 }, { q: 'b', m: 'practice', ok: 1, reps: 2, ivl: 0 }, { q: 'c', m: 'practice', ok: 1, reps: 0, ivl: 0 }], { srs: cards('a', 'b', 'c'), practice: done({ a: 1, b: 1, c: 1 }) }) === '[["Rhythm",1,1]]');
+
+  head('and a reset, which clears the cards and the counts and leaves the log, starts the first tries again');
+  const old = [r('a', 'practice', 0), r('a', 'practice', 1, 1), r('b', 'review-answer', 0), r('b', 'review', 0), r('c', 'exam', 0)];
+  ok('just after it there are none', said(old) === '[]', said(old));
+  ok('a question met again counts as it was answered since: with a card before the reset, met before only in a review, and only in a mock block',
+     said([...old, r('a', 'practice', 1), r('b', 'practice', 1), r('c', 'practice', 1)], { srs: cards('a', 'b', 'c'), practice: done({ a: 1, b: 1, c: 1 }) }) === '[["Rhythm",1,1],["Valves",2,2]]');
+
+  head('whatever the history, it is never wrong');
+  /* Random histories through the page's own recordAnswer() and seedFirstCard(), the log's own row() and append(), and the
+     scheduler, with the truth kept beside them: each question's first answer since the last reset. A history whose log drops rows
+     may leave a question out; none may say a wrong answer was right, or count a question not met since a reset. */
+  const FS = require('../src/core/fsrs.js').FSRS, RL = require('../src/core/reviewlog.js').ReviewLog, WL = require('../src/core/weaklist.js').WeakList, QS = require('../src/app/quiz.js').QuizScreen;
+  const play = (kind, seeds) => {
+    const t = { right: 0, wrong: 0, unknown: 0, ghosts: 0 };
+    for (let seed = 1; seed <= seeds; seed++) {
+      let x = seed * 7919; const rnd = () => ((x = Math.imul(x ^ (x >>> 15), 2246822507) ^ (x + 0x6D2B79F5)) >>> 0) / 4294967296;
+      const bank = Array.from({ length: 12 }, (_, i) => ({ id: 'q' + i, ch: 'C' + i })), log = []; let truth = {}, day = '2026-06-01', now = 1;
+      const S = { chStats: {}, sessionTotal: 0, sessionCorrect: 0, missed: new Set(), missedRight: {}, practice: {}, srs: {} };
+      const write = (q, g, right, m) => RL.append(log, RL.row(q, g, right, m, {}, { card: S.srs[q.id], now: now++, today: day, ms: null, cf: null }), kind.cap || 20000);
+      const env = { S: () => S, WeakList: () => WL, todayISO: () => day, logReview: write, logAnswer: () => {}, FSRS: () => FS, fsrsPreview: (c, g, id) => FS.update(c, g, day, id) };
+      for (let step = 0; step < 160; step++) {
+        if (rnd() < 0.25) day = FS.addDays(day, 1);
+        if (kind.reset && rnd() < 0.008) { S.chStats = {}; S.missed = new Set(); S.missedRight = {}; S.srs = {}; S.practice = {}; truth = {}; continue; }
+        const q = bank[Math.floor(rnd() * 12)], right = rnd() < 0.6, u = rnd(), mode = u < 0.4 ? 'pick' : u < 0.85 ? 'due' : 'exam';
+        if (!(q.id in truth)) truth[q.id] = right;
+        QS.recordAnswer(q, right, mode, {}, env);
+        if (!kind.old) QS.seedFirstCard(q, right, null, mode, env);
+        if (mode === 'due') { write(q, right ? 3 : 1, right, 'review'); S.srs[q.id] = FS.update(S.srs[q.id] || null, right ? 3 : 1, day, q.id); }
+      }
+      const by = C.firstTries(log, bank, S.srs, S.practice);
+      bank.forEach(q => { const s = by[q.ch]; if (!(q.id in truth)) t.ghosts += s ? 1 : 0; else if (!s) t.unknown++; else t[!!s.correct === truth[q.id] ? 'right' : 'wrong']++; });
+    }
+    return t;
+  };
+  const plain = play({}, 60), before = play({ old: true }, 60), resets = play({ reset: 1 }, 60), drops = play({ cap: 200 }, 60), all = play({ reset: 1, cap: 200, old: true }, 60);
+  ok('practice, mock blocks and reviews in any order: every question known, and right', [plain, before].every(t => t.wrong === 0 && t.unknown === 0 && t.right === 720), JSON.stringify([plain, before]));
+  ok('with resets, never wrong, and none counted that was not met since', resets.wrong === 0 && resets.ghosts === 0 && resets.right > 600, JSON.stringify(resets));
+  ok('with a log that drops rows, some are left out and none is wrong', [drops, all].every(t => t.wrong === 0 && t.ghosts === 0 && t.unknown > 50 && t.right > 50), JSON.stringify([drops, all]));
+
+  head('of the bank as it is, and nothing given is changed');
+  ok('a question the bank no longer has is not counted', said([r('gone', 'practice', 1), r('a', 'practice', 1)], { srs: cards('gone', 'a'), practice: done({ gone: 1, a: 1 }) }) === '[["Valves",1,1]]');
+  ok('ids and chapters are only names, whatever they are', said([r('constructor', 'practice', 1), r('__proto__', 'practice', 1)], { pool: [{ id: 'constructor', ch: 'toString' }, { id: '__proto__', ch: 'x' }], practice: JSON.parse('{"constructor":{"n":1,"c":1,"t":1}}') }) === '[["toString",1,1]]');
+  const log = [r('a', 'exam', 0), r('a', 'practice', 1), r('b', 'practice', 1)], srs = cards('a', 'b'), practice = done({ a: 1, b: 1 }), was = JSON.stringify([log, srs, practice, pool]);
+  const twice = [said(log, { srs, practice }), said(log, { srs, practice })];
+  ok('asked twice it says the same, and changes nothing it is given', twice[0] === twice[1] && twice[0] === '[["Valves",2,2]]' && JSON.stringify([log, srs, practice, pool]) === was, twice.join(' '));
+  ok('an empty log, or none, has no first tries', said([]) === '[]' && said(null) === '[]' && JSON.stringify(C.firstTries(undefined, undefined, undefined, undefined)) === '{}');
 }
 
 head('the time an answer took, as a row records it');
