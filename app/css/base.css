@@ -5,6 +5,10 @@
    touch tap — already answered by :active — never gets an outline it did not
    ask for. */
 :focus-visible{outline:2.5px solid var(--teal);outline-offset:2px;border-radius:6px}
+/* A new screen's heading takes the focus (renderNow, src/app/page.js): ringed for the keyboard, not after a tap, and
+   not by a Safari before 15.4, which rings any focus. */
+#app h1:focus{outline:none}
+#app h1:focus-visible{outline:2.5px solid var(--teal);outline-offset:4px}
 
 html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 body{font-family:var(--font-sans);background:var(--bg);color:var(--text);min-height:100vh;min-height:100dvh;font-size:16px;line-height:1.5}
