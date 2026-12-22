@@ -71,8 +71,8 @@ body.has-gnav .sessions-page{padding-top:12px}
 
 /* ═══ THE MASTER APEX BRAIN (src/ui/sessionbrain.js) ═══
    Apex and the session in one control (the owner's choice, November 2026). On a question the Apex button wears the
-   session's brain, a ring round it for how far the session has come, with Apex's own mark as a badge on it, and says
-   the place ("6 of 20"); Apex's panel begins with the session, dark glass in every theme as the button is. The brain's
+   session's brain in a circle, a ring round it for how far the session has come, with Apex's own mark as a badge on it, and
+   says the place ("6 of 20") at its foot; Apex's panel begins with the session, dark glass in every theme as the button is. The brain's
    depth is drawn, not filtered: each hemisphere lit from the upper left and shaded below, the folds pressed in with a
    dark line under a light one, a highlight on each crown. The one motion is the halo of the question on screen, which
    brightens twice when the session has changed, by opacity alone, and then rests; none when motion is reduced. */
@@ -81,14 +81,16 @@ body.has-gnav .sessions-page{padding-top:12px}
    on Daylight). Under the gradient now, its lighter end: the ground the button's words are read on, at their worst. */
 #aiFab.ai-fab{background-color:color-mix(in srgb,var(--teal) 55%,var(--navy3))}
 @supports not (color:color-mix(in srgb,red,blue)){#aiFab.ai-fab{background-color:var(--navy3)}}
-.ai-fab.has-brain{padding-left:4px;gap:8px}
+/* A circle on a question, not the pill: the pill was 173px of a 390px phone, over the options and the "How sure?" chips.
+   The word Apex goes (font-size:0; it stays in aria-label) and the place becomes a small label on the circle's foot. */
+.ai-fab.has-brain{width:50px;padding:0;gap:0;justify-content:center;font-size:0}
 .ai-fab.has-brain .fab-brain{display:block;position:relative;width:42px;height:42px;flex:none}
 .ai-fab.has-brain .fab-brain .sb-orb{width:42px;height:42px}
-/* Apex's own mark, a badge on the brain: the same live creature, smaller, at the brain's lower right. */
-.ai-fab.has-brain .fab-av{position:absolute;left:31px;top:31px;transform:scale(.62);transform-origin:0 0;border-radius:50%;
+/* Apex's own mark, a badge on the brain: the same live creature, smaller, at the brain's upper right, clear of the place. */
+.ai-fab.has-brain .fab-av{position:absolute;left:33px;top:-3px;transform:scale(.62);transform-origin:0 0;border-radius:50%;
   box-shadow:0 0 0 2px var(--fixed-0b2236)}
-.ai-fab.has-brain .fab-count{display:inline;white-space:nowrap;font-weight:700;color:inherit}
-.ai-fab.has-brain .fab-count::before{content:"·";margin:0 6px 0 2px;opacity:.6}
+.ai-fab.has-brain .fab-count{display:block;position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);white-space:nowrap;
+  padding:1px 6px;border-radius:9px;background:var(--fixed-0b2236);font-size:var(--t-tiny);line-height:14px;font-weight:700;color:var(--ink-on-dark)}
 .sb-orb{display:block}
 .sb-orb-ground{fill:var(--fixed-06131f)}
 .sb-ring-track{fill:none;stroke:rgba(94,234,212,.18);stroke-width:3}
