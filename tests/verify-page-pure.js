@@ -272,7 +272,7 @@ function drawWorld({ screen = 'home', q = null, zoomed = -1, aiOpen = false, zon
   const env = { doc: () => doc, raf: f => log.push('raf'), state: () => S,
     get lastView() { return book.lastView; }, set lastView(v) { book.lastView = v; },
     get figCache() { return book.figCache; }, set figCache(v) { book.figCache = v; },
-    get offlineJob() { return { counted: false, busy: false }; }, renderQ: () => q };
+    get offlineJob() { return { counted: false, busy: false }; }, renderQ: () => q, todayISO: () => '2026-12-22' };
   for (const n of ['buildNav', 'gnavSync', 'buildScreen', 'offlinePaint', 'display', 'syncApexBrain', 'attachEvents',
     'mountHero', 'mountHomePager', 'mountBrainLive', 'mountPhysio', 'mountLab', 'mountPractice', 'mountInk', 'mockMount', 'mountChapterBars',
     'mountRefPager', 'mountScrollReveal', 'applyFocus', 'buildAI', 'setInert', 'settleEntrances'])
@@ -291,6 +291,8 @@ function drawWorld({ screen = 'home', q = null, zoomed = -1, aiOpen = false, zon
      J(w.log) === J(ORDER), J(w.log));
   ok('and what was drawn is in the page: the bar, the screen under its title, and which screen it is',
      w.nav.innerHTML === '<nav>' && w.app.innerHTML === '<h1><screen>' && w.app.dataset.screen === 'home');
+  /* An iPad keeps the app overnight; Shared.newDay() reads this when the app is seen again. */
+  ok('and the day it was drawn for', w.app.dataset.day === '2026-12-22', String(w.app.dataset.day));
   w.log.length = 0; P.renderNow(w.env);
   ok('the same view drawn again wears .again and settles its entrances', w.app.classList.contains('again') && w.log.includes('settleEntrances'), J(w.log.slice(-2)));
   const qz = drawWorld({ screen: 'quiz', q: { id: 'q1' } });

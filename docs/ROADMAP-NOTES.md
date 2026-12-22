@@ -2170,6 +2170,36 @@ Memorizer's study protocol (drfahadkhan477-lab/Memorizer, `session.js` and
 Not yet measured: whether the retry and the two-day rule help on real use.
 Read S9's numbers again after two weeks with it.
 
+**S11 — Home tells the truth about today, and starts it.** Two parts, in one PR
+and two commits, so the second can be taken back without the first.
+
+*An answer on Home is the question's answer (December 2026).* The question of the
+day was a taste: not logged and not scheduled. Reproduced on the synthetic bank:
+a question missed on Home left no record; "Read the explanation" showed the
+question again, unanswered; and the only way to the commentary was to choose the
+option the card had just given away, which was logged as a right first answer
+and scheduled as one. It broke S10's own rule, that only the first answer
+counts. Now:
+- The answer is recorded where it is given, once, as an answer in a deck picked
+  by hand is (`DailyQ.choose` through `recordAnswer` and `seedFirstCard`), with
+  no confidence and no time: the card asks neither, and what the page would fill
+  in is the last quiz question's.
+- The question opens from the card as it was answered, its explanation showing.
+  Before an answer the card has no "Open question": it holds the whole question,
+  and a second place to answer it is a second answer.
+- Each option carries its question. Home left open overnight still showed
+  yesterday's question while the page had moved on to today's, and an option
+  tapped on the one was kept as the answer to the other, which the reader had
+  never seen.
+- Home left open overnight also said last night's count of what is due. A screen
+  now carries the day it was drawn for (`#app`'s `data-day`) and is drawn again
+  when it is seen on another (`Shared.newDay`), never over a question or a field
+  in use.
+
+Answers already given on Home before this left no record and cannot be
+recovered; right answers they led to may stand in the log as first answers.
+`tests/verify-homestart.js` walks it in the app.
+
 ## 6. Phases
 
 - **Phase 0, this week.** Study: three real sessions, notes per the discovery doc.

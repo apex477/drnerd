@@ -107,6 +107,16 @@ head('the page\'s side');
   ok('over the page\'s own GNAV_ENV the header draws, keeps in step, and a capsule item opens Home on its page', drawn === J([true, 1, ['goHome']]), drawn);
   ok('gnavSync, gnavGo and buildNav are one line each into the module over GNAV_ENV',
      ['function gnavSync(){ GNav.gnavSync(GNAV_ENV); }', 'function gnavGo(k){ GNav.gnavGo(k,GNAV_ENV); }', 'function buildNav(){ return GNav.buildNav(GNAV_ENV); }'].every(l => code.split(l).length === 2));
+  /* An answer to the question of the day changes the session's score without a redraw of Home, so the bar is drawn alone. */
+  {
+    const bar = { innerHTML: '' }, c = { document: { getElementById: id => id === 'navbar' ? bar : null }, S: { screen: 'home', sessionCorrect: 2, sessionTotal: 3 } };
+    c.window = c; vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'gnav.js'), 'utf8'), c);
+    const env = { S: () => c.S, TOTAL_Q: () => 9, icon: n => '[' + n + ']', homePage: 0, themeIsDark: () => false };
+    const drew = (() => { try { c.GNav.paintBar(env); c.S.sessionTotal = 4; c.GNav.paintBar(env); return bar.innerHTML.includes('<span>2/4</span>'); } catch (err) { return 'THREW ' + err.message; } })();
+    const none = (() => { try { c.document.getElementById = () => null; c.GNav.paintBar(env); return true; } catch (err) { return 'THREW ' + err.message; } })();
+    ok('paintBar() draws the bar alone, with the session\'s score as it stands, and with no bar draws nothing; one line in the page',
+       drew === true && none === true && code.split('function paintBar(){ GNav.paintBar(GNAV_ENV); }').length === 2, J([drew, none]));
+  }
   ok('the module is written into the page once', (shell.match(/@@SLOT\[src:src\/app\/gnav\.js\]@@/g) || []).length === 1);
   ok('buildNav draws it between the brand and the buttons', /<\/div>\s*\$\{GNav\.gnavHtml\(S\.screen,typeof homePage==='number'\?homePage:0,\{icon\}\)\}\s*<div class="nav-right">/.test(moved));
   /* The draw is src/app/page.js's renderNow (E1, part 6b), which reaches the page's functions through env. */

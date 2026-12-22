@@ -579,17 +579,22 @@ function announceResult(ok,corr){
   live.textContent=ok?'Correct.':'Incorrect. The correct answer is '+corr.l+'. '+corr.t;
 }
 
-/* Moved from the page in E1, part 7m, each as it stood (undoing the renames gives back the shell's text exactly). */
-function startAdhocQuiz(qs,ch,env){
-  Object.assign(env.S(),{screen:'quiz',chapter:ch,questions:qs,qIdx:0,selected:null,
-    answered:false,zoomed:-1,mode:'pick',quizCorrect:0,quizTotal:0,answers:{},resumed:false});
+/* Moved from the page in E1, part 7m, each as it stood, but for picked (December 2026): the option already chosen for the
+   deck's one question, answered where it was met (the question of the day, on Home). It opens answered, the explanation
+   showing and the deck's own score counting it; the answer was recorded where it was given, so nothing here records it
+   again. Anything that is not one of its options opens it to be answered, as ever. */
+function startAdhocQuiz(qs,ch,env,picked){
+  const q=qs[0], given=Number.isInteger(picked)&&!!q&&picked>=0&&picked<q.o.length;
+  Object.assign(env.S(),{screen:'quiz',chapter:ch,questions:qs,qIdx:0,selected:given?picked:null,
+    answered:given,zoomed:-1,mode:'pick',quizCorrect:given&&picked===q.ci?1:0,quizTotal:given?1:0,
+    answers:given?{0:{selected:picked,rated:false,cf:null}}:{},resumed:false});
   env.render(); env.toTop(); env.markShown();
 }
 
-function jumpTo(id,env){
+function jumpTo(id,env,picked){
   const q=env.ALL_Q().find(x=>x.id===id); if(!q||q.bad)return;
   env.closePeek();
-  env.startAdhocQuiz([q],q.ch);
+  env.startAdhocQuiz([q],q.ch,picked);
 }
 
 function restoreQuizState(env){

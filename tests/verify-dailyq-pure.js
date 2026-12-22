@@ -13,12 +13,14 @@
  *   - a stored record is read safely, whatever it holds;
  *   - answering keeps the first choice; the streak counts days in a row, not answers, and starts again after a
  *     day missed; a streak is shown only while it is unbroken;
- *   - the card says, before an answer, the options and the way to the whole question; after one, which was
+ *   - the card says, before an answer, the options and nothing else to answer the question by; after one, which was
  *     right and which was chosen, the share of candidates where the bank has it, and the way to the explanation;
  *     everything the bank wrote through e(); a compact way to Chapters when there is no short question;
+ *   - an answer is recorded once, as the question's own, and only for the question on the card: an option of a card
+ *     drawn on another day is not an answer to today's; the explanation opens as it was answered;
  *   - the page keeps the record under its own key, through saveJSON, and hands each action its own name;
- *   - the card's handlers (the module's since E1 part 7u): repainted in place, an answer and Another written and
- *     repainted, Open to the whole question, the iPad mini's switch, each over DAILYQ_ENV read from the page.
+ *   - the card's handlers (the module's since E1 part 7u): repainted in place with the keyboard kept on the card, an
+ *     answer and Another written and repainted, the iPad mini's switch, each over DAILYQ_ENV read from the page.
  */
 'use strict';
 const fs = require('fs');
@@ -139,21 +141,24 @@ head('the card');
   const kit = { e: s => 'E(' + s + ')', icon: (n, c) => '[' + n + ']', hasPeers: q => q.o.every(o => typeof o.p === 'number') };
   const q = Q('a1', { s: 'Stem <b>', ch: 'Valves & "x"' }), day = '2026-12-02';
   const before = safely(() => D.html(q, D.clean(null), day, kit));
-  const opts = h => [...h.matchAll(/<button class="([^"]*)" type="button" data-action="dailyAnswer" data-opt="(\d)"([^>]*)>/g)].map(m => [m[1], m[2], /disabled/.test(m[3]), (m[3].match(/aria-pressed="(\w+)"/) || [])[1]]);
+  const opts = h => [...h.matchAll(/<button class="([^"]*)" type="button" data-action="dailyAnswer" data-opt="(\d)" data-qid="[^"]*"([^>]*)>/g)].map(m => [m[1], m[2], /disabled/.test(m[3]), (m[3].match(/aria-pressed="(\w+)"/) || [])[1]]);
   ok('before an answer: the stem and each option through e(), each a way to answer with its place, none chosen',
      before.includes('<p class="dq-stem">E(Stem <b>)</p>') && J(opts(before)) === J([['dq-opt', '0', false, 'false'], ['dq-opt', '1', false, 'false'], ['dq-opt', '2', false, 'false'], ['dq-opt', '3', false, 'false']])
      && before.includes('<span class="dq-l">E(A)</span><span class="dq-t">E(option 0)</span></button>'), J(opts(before)));
-  /* No heading rows (the owner's choice, December 2026): no title and no chapter on the card, which is named by its label;
-     Another follows the card's two ways on. */
-  ok('no verdict and no shares yet, no heading rows (no title, no chapter), the card named by its label, and the ways on: the whole question, Apex, Another',
+  const ways = h => J([...h.matchAll(/data-action="(daily(?:Another|Open|Ask))"/g)].map(m => m[1]));
+  /* No heading rows (the owner's choice, December 2026): no title and no chapter on the card, which is named by its label.
+     Nor, before an answer, a way to open the question (December 2026): the card holds the whole of it, and a second place to
+     answer it is a second answer. */
+  ok('no verdict and no shares yet, no heading rows (no title, no chapter), the card named by its label, and one way on, Another: nowhere else to answer it',
      !before.includes('dq-verdict') && !before.includes('dq-pct') && !before.includes('dq-head') && !before.includes('dq-pill') && !before.includes('Valves')
      && before.startsWith('<section class="dq-card" id="dailyQ" aria-label="Question of the day">')
-     && J([...before.matchAll(/data-action="(daily(?:Another|Open|Ask))"/g)].map(m => m[1])) === J(['dailyOpen', 'dailyAnother']) && before.includes('Open question'), before.slice(0, 0));
+     && ways(before) === J(['dailyAnother']) && !before.includes('dq-open'), ways(before));
+  ok('each option carries the question it belongs to, through e()', (safely(() => D.html(Q('a"1'), D.clean(null), day, { ...kit, e: s => String(s).replace(/"/g, '&quot;') })).match(/data-qid="a&quot;1"/g) || []).length === 4);
   const right = safely(() => D.html(q, { day, id: 'a1', picked: 2, last: day, streak: 3 }, day, kit));
   ok('answered right: Correct, the share who chose it, that option marked right and pressed, every option closed',
      /<div class="dq-verdict ok" role="status">\[check-circle\]\s*<span>Correct · 50% of candidates chose it<\/span><\/div>/.test(right)
      && J(opts(right)) === J([['dq-opt', '0', true, 'false'], ['dq-opt', '1', true, 'false'], ['dq-opt ok', '2', true, 'true'], ['dq-opt', '3', true, 'false']]), J(opts(right)));
-  ok('each option with the share of candidates who chose it, and the way to the explanation', (right.match(/<span class="dq-pct">\d+%<\/span>/g) || []).length === 4 && right.includes('Read the explanation'));
+  ok('each option with the share of candidates who chose it, and the way to the explanation, before Another', (right.match(/<span class="dq-pct">\d+%<\/span>/g) || []).length === 4 && right.includes('Read the explanation') && ways(right) === J(['dailyOpen', 'dailyAnother']), ways(right));
   const wrong = safely(() => D.html(q, { day, id: 'a1', picked: 0, last: day, streak: 1 }, day, kit));
   ok('answered wrong: which it was, the one chosen marked wrong and the right one marked right',
      wrong.includes('<span>Not this time · the answer is E(C) · 50% of candidates chose it</span>') && J(opts(wrong).map(o => o[0])) === J(['dq-opt no', 'dq-opt', 'dq-opt ok', 'dq-opt']), J(opts(wrong).map(o => o[0])));
@@ -175,9 +180,9 @@ head('the page keeps the record and names the actions');
   /* The card's handlers are the module's since roadmap E1, part 7u; the page keeps the record, its key and one line each. */
   ok('the record is read through loadJSON and cleaned, and is the page\'s, lent to the module through DAILYQ_ENV',
      n('let dailyRec=DailyQ.clean(loadJSON(DAILYQ_KEY,null));') === 1 && n('get dailyRec(){ return dailyRec; },set dailyRec(v){ dailyRec=v; }') === 1 && n('localStorage.setItem(DAILYQ_KEY') === 0);
-  ok('each of the card\'s actions is in the page\'s table, by its own name, the option by its place in data-opt',
-     n('dailyAnswer:el=>dailyAnswer(Number(el.dataset.opt)),') === 1 && n('dailyAnother:()=>dailyAnother(),') === 1 && n('dailyOpen:()=>dailyOpen(),') === 1 && n('dailyAsk:()=>dailyAsk(),') === 0);
-  const LINES = ['function dailyPaint(){ return DailyQ.paint(DAILYQ_ENV); }', 'function dailyAnswer(idx){ return DailyQ.choose(idx,DAILYQ_ENV); }',
+  ok('each of the card\'s actions is in the page\'s table, by its own name, the option by its place in data-opt and its question in data-qid',
+     n('dailyAnswer:el=>dailyAnswer(Number(el.dataset.opt),el.dataset.qid),') === 1 && n('dailyAnother:()=>dailyAnother(),') === 1 && n('dailyOpen:()=>dailyOpen(),') === 1 && n('dailyAsk:()=>dailyAsk(),') === 0);
+  const LINES = ['function dailyPaint(){ return DailyQ.paint(DAILYQ_ENV); }', 'function dailyAnswer(idx,qid){ return DailyQ.choose(idx,qid,DAILYQ_ENV); }',
     'function dailyAnother(){ return DailyQ.swap(DAILYQ_ENV); }', 'function duoShow(v){ return DailyQ.show(v,DAILYQ_ENV); }', 'function dailyOpen(){ return DailyQ.open(DAILYQ_ENV); }'];
   const badLines = LINES.filter(l => n(l) !== 1 || n(l.slice(0, l.indexOf('{') + 1)) !== 1);
   ok('the card\'s five handlers are one line each into the module, declared once', badLines.length === 0, badLines.join(' | '));
@@ -186,17 +191,22 @@ head('the page keeps the record and names the actions');
   /* DAILYQ_ENV, read from the page and run over page names declared here. */
   const vm = require('vm'), c = { calls: [] };
   vm.createContext(c);
-  const fns = ['dailyNow', 'todayISO', 'saveJSON', 'dailyPaint', 'dailyHtml', 'dailyList', 'jumpTo'];
-  const ran = safely(() => vm.runInContext("var dailyRec='page rec', duoView='p', DAILYQ_KEY='page key';\n" + fns.map(k => `function ${k}(...a){ calls.push(['${k}',...a]); return '${k} back'; }`).join('\n')
+  const fns = ['dailyNow', 'todayISO', 'saveJSON', 'dailyPaint', 'dailyHtml', 'dailyList', 'jumpTo', 'save'];
+  /* The answer's three parts go by the names the quiz's env gives them (QUIZ_ENV); each into the page's function. */
+  const named = { record: 'recordAnswer', seed: 'seedFirstCard', bar: 'paintBar' };
+  const ran = safely(() => vm.runInContext("var dailyRec='page rec', duoView='p', DAILYQ_KEY='page key';\n" + fns.concat(Object.values(named)).map(k => `function ${k}(...a){ calls.push(['${k}',...a]); return '${k} back'; }`).join('\n')
     + '\n' + (envEnd > 0 ? page.slice(env, envEnd).replace(/^const /, 'var ') : '') + '\n"ran"', c));
   const E = c.DAILYQ_ENV || {};
   const mod = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'dailyq.js'), 'utf8'));
   const asked = [...new Set([...mod.matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
-  ok('every part the module asks of env, DAILYQ_ENV gives', ran === 'ran' && asked.length === 10 && asked.every(k => k in E), ran !== 'ran' ? ran : asked.filter(k => !(k in E)).join(' ') || J(asked));
+  ok('every part the module asks of env, DAILYQ_ENV gives', ran === 'ran' && asked.length === 14 && asked.every(k => k in E), ran !== 'ran' ? ran : asked.filter(k => !(k in E)).join(' ') || J(asked));
   const sets = safely(() => { E.dailyRec = 'R2'; E.duoView = 'q'; return vm.runInContext('dailyRec+" "+duoView', c); });
   ok('the record and the switch are the page\'s lets, read when asked and set through the env', E.dailyRec === 'R2' && E.DAILYQ_KEY === 'page key' && sets === 'R2 q', String(sets));
   const arrows = fns.filter(k => { c.calls.length = 0; const r = E[k]('A1', 'A2'); return r !== k + ' back' || J(c.calls) !== J([[k, ...['A1', 'A2'].slice(0, E[k].length)]]); });
   ok('each function called is an arrow into the page\'s name', arrows.length === 0, arrows.join(' '));
+  const given = { record: ['q', true, 'pick', { pick: 1 }], seed: ['q', true, null, 'pick'], bar: [] };
+  const wrong = Object.keys(named).filter(k => { c.calls.length = 0; if (E[k]) E[k](...given[k]); return J(c.calls) !== J([[named[k], ...given[k]]]); });
+  ok('and an answer goes into the page\'s recordAnswer(), seedFirstCard() and paintBar(), with everything it was given', wrong.length === 0, wrong.join(' '));
 }
 
 head('the card\'s handlers, over an env (part 7u)');
@@ -205,37 +215,61 @@ head('the card\'s handlers, over an env (part 7u)');
   const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'dailyq.js'), 'utf8');
   /* The module in a context of its own; a document with the card and the iPad mini's switch, or without; an env recording. */
   const card = (o = {}) => {
-    const log = [], els = {};
+    const log = [], els = {}, focused = [];
     const tab = v => ({ dataset: { view: v }, attrs: {}, setAttribute(k, x) { this.attrs[k] = x; } });
     const tabs = [tab('p'), tab('q')];
-    if (!o.noCard) els.dailyQ = { outerHTML: 'old card' };
+    /* The keyboard, where the test puts it: on an option or Another of the card, or elsewhere. */
+    const key = o.on && { classList: { contains: k => k === o.on } };
+    /* As a browser reads the card: the options stand before the way to the explanation, which is there only once answered. */
+    const kids = ['dq-opt'].concat(o.answered ? ['dq-open'] : [], ['dq-another']);
+    if (!o.noCard) els.dailyQ = { outerHTML: 'old card', contains: x => x === key, querySelector: q => { const k = kids.find(k => q.split(',').includes('.' + k)); return k ? { focus: at => focused.push(k + ' ' + J(at)) } : null; } };
     if (!o.noDuo) els.homeDuo = { dataset: {}, querySelectorAll: q => q === '.duo-tab' ? tabs : [] };
-    const c = { document: { getElementById: id => els[id] || null }, Math };
+    const c = { document: { getElementById: id => els[id] || null, querySelector: q => q === '#dailyQ' ? els.dailyQ : null, activeElement: key || { classList: { contains: () => false } } }, Math };
     vm.createContext(c); vm.runInContext(SRC, c);
     const day = '2026-12-09', q = Object.prototype.hasOwnProperty.call(o, 'q') ? o.q : Q('a1');
     const env = { dailyRec: o.rec || { day, id: 'a1', picked: null, last: null, streak: 0 }, duoView: 'p', DAILYQ_KEY: 'KEY',
       dailyNow: () => q, todayISO: () => day, saveJSON: (k, v) => log.push('saveJSON ' + k + ' ' + J(v)), dailyPaint: () => log.push('dailyPaint'),
-      dailyHtml: () => 'new card', dailyList: () => o.list || [Q('a1'), Q('b2')], jumpTo: id => log.push('jumpTo ' + id) };
-    return { M: c.window ? c.window.DailyQ : c.DailyQ, env, log, els, tabs };
+      dailyHtml: () => 'new card', dailyList: () => o.list || [Q('a1'), Q('b2')], jumpTo: (id, picked) => log.push('jumpTo ' + id + ' ' + picked),
+      record: (...a) => log.push('record ' + J(a)), seed: (...a) => log.push('seed ' + J(a)), save: () => log.push('save'), bar: () => log.push('bar') };
+    return { M: c.window ? c.window.DailyQ : c.DailyQ, env, log, els, tabs, focused };
   };
   const p = card(); p.M.paint(p.env);
   ok('the card repainted in place from the page\'s dailyHtml(), not by drawing Home again', p.els.dailyQ.outerHTML === 'new card' && !/\brender\(/.test(blankComments(SRC)));
   const p0 = card({ noCard: true });
   ok('with no card on the screen, nothing is drawn', safely(() => { p0.M.paint(p0.env); return 'ok'; }) === 'ok');
-  const a = card(); a.M.choose(2, a.env);
-  ok('an option chosen: the record kept for the day, written through saveJSON under its key, then the card repainted',
-     a.env.dailyRec.picked === 2 && a.env.dailyRec.streak === 1 && J(a.log) === J(['saveJSON KEY ' + J(a.env.dailyRec), 'dailyPaint']), J(a.log));
-  a.log.length = 0; const kept = a.env.dailyRec; a.M.choose(1, a.env);
-  ok('a second choice the same day changes nothing, and writes nothing', a.env.dailyRec === kept && a.log.length === 0, J(a.log));
-  const none = card({ q: null }); none.M.choose(0, none.env); none.M.open(none.env);
+  const on = (k, answered) => { const x = card({ on: k, answered }); x.M.paint(x.env); return x.focused; };
+  const at = k => J([k + ' {"preventScroll":true}']);
+  ok('the keyboard kept on the card: on Another where it was pressed; from an option, on the explanation once there is one, else on the first option; one that was elsewhere left there',
+     J(on('dq-another', true)) === at('dq-another') && J(on('dq-opt', true)) === at('dq-open') && J(on('dq-opt')) === at('dq-opt') && J(on()) === '[]', J([on('dq-another', true), on('dq-opt', true), on('dq-opt'), on()]));
+  /* AN ANSWER HERE IS THE QUESTION'S ANSWER (src/app/dailyq.js). A miss: recorded wrong with the option chosen, its first
+     card made as a miss, and saved, once each, after the day's own record and before anything is drawn. No time and no
+     confidence, said as null rather than left out: left out, logReview() fills them from the last quiz's question. */
+  const QA = Q('a1');
+  const a = card({ q: QA }); a.M.choose(1, 'a1', a.env);
+  ok('an option chosen: the day\'s record written, the answer recorded as a pick with no time and no confidence, its first card made, saved, the card and the bar drawn, each once and in that order',
+     a.env.dailyRec.picked === 1 && a.env.dailyRec.streak === 1 && J(a.log) === J(['saveJSON KEY ' + J(a.env.dailyRec), 'record ' + J([QA, false, 'pick', { pick: 1, ms: null, cf: null }]),
+       'seed ' + J([QA, false, null, 'pick']), 'save', 'dailyPaint', 'bar']), J(a.log.map(x => x.slice(0, 40))));
+  const hit = card({ q: QA }); hit.M.choose(2, 'a1', hit.env);
+  ok('the right one is recorded right', hit.log.some(x => x === 'record ' + J([QA, true, 'pick', { pick: 2, ms: null, cf: null }])) && hit.log.some(x => x === 'seed ' + J([QA, true, null, 'pick'])));
+  a.log.length = 0; const kept = a.env.dailyRec; a.M.choose(2, 'a1', a.env);
+  ok('a second choice the same day changes nothing, records nothing, and writes nothing', a.env.dailyRec === kept && a.log.length === 0, J(a.log));
+  /* The card on the screen was drawn yesterday, on another question: its option is no answer to today's. */
+  const old = card({ q: Q('b2') }), was = old.env.dailyRec; old.M.choose(1, 'a1', old.env);
+  ok('an option of a question that is no longer the day\'s is not an answer to the one that is: nothing kept or recorded, the card drawn again',
+     old.env.dailyRec === was && J(old.log) === J(['dailyPaint']), J(old.log));
+  const none = card({ q: null }); none.M.choose(0, 'a1', none.env); none.M.open(none.env);
   ok('with no question, an answer and Open do nothing', none.log.length === 0, J(none.log));
   const s = card({ rec: { day: '2026-12-09', id: 'a1', picked: 1, last: '2026-12-09', streak: 1 } }); s.M.swap(s.env);
   ok('Another: a different question for the day, not yet answered, written and repainted',
      s.env.dailyRec.id === 'b2' && s.env.dailyRec.day === '2026-12-09' && s.env.dailyRec.picked === null && J(s.log) === J(['saveJSON KEY ' + J(s.env.dailyRec), 'dailyPaint']), J(s.log));
   const s1 = card({ list: [] }); s1.M.swap(s1.env);
   ok('with no question to give, Another does nothing', s1.log.length === 0 && s1.env.dailyRec.id === 'a1', J(s1.log));
-  const op = card(); op.M.open(op.env);
-  ok('Open question goes to the whole question by the page\'s jumpTo()', J(op.log) === J(['jumpTo a1']));
+  const opened = rec => { const x = card({ rec }); x.M.open(x.env); return J(x.log); };
+  ok('Read the explanation opens the question as it was answered, by the page\'s jumpTo() with the option chosen',
+     opened({ day: '2026-12-09', id: 'a1', picked: 3, last: '2026-12-09', streak: 1 }) === J(['jumpTo a1 3']));
+  ok('and one not answered today is not opened answered: yesterday\'s choice, or another question\'s, is not this one\'s',
+     opened({ day: '2026-12-08', id: 'a1', picked: 3, last: '2026-12-08', streak: 1 }) === J(['jumpTo a1 null']) && opened({ day: '2026-12-09', id: 'b2', picked: 3, last: '2026-12-09', streak: 1 }) === J(['jumpTo a1 null'])
+     && opened({ day: '2026-12-09', id: 'a1', picked: null, last: null, streak: 0 }) === J(['jumpTo a1 null']));
   const d = card(); d.M.show('q', d.env);
   ok('the switch to the question: the page\'s duoView set, the card told, the tab pressed', d.env.duoView === 'q' && d.els.homeDuo.dataset.view === 'q' && J(d.tabs.map(t => t.attrs['aria-pressed'])) === J(['false', 'true']));
   d.M.show('anything', d.env);
