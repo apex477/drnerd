@@ -1018,6 +1018,41 @@ body.on-home .ai-fab{backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-f
 @media(min-width:700px) and (orientation:landscape){
   #app[data-screen="home"] #homePage0 .hero-live.has-medical-heart .hero-inner{max-width:100%}
 }
+/* ── The next step (December 2026) ──
+   Home's one filled button (src/core/nextstep.js), under the greeting and above the rhythm's name: the name changes with
+   the rhythm and can take two lines, so nothing above the button ever changes height while Home stands, and it never
+   moves under the finger (verify-homestart). As wide as its words, inside the words' column, clear of the heart. */
+.hero-next{display:inline-flex;align-items:center;gap:12px;max-width:100%;min-height:48px;margin:0 0 14px;padding:6px 14px 6px 18px;
+  border:0;border-radius:16px;cursor:pointer;font:inherit;text-align:left;color:var(--on-primary);background:var(--primary);
+  box-shadow:0 12px 24px -16px var(--primary)}
+.hero-next>span{min-width:0}
+.hero-next b,.hero-next i{display:block;font-style:normal;line-height:1.3;overflow-wrap:break-word}
+.hero-next b{font-size:var(--t-body);font-weight:700}
+.hero-next i{font-size:var(--t-meta)}
+.hero-next .icon{flex:none;width:20px;height:20px}
+.hero-next:active{transform:scale(.985)}
+.hero-next:focus-visible{outline:2.5px solid var(--teal);outline-offset:3px}
+@media(min-width:700px) and (orientation:portrait){.hero-next{margin-bottom:8px}}
+/* A window too short for one screen, which scrolls (a phone on its side): the narrow hero is taller by the button, whose
+   words take the arrow's room. */
+@media(min-width:700px) and (max-height:650px) and (orientation:landscape){
+  #app[data-screen="home"] #homePage0 .hero-next-on{min-height:490px}
+  .hero-next{padding:6px 12px}.hero-next>.icon{display:none}
+}
+/* On a phone the button takes the width, under the words and the heart, where a thumb is; so the rhythm's name goes above
+   it there, in a place kept for its two lines, and the heart keeps the size it had before the hero grew (the table of the
+   heart's places, below). */
+@media(max-width:699px){
+  #app[data-screen="home"] #homePage0 .hero-inner{display:flex;flex-direction:column;max-width:none}
+  #homePage0 .hero-inner>*{flex:none}
+  #app[data-screen="home"] #homePage0 .hero-greet,#app[data-screen="home"] #homePage0 .hero-h1,
+  #app[data-screen="home"] #homePage0 .hero-rhythm-label{max-width:64%}
+  .hero-next{order:1;width:100%;max-width:420px;margin:12px 0 0}
+  .hero-next>.icon{margin-left:auto}
+  .hero-next~.hero-rhythm-label{min-height:3em}
+}
+/* At the narrowest the longest name takes three lines, and the heart stands beside it (the same table): the button under both. */
+@media(max-width:359px){.hero-next~.hero-rhythm-label{min-height:4.5em}.hero-next{margin-top:42px}}
 /* ── The pearl and the question of the day, side by side (the owner's choice, December 2026) ──
    The duo takes the pearl's place in every layout. Upright on an iPad the two stand side by side; on its side, where
    the pearl's column is tall and narrow, the question sits under the pearl; on a phone each takes its own height.
@@ -1107,7 +1142,8 @@ body.on-home .ai-fab{backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-f
 .dq-opt.no{border-color:var(--red-b);background:var(--red-bg)}.dq-opt.no .dq-l{color:var(--white);background:var(--red-ink)}
 .dq-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
 .dq-open,.dq-ask{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:14px;cursor:pointer;font:inherit;font-size:var(--t-meta);font-weight:700}
-.dq-open{color:var(--white);background:var(--teal-ink);border:0}
+/* The filled button on Home is the next step's (DESIGN.md: one to a screen). */
+.dq-open{color:var(--teal-ink);background:transparent;border:1px solid var(--border2)}
 .dq-ask{color:var(--text);background:transparent;border:1px solid var(--border2)}
 .dq-card button:focus-visible{outline:2.5px solid var(--teal);outline-offset:2px}
 @media(hover:hover){
@@ -1169,6 +1205,10 @@ body.on-home .ai-fab{backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-f
 /* A phone: beside the copy (A1). */
 @media(max-width:699px){.hero-medical{--hm-t:10px;--hm-r:10px;--hm-w:38%;--hm-h:62%}}
 @media(max-width:359px){.hero-medical{--hm-t:26%;--hm-h:56%}}
+/* With the next step under the words the hero is taller, and a share of its height would grow the heart into them: there it
+   keeps the size it has without the step. */
+@media(max-width:699px){.hero-next-on .hero-medical{--hm-h:min(62%,160px)}}
+@media(max-width:359px){.hero-next-on .hero-medical{--hm-t:71px;--hm-h:min(56%,150px)}}
 /* An iPad upright: at the hero's right. */
 @media(min-width:700px) and (orientation:portrait){.hero-medical{--hm-t:8px;--hm-r:3%;--hm-w:min(32%,280px);--hm-h:calc(100% - 16px)}}
 /* An iPad on its side (C3): centred under the words. */

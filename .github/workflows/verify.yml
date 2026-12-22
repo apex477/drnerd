@@ -241,7 +241,7 @@ jobs:
         run: node tests/verify-sessionbrain-pure.js
       - name: the build's notes reach a device and are kept up to date, and a note the fellow wrote or edited is never touched (24 checks)
         run: node tests/verify-refseed-pure.js
-      - name: only an all deck is kept, twelve at most, and a kept deck comes back as it was or not at all, and the deck on screen is kept, saved and cleared as the page did it (29 checks)
+      - name: only an all deck is kept, twelve at most, and a kept deck comes back as it was or not at all, and the deck on screen is kept, saved and cleared as the page did it (36 checks)
         run: node tests/verify-resume-pure.js
       - name: a first miss is dealt again at the end of a practice deck, the missed list keeps a question until it is right on two days, and a reason is suggested only where the answer says it (37 checks)
         run: node tests/verify-weaklist-pure.js
@@ -295,8 +295,10 @@ jobs:
         run: node tests/verify-framemeter-pure.js
       - name: an imported file becomes notes, its front matter read and never a note, one note per heading outside a fenced block, and an image link finds its figure only where the match is unique (30 checks)
         run: node tests/verify-refimport-pure.js
-      - name: a review session is every due card then new questions across chapters up to its size, and an interval is said in days, weeks or months, and the day's queue is noted as the page noted it (45 checks)
+      - name: a review session is every due card then new questions across chapters up to its size, and an interval is said in days, weeks or months, and the day's queue is noted as the page noted it (49 checks)
         run: node tests/verify-reviewqueue-pure.js
+      - name: the one next step on Home, in its order (what was left within a shift, what is due, what was left before, minutes of the plan), a long backlog cut to a session that says of how many, and each step an action the page has with the data it reads (29 checks)
+        run: node tests/verify-nextstep-pure.js
       - name: what Apex sends and reads back is the window, the request and the stream it should be, whatever the chunk boundaries, with every signature kept, and the connection in use is the provider's own settings; the page's side of a turn, its stream painted, the relay remembered and a refusal said; another provider chosen (186 checks)
         run: node tests/verify-apexwire-pure.js
       - name: a turn's state is one object the page holds once, and each old name is a view of its own field; what a tool queued opens once the reply is in (31 checks)
@@ -329,13 +331,13 @@ jobs:
         run: node tests/verify-sessions-pure.js
       - name: the Progress screen shows the tiles, retention, calibration, the mock blocks, weekly activity, thirty days, mastery and the reader's data, the page's line draws it over the real Calib, FSRS, ReviewQueue and MockExam, and its buttons name actions where they had inline handlers; and its way in, its reset, the confirmation of a saved backup and the start of the survey, the figures card's count, download, Stop and paint, and export and import, as the page did them, and its own six functions as one line each over STATS_ENV, the next seven and the last thirty days by the calendar (281 checks)
         run: node tests/verify-statsscreen-pure.js
-      - name: the home screen's three pages show the pearl, the hero and the session strip, the labs and study tools, the brain and its chosen neuron, and the page's lines draw them over its own pearl, the real FSRS and BrainMap, and its buttons, keys and scrolls name actions where they had inline handlers; and the pearl's steps, the question of the day beside the pearl, and the Brain door's bullseye and words, and the greeting and the welcome as one line each over HOME_ENV, and the Brain page's own over BRAIN_ENV with the layout kept until the neurons change, and the pearl and the draw over HOME_STATE, and the E1 panel's count of screens the map's (298 checks)
+      - name: the home screen's three pages show the pearl, the hero and the session strip, the labs and study tools, the brain and its chosen neuron, and the page's lines draw them over its own pearl, the real FSRS and BrainMap, and its buttons, keys and scrolls name actions where they had inline handlers; and the pearl's steps, the question of the day beside the pearl, and the Brain door's bullseye and words, and the greeting and the welcome as one line each over HOME_ENV, and the Brain page's own over BRAIN_ENV with the layout kept until the neurons change, and the pearl and the draw over HOME_STATE, and the E1 panel's count of screens the map's (302 checks)
         run: node tests/verify-homescreen-pure.js
       - name: the question of the day - only a whole question with no figure, the same all day, Another never the one shown, the streak by the calendar, the first answer kept, and the card before and after (61 checks)
         run: node tests/verify-dailyq-pure.js
       - name: the Brain door's bullseye - a segment per chapter, fills in proportion, drawn sharp, easing from what was shown, stopped when hidden or out of view, still with Reduce Motion (43 checks)
         run: node tests/verify-bullseye-pure.js
-      - name: the Apex panel shows its head, the setup where there is no key, the thread, what a reply drew on, its figures, the prompts and the box, and the page's lines draw it over its own helpers, prompts and markdown; and the place you had scrolled to is kept, written only when it changes, and the actions on this device and the tool chips are drawn as the page drew them; the conversation, a message sent, an ask and grounded mode; and the panel itself, its avatars, full screen, open and shut (121 checks)
+      - name: the Apex panel shows its head, the setup where there is no key, the thread, what a reply drew on, its figures, the prompts and the box, and the page's lines draw it over its own helpers, prompts and markdown; and the place you had scrolled to is kept, written only when it changes, and the actions on this device and the tool chips are drawn as the page drew them; the conversation, a message sent, an ask and grounded mode; and the panel itself, its avatars, full screen, open and shut (127 checks)
         run: node tests/verify-apexpanel-pure.js
       - name: a big square is 0.2 s, on every canvas the panel is given (66 checks)
         run: node tests/verify-ecg12-pure.js

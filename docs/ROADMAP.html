@@ -210,10 +210,12 @@ S3|deferred|Personalized FSRS weights|Wait for sufficient reviews and require he
 S4|done|Spread review load|FSRS interval fuzz shipped.
 S5|done|Confidence calibration|Progress surfaces calibration feedback.|#384
 S6|done|Interleave look-alikes|Confusable topics are interleaved in review.|#384
-S7|partial|Readiness with uncertainty|Per-chapter readiness intervals shipped and in use. The last step, one exam-wide score, waits on a CPSP table of specifications for FCPS-II Cardiology, which CPSP does not publish; until one is obtained, the blueprint stays empty by the owner’s choice.|#384
+S7|partial|Readiness with uncertainty|Per-chapter readiness intervals shipped and in use. The last step, one exam-wide score, waits on a CPSP table of specifications for FCPS-II Cardiology, which CPSP does not publish; until one is obtained, the blueprint stays empty by the owner’s choice. S12 comes first either way.|#384
 S8|done|Shared circulation and physiology|Home and Labs share the beat model. Lesion checks now include the mitral inflow drop and opposite ventricular pressure changes during deep breathing in constriction.|#394 #471 #531 #533
 S9|partial|Measure actual study activity|Local, aggregate-only reporting and due completion shipped. Use real study data to choose the next improvement.|#478 #479 #482 #483 #492
 S10|done|A miss comes back|A first-try miss is dealt again at the deck's end and leaves the missed list only after right answers on two days. Measure its effect with S9's numbers.|#593 #597
+S11|partial|Home tells the truth about today, and starts it|An answer to the question of the day is recorded once, as the question's own, and Home left open overnight is drawn for the new day. One next step under the greeting starts what is due or picks up what was left. Read the due completion rate after two weeks of use.|S9
+S12|open|Readiness from first tries|The chapter ranges count repeated questions as if they were new, so they read high and grow narrower with every repeat. Count each question's first answer only, before any exam-wide score.
 R1|open|Certify and deploy a private release|Choose a green source SHA, run the private gate and verify the live deployment. PR 374, a stale record, was closed on 14 December; the new run is the record.
 H1|done|Heart finish baked into the GLB|The metal and polish are read at build time; no runtime loop.|#690
 H2|done|Heart levels of detail|Home draws the smaller texture; only Inspect loads the larger.|#698 #699

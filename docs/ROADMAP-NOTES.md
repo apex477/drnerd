@@ -2200,6 +2200,53 @@ Answers already given on Home before this left no record and cannot be
 recovered; right answers they led to may stand in the log as first answers.
 `tests/verify-homestart.js` walks it in the app.
 
+*Home starts the next thing (December 2026; the owner's to keep or take out).* A
+start control has left Home twice. The session strip went in November 2026, its
+counts to be "the hero's line and the Brain page's" (#393); the hero's "Review
+due" / "Continue studying" button went on 6 December, a day old (#599). The
+hero's line has gone since, and on 21 December the owner confirmed what success
+is: opening the app leads straight to questions or due reviews (`PRODUCT.md`).
+A returning reader was left with what is due in small grey words inside the
+Brain door, and with a half-finished chapter and an open mock block named on no
+screen they would see. So one button came in, under the greeting, and one went
+("Open question", above): the standing rule below holds by trading, not adding.
+- The rule is `src/core/nextstep.js`: what was left within a shift, then what is
+  due, then what was left before that, then ten minutes of the plan. One step at
+  a time, so there is nothing to choose. It starts only what the app already
+  starts elsewhere, by the same actions.
+- A long backlog is a session of it, and the button says of how many. Simulated
+  with the app's own scheduler at the real bank's size, a week away turns about
+  twenty reviews a day into about a hundred, some two hours in one session,
+  while FSRS still expects about nine in ten of everything studied to be
+  recalled. The order was tested too: most forgotten first, shuffled and least
+  forgotten first differ by a point or two of recall in the first week and not
+  at all by the second, so what matters is the session's size. The planner's
+  order is kept. `reviewqueue.js`'s rule 1 stands: the rest stay due, and
+  Brain's and Study's Review deal every one.
+- It stands above the rhythm's name, which changes with the rhythm and can take
+  two lines: under it, the button moved beneath the finger every few seconds.
+- With no pearl (a bank with no notes, as every bank imported in the public app)
+  a phone stacked the question and the introduction above the hero, and the step
+  was a screen and a half down; there the hero now comes first.
+
+Not measured: whether study starts sooner in real use. Compare S9's
+`dueReviewCompletionRate` for the two complete weeks after it is in use with the
+two before. If it does not move, or the owner finds they pass it by, take it
+out: its commit reverts by itself.
+
+**S12 — Readiness counts only first tries.** *Not started, and before S7's
+blueprint.* `StudyPlan.readiness`, `weakChapters` and `examScore` read `chStats`,
+which is every graded answer, so a question got right for the fourth time counts
+as much as one never seen, and each repeat narrows the interval. Simulated with
+the app's own scheduler: an invented learner who gets 62% of never-seen questions
+right is told "80 to 83% is likely" after ninety days. Every question on the exam
+is a never-seen one. The exam's line is not shown while `Blueprint.weights` is
+null, so **leave the weights unset until this is done**; the chapters' "likely"
+ranges on Study carry the same error now. The first answer to a question is in
+the review log already: its row has no card (`s` and `el` null). Accept it when,
+over a simulated learner whose first-try accuracy is known, the interval holds
+that accuracy as often as its level says.
+
 ## 6. Phases
 
 - **Phase 0, this week.** Study: three real sessions, notes per the discovery doc.
@@ -2209,7 +2256,8 @@ recovered; right answers they led to may stand in the log as first answers.
 - **Phase 3, chosen by what Phases 0 to 2 show.** S3, S7, S8, E2, E6, D6, A4 to A6.
 
 One standing rule until S9 has data: no new screen and no new element on Home.
-(The owner lifted it for the Home heart's lesion chooser, S8, 2026-11-19.)
+(The owner lifted it for the Home heart's lesion chooser, S8, 2026-11-19. S11
+traded one control on Home for another.)
 
 ## 7. Which model and effort for which work
 

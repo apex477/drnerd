@@ -15,6 +15,7 @@
  *     session reaches every chapter before it takes a second question from any;
  *   - a session is EVERY due question, however many, then new ones up to the size asked for: due cards
  *     are never dropped to make a round number, and never crowded out by new ones;
+ *   - the part of a long backlog that is dealt by itself is the due cards most likely forgotten, and only due ones;
  *   - nothing handed in is changed, and what comes back is the bank's own question objects;
  *   - the words on a rating button for a day, days, weeks and months;
  *   - the page's four functions are the calls into this, with the bank, the cards and today.
@@ -103,15 +104,29 @@ head('a session is every due card, then new ones up to its size');
   ok('no question is dealt twice', (() => { const s = safely(() => ids(R.queue(POOL, srs, TODAY, 99))); return new Set(s).size === s.length; })());
 }
 
+head('the part of a backlog dealt by itself');
+{
+  /* Recall today falls with the days since the card was last seen over its stability: A3 (40 days on 4) is furthest gone,
+     then C1 (20 on 10), then A1 (10 on 20), then B1 (3 on 30). A4 is not due and C2 has no card. */
+  const seen = (ago, stability, due) => ({ due: day(due), last: day(-ago), stability, difficulty: 5, reps: 2, ivl: 3 });
+  const srs = { A1: seen(10, 20, -1), A3: seen(40, 4, -3), B1: seen(3, 30, 0), C1: seen(20, 10, -9), A4: seen(60, 1, 4) };
+  const top = (n, ex) => safely(() => ids(R.top(POOL, srs, TODAY, n, ex)));
+  ok('the most likely forgotten first, and no more than asked', same(top(2), ['A3', 'C1']) && same(top(3), ['A3', 'C1', 'A1']), top(3).join(' '));
+  ok('only what is due, all of it when more is asked: a card not due is not dealt however far gone, nor a question never seen', same(top(99), ['A3', 'C1', 'A1', 'B1']), top(99).join(' '));
+  ok('none asked, none dealt; and the bank\'s own questions', same(top(0), []) && safely(() => R.top(POOL, srs, TODAY, 1)[0]) === POOL[3]);
+  /* An exam tomorrow makes today its eve, the last day A4 can be seen before it: due then, and the furthest gone of all. */
+  ok('toward an exam, what the exam brings forward is in it, and first when it is furthest gone', same(top(99, day(1)), ['A4', 'A3', 'C1', 'A1', 'B1']) && same(top(1, day(1)), ['A4']), top(99, day(1)).join(' '));
+}
+
 head('nothing handed in is changed');
 {
   /* A bank of its own, not frozen and touched by nothing before this: a change shows as a change. */
   const pool = BANK(), srs = { A1: card(-2), C1: card(0) };
   const before = JSON.stringify([pool, srs]);
-  const out = safely(() => [R.due(pool, srs, TODAY), R.fresh(pool, srs, 4), R.queue(pool, srs, TODAY, 6)]);
+  const out = safely(() => [R.due(pool, srs, TODAY), R.fresh(pool, srs, 4), R.queue(pool, srs, TODAY, 6), R.top(pool, srs, TODAY, 2)]);
   ok('the bank and the cards are as they were', JSON.stringify([pool, srs]) === before);
   ok('and what comes back is the bank\'s own questions, not copies', Array.isArray(out[0]) && out.every(list => Array.isArray(list) && list.every(x => pool.includes(x))));
-  ok('each call returns a list of its own', out.length === 3 && out[2] !== out[0] && safely(() => R.due(pool, srs, TODAY)) !== safely(() => R.due(pool, srs, TODAY)));
+  ok('each call returns a list of its own', out.length === 4 && out[2] !== out[0] && safely(() => R.due(pool, srs, TODAY)) !== safely(() => R.due(pool, srs, TODAY)));
 }
 
 head('the words on a rating button');

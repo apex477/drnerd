@@ -8,6 +8,7 @@
      due(pool, srs, today)              the questions whose card is due on or before today, in the bank's order
      fresh(pool, srs, limit)            up to `limit` questions with no card, taken a round at a time across chapters
      queue(pool, srs, today, target)    every due question, then fresh ones until the session reaches `target`
+     top(pool, srs, today, n, examDate) the n due questions most likely forgotten, most likely first (StudyPlan.rankedDue)
      fmtInterval(days)                  "tomorrow", "in 5 days", "in 3 weeks": the words on a rating button
 
        pool    the questions a session may draw from: [{ id, ch, … }], quarantined items already left out
@@ -18,7 +19,9 @@
 
      1. Due is not capped. queue() returns EVERY due card, topped up with new ones until the session
         reaches `target`. If 70 cards are due, all 70 come back. Dropping overdue cards to hit a round
-        number is how a review backlog silently becomes a hole in the schedule.
+        number is how a review backlog silently becomes a hole in the schedule. top() is the one part of
+        a backlog dealt by itself, and not silently: Home's button that deals it says of how many
+        (src/core/nextstep.js), and the rest stay due.
      2. New questions are sampled round-robin across chapters rather than in the bank's order. Otherwise
         a fresh reviewer would grind straight through Arrhythmias (first alphabetically) before ever
         seeing another chapter.
@@ -67,6 +70,9 @@ function queue(pool, srs, today, target, examDate){
   const topUp=fresh(pool,srs,Math.max(0,target-d.length));
   return [...d,...topUp];
 }
+function top(pool, srs, today, n, examDate){
+  return StudyPlan.rankedDue(pool,srs,today,FSRS.examWindow(today,examDate),root.Blueprint && root.Blueprint.weights).slice(0,n);
+}
 function fmtInterval(days){
   if(days<1) return 'later today';
   if(days===1) return 'tomorrow';
@@ -82,6 +88,6 @@ function observeReviewQueue(today,env){
   return env.ProgressData().captureReviewQueue(env.S().daily,today,env.BANK().id,()=>due(env.POOL(),env.S().srs,today,env.S().examDate));
 }
 
-root.ReviewQueue = { due, fresh, queue, fmtInterval, observeReviewQueue };
+root.ReviewQueue = { due, fresh, queue, top, fmtInterval, observeReviewQueue };
 
 })(typeof window !== 'undefined' ? window : this);

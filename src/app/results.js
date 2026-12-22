@@ -30,7 +30,8 @@
      5. "session total a/b" is added only when the session's total is not the number already shown.
      6. "Retry Missed" and "Explain my misses" are offered only when something is missed, the first with
         the count. The last button restarts what was being done: due cards again, the flagged again, the
-        chapter again, or the whole quiz.
+        chapter again, or the whole quiz. The first goes Home, where the next step is, and says so: it said "Back
+        to Chapters" long after the chapters had left Home.
 
    The buttons carry no inline handler (docs/ROADMAP.md, E2): each names an action, goHome, retryMissed,
    askApexMisses or restartQuiz, which the page's one delegated listener (src/core/actions.js) finds in its
@@ -82,7 +83,7 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
     </div>
     ${rows?`<div class="section-label">Cumulative Chapter Performance</div><div class="ch-perf">${rows}</div>`:''}
     <div class="results-btns">
-      <button class="btn btn-next" data-action="goHome" type="button">${icon('arrow-left','icon-sm')} Back to Chapters</button>
+      <button class="btn btn-next" data-action="goHome" type="button">${icon('arrow-left','icon-sm')} Back to Home</button>
       ${S.missed.size>0?`<button class="btn" type="button" style="background:var(--red-bg);color:var(--red-ink);border:1.5px solid var(--red-b)" data-action="retryMissed">${icon('repeat','icon-sm')} Retry Missed (${S.missed.size})</button>`:''}
       ${S.missed.size>0?`<button class="btn" type="button" style="background:var(--card);border:1.5px solid var(--accent);color:var(--teal-ink)" data-action="askApexMisses">${icon('zap','icon-sm')} Explain my misses</button>`:''}
       <button class="btn" type="button" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)"

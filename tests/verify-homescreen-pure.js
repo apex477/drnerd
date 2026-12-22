@@ -199,7 +199,7 @@ const homeKit = over => Object.assign({ POOL: BPOOL, TOTAL_Q: 5, atlas3D: true, 
   ATLAS_IMG: '[ATLAS-IMG]', HERO_IMG: '[HERO-IMG]', dueQuestions: () => ['a', 'b'], startedCount: () => 4, todayISO: () => '2026-11-17', masteryFor: ch => BMAST[ch],
   pearlNow: () => (hcalls.push('pearlNow'), PEARL), pearlAll: () => [1, 2, 3], pearlLadder: p => '[LADDER ' + p.title + ']', showHello: () => false,
   buildBrain: (...a) => (hcalls.push('brain ' + J(a)), '[BRAIN]'), buildLabs: (...a) => (hcalls.push('labs ' + J(a)), '[LABS]'),
-  CH_COLORS: { [BCH[0]]: 'var(--c-valves)', Rhythm: 'var(--c-rhythm)' }, dailyHtml: () => '[DAILY]',
+  CH_COLORS: { [BCH[0]]: 'var(--c-valves)', Rhythm: 'var(--c-rhythm)' }, dailyHtml: () => '[DAILY]', nextStep: () => null,
   e: s => 'E(' + String(s).replace(/"/g, '&quot;') + ')', icon: (name, cls) => '[icon ' + name + (cls ? ' ' + cls : '') + ']' }, over);
 const HS = { sessionTotal: 4, sessionCorrect: 3, daily: { '2026-11-17': { a: 6, c: 4 }, '2026-11-16': { a: 9, c: 9 } }, homeLayout: 'focus' };
 const homePage = (sOver, kOver) => run(() => M.homeHtml(Object.assign({}, HS, sOver), BCH, homeKit(kOver)));
@@ -269,6 +269,21 @@ head('the hero');
      small "Welcome back" ("Welcome" for someone new), then the rhythm. Systole's name, the owner's credit (now under the
      name in the header) and the bank's line are gone from it. */
   const heroOf = h => String(g1(h, /<div class="hero-inner">([\s\S]*?)<div class="hero-rhythm-label"/) || '');
+  /* The one next step (src/core/nextstep.js, December 2026), between the greeting and the rhythm's name, which changes as
+     the rhythm does: under it, the button moved. */
+  const stepped = o => homePage({}, Object.assign({ nextStep: () => ({ title: 'Resume <Valves>', detail: '7 of 20', action: 'startChapter', data: { ch: 'Valves & "more"' } }) }, o));
+  const BUTTON = '<button type="button" class="hero-next" data-action="startChapter" data-ch="E(Valves & &quot;more&quot;)"><span><b>E(Resume <Valves>)</b> <i>E(7 of 20)</i></span>[icon arrow-right]</button>';
+  ok('the next step: one button after the greeting and before the rhythm\'s name, by the step\'s own action, its data, title and detail through e()',
+     /<\/div>\s*$/.test(heroOf(stepped()).split(BUTTON)[0]) && heroOf(stepped()).split(BUTTON).length === 2 && !heroOf(stepped()).split(BUTTON)[1].trim(), g1(stepped(), /(<button type="button" class="hero-next"[\s\S]*?<\/button>)/));
+  ok('with nothing to add, its title alone; with no step, no button, and the hero not told of one',
+     stepped({ nextStep: () => ({ title: 'T', detail: '', action: 'startDue', data: {} }) }).includes('data-action="startDue"><span><b>E(T)</b></span>') && stepped().includes('class="hero-live atlas-3d hero-next-on"')
+     && !html.includes('hero-next'));
+  /* With no pearl the question and the introduction are one block; a phone stacks Home in the markup's order. */
+  const order = h => [h.indexOf('class="home-without-pearl"'), h.indexOf('class="hero-live')], bare = stepped({ pearlNow: () => null }), quiet = homePage({}, { pearlNow: () => null });
+  ok('with no pearl, the hero comes before the question where there is a step, and after it where there is none, the question once either way',
+     order(bare)[1] < order(bare)[0] && order(bare)[1] > 0 && order(quiet)[0] < order(quiet)[1] && order(quiet)[0] > 0 && [bare, quiet].every(h => h.split('[DAILY]').length === 2), J([order(bare), order(quiet)]));
+  const askedFor = []; const first = stepped({ showHello: () => true, nextStep: () => { askedFor.push(1); return null; } });
+  ok('and none on the first day, whose one filled button is the welcome\'s: the step is not even asked for', !first.includes('hero-next') && askedFor.length === 0 && first.includes('class="hello-study"'));
   ok('the welcome, then the greeting the page hands over, through e(), as the hero\'s heading',
      html.includes('<div class="hero-greet">Welcome back</div>\n        <div class="hero-h1">E(Good <evening>)</div>')
      && homePage({}, { showHello: () => true }).includes('<div class="hero-greet">Welcome</div>\n        <div class="hero-h1">E(Good <evening>)</div>'), heroOf(html).trim().slice(0, 140));
@@ -347,7 +362,7 @@ const HK_READS = new Set(), HS_READS = new Set();
     watched(BCH.slice(), none(), 'CHAPTERS'), watched(homeKit({ showHello: () => hello, pearlNow: () => watched(Object.assign({}, PEARL), none(), 'pearl'), POOL: watched(BPOOL.slice(), none(), 'POOL') }), HK_READS, 'kit'))));
   const names = s => [...s].sort().join(' ');
   ok('the Home page reads, of the state, the session\'s score, the days and the layout, and nothing else', !outs.some(o => o.startsWith('THREW')) && names(HS_READS) === 'daily homeLayout sessionCorrect sessionTotal', names(HS_READS));
-  ok('of its kit, twenty-six names', names(HK_READS) === 'ATLAS_IMG CH_COLORS HERO_IMG PHYSIO_LESIONS POOL TOTAL_Q atlas3D atlasPaused atlasReading buildBrain buildLabs buildProgress dailyHtml dueQuestions e greet heroCutaway heroLesion icon masteryFor pearlAll pearlLadder pearlNow showHello startedCount todayISO', names(HK_READS));
+  ok('of its kit, twenty-seven names', names(HK_READS) === 'ATLAS_IMG CH_COLORS HERO_IMG PHYSIO_LESIONS POOL TOTAL_Q atlas3D atlasPaused atlasReading buildBrain buildLabs buildProgress dailyHtml dueQuestions e greet heroCutaway heroLesion icon masteryFor nextStep pearlAll pearlLadder pearlNow showHello startedCount todayISO', names(HK_READS));
   ok('it sets, deletes and defines nothing on the state, the days, the chapters, the pool, the pearl or the kit', wrote.length === 0, wrote.join(', ') || 'nothing');
   const deep = o => { if (o && typeof o === 'object') { Object.values(o).forEach(deep); Object.freeze(o); } return o; };
   ok('given everything frozen, it draws the same', run(() => M.homeHtml(deep(JSON.parse(J(HS))), deep(BCH.slice()), deep(homeKit({ pearlNow: () => deep(Object.assign({}, PEARL)) })))) === homePage());
@@ -584,7 +599,7 @@ head('the Home page\'s own, moved from the page (docs/ROADMAP.md, E1 part 5f)');
      call(() => E1.pearlAll()) === 'ALL' && call(() => E1.pearl()) === c1.Pearl && call(() => E1.pearlNow()) === 'NOW' && J(call(() => E1.retention())) === J({ percent: 9 }) && call(() => E1.chapters()) === c1.CHAPTERS, String(c1.err || 'read'));
   ok('and where Pearl is not loaded, pearl() is undefined rather than an error', !c2.err && call(() => E2.pearl()) === undefined, String(c2.err || ''));
   const hk = call(() => E1.homeKit());
-  ok('its Home kit is the twenty-six names homeHtml() reads, each the page\'s own as it stands, the two images whole',
+  ok('its Home kit is the twenty-seven names homeHtml() reads, each the page\'s own as it stands, the two images whole',
      hk && typeof hk === 'object' && J(Object.keys(hk).sort()) === J([...HK_READS].sort()) && Object.keys(hk).filter(k => !/_IMG$|buildProgress/.test(k)).every(k => hk[k] === c1[k]) && /^<img [^>]*src="data:image\/webp;base64,SLOT"/.test(hk.HERO_IMG) && /^<img class="atlas-anatomy"/.test(hk.ATLAS_IMG),
      hk && typeof hk === 'object' ? Object.keys(hk).length + ' names' : String(hk));
 }
@@ -762,7 +777,7 @@ head('the page hands the module what it has, and keeps what the markup names');
   /* The Home kit stays the page's (the build fills the heart images' slots in the page only), lent as HOME_ENV.homeKit. */
   const KIT_TEXT = String(g1(raw, /(homeKit:\(\)=>\(\{[\s\S]*?dailyHtml\}\))/));
   const homeKitNames = String(g1(page, /homeKit:\(\)=>\(\{([\s\S]*?)\}\)\}/)).replace(/'[^']*'/g, '').replace(/\s+/g, '').split(',').map(x => x.split(':')[0]).sort().join(' ');
-  ok('it hands the twenty-six names the Home page was seen to ask for', homeKitNames === [...HK_READS].sort().join(' '), homeKitNames);
+  ok('it hands the twenty-seven names the Home page was seen to ask for', homeKitNames === [...HK_READS].sort().join(' '), homeKitNames);
   /* The split build (scripts/build-pwa.js) takes each heart image out of the app's code by its whole <img> element. Built as
      the build builds it, the page's line still holds both, where those patterns find them. */
   const pwa = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-pwa.js'), 'utf8');
@@ -893,6 +908,7 @@ head('the page hands the module what it has, and keeps what the markup names');
   const hparts = [read('src/core/pearl.js'), read('src/core/textkit.js'), whole('function icon(name, cls){', '\n'), whole('const e=s=>', '\n'), whole('function chIcon(ch,cls){', '\n'),
     whole('let pearlCache=null;', '\n'), whole('function greet(){', '\n'), whole('function pearlAll(){', '\n'), whole('function pearlNow(){', '\n'), whole('let pearlSkips=0;', '\n'),
     whole('function pearlMark(escaped){', '\n'), whole('function pearlLadder(p){', '\n'),
+    read('src/core/nextstep.js'), whole('const NEXT_ENV={', '};\n'), whole('function nextStep(){', '\n'),
     read('src/app/dailyq.js'), whole('const DAILYQ_KEY=', '\n'), whole('let dailyRec=', '\n'), whole('function dailyList(){', '\n'), whole('function dailyNow(){', '\n'), whole('function dailyHtml(){', '\n}'),
     whole('function helloSeen(){', '\n'), whole('function showHello(){', '\n'), read('src/app/home.js'), whole('const HOME_STATE=', '\n'), whole('Object.defineProperties(window,{atlasReading:', '}});\n'), whole('const HOME_ENV={', '})};\n'), whole('function buildHome(){', '\n'),
     /* pearlAll() is src/app/home.js's since roadmap E1, part 7u, over the page's HOME_PAGE_ENV. */
@@ -901,7 +917,7 @@ head('the page hands the module what it has, and keeps what the markup names');
   /* Each question with a stem, two options and an answer, so the question of the day has one to draw from the page's own lines. */
   const QO = [{ l: 'A', t: 'first' }, { l: 'B', t: 'second' }];
   const hctx = { CHAPTERS: ['Valves & more', 'Rhythm'], CH_ICONS: {}, CH_COLORS: {}, POOL: [{ id: 'v1', ch: 'Valves & more', s: 'Stem one', o: QO, ci: 1 }, { id: 'r1', ch: 'Rhythm', s: 'Stem two', o: QO, ci: 0 }], TOTAL_Q: 2, LOG: [],
-    loadJSON: (k, d) => d, hasPeers: () => false,
+    loadJSON: (k, d) => d, hasPeers: () => false, CH_SHORT: {}, Resume: { unfinished: () => [] }, newQuestionsForReview: () => [], planNow: () => ({ items: [1, 2] }),
     S: { srs: {}, sessionTotal: 0, sessionCorrect: 0, daily: {}, homeLayout: 'signal' }, localStorage: { getItem: k => store[k] || null },
     dueQuestions: () => [], startedCount: () => 0, todayISO: () => '2026-11-17', masteryFor: () => 0, buildBrain: () => '[BRAIN]', buildLabs: () => '[LABS]', buildStats: embedded => embedded ? '[PROGRESS]' : '[STANDALONE]' };
   hctx.window = hctx; vm.createContext(hctx);
@@ -983,8 +999,8 @@ head('the page hands the module what it has, and keeps what the markup names');
   store['accsap12.welcomed'] = '1';
   const dayTaps = fire('click', String(hask('buildHome()')));
   delete store['accsap12.welcomed'];
-  ok('tapped, the everyday Home: the pearl\'s three, then the question of the day\'s options each with its place and its question, Another, and no Got it',
-     J(dayTaps) === J(['goRefs', 'toggleHeroMenu ["undefined","the event"]', 'toggleHeroMechanics', 'toggleAtlasMotion', 'toggleHeroCredit',
+  ok('tapped, the everyday Home: the next step (a card is due), the pearl\'s three, then the question of the day\'s options each with its place and its question, Another, and no Got it',
+     J(dayTaps) === J(['goRefs', 'startQuiz [null,"due"]', 'toggleHeroMenu ["undefined","the event"]', 'toggleHeroMechanics', 'toggleAtlasMotion', 'toggleHeroCredit',
        'duoShow ["p"]', 'duoShow ["q"]', 'pearlNext', 'pearlToggleAll', 'pearlOpen', 'dailyAnswer [0,"' + hask('dailyNow().id') + '"]', 'dailyAnswer [1,"' + hask('dailyNow().id') + '"]', 'dailyAnother', 'homeOpen [1]', 'homeOpen [2]', 'openHomeApex', 'homeOpen [0]', 'homeOpen [0]']), J(dayTaps));
   const keys = fire('keydown', full + bpage + greeted), scrolls = fire('scroll', full + bpage + greeted);
   ok('a key: on the brain, brainKey() handed the key; on anything else, nothing (no tab is left to walk)',
