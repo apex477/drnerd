@@ -39,7 +39,8 @@
      3. Before answering: how sure the reader is, and the keys or a tap to answer.
      4. After answering: which option was right and which was chosen, the commentary, peer statistics where
         the bank has them, and why a miss was missed.
-     5. In a review session, before rating: the four ratings, each with when the card would come back.
+     5. In a review session, before rating: the four ratings, each with when the card would come back, under the
+        verdict and above the commentary.
         Otherwise: home, back, flag, and next (or skip).
 
    The buttons name actions, not inline handlers (docs/ROADMAP.md, E2), which the page's ACTIONS table calls
@@ -208,6 +209,27 @@ function screenHtml(S, LOG, CH_COLORS, kit){
       <span class="opt-copy"><span class="opt-text">${e(o.t)}</span>${verdict}</span>${pctEl}</button>`;
   }).join('');
 
+  /* A retry in a review is not rated again: the first answer was. It moves on like a practice question. */
+  const reviewing = answered && S.mode==='due' && !alreadyRated && !isRetry(questions,qIdx);
+  /* The flag is a toggle: its name stays "Flag" and aria-pressed says whether it is on, as the mock block's does. */
+  const flagOn=S.flagged.has(q.id);
+  const flagBtn=`<button class="btn btn-flag${flagOn?' on':''}" id="qFlag" type="button" data-action="toggleFlag" aria-pressed="${flagOn}"
+    title="Flag this question to come back to it (F)">${icon('flag','icon-sm')}<span class="btn-flag-l">Flag</span></button>`;
+  const certainMiss = reviewing && certainMissHere(S);
+  /* A review session's action row is empty until the card is rated, and rating moves on: the Flag button is in the prompt,
+     where "right, but I do not trust it" is felt. The prompt is in the reveal, between the verdict and the commentary: after
+     the commentary it was nearly three screens down on a phone, and every review goes through it. */
+  const rateRow = reviewing ? `<div class="rate-prompt">
+      <div class="rate-q">${certainMiss?'Certain, and wrong: this is rated Again, and comes back before this review ends.'
+        :'How well did you know this — before you saw the options?'}</div>
+      <div class="rate-row">${RATINGS.filter(r=>!certainMiss||r[2]===1).map(([key,label,grade,col])=>
+        `<button class="rate-btn" style="--rc:${col}" data-action="rateReview" data-grade="${grade}">
+           <span class="rate-label">${label}</span>
+           <span class="rate-sched">${fmtInterval(fsrsPreview(S.srs[q.id],grade,q.id).ivl)}</span>
+         </button>`).join('')}</div>
+      <div class="rate-flag">${flagBtn}</div>
+    </div>` : '';
+
   let revealHtml='';
   if(answered){
     const ok=selected===q.ci;
@@ -226,6 +248,7 @@ function screenHtml(S, LOG, CH_COLORS, kit){
         <div><div class="reveal-verdict">${ok?'Correct!':'Incorrect — Answer: '+corr.l}</div>
           <div class="reveal-sub">${ok?(typeof corr.p==='number'?corr.p+'% of candidates answered correctly':''):'Correct: '+short}</div></div>
       </div>
+      ${rateRow}
       <div class="reveal-body">
         <div class="exp-text">${e(q.ex).replace(/\n+/g,'<br><br>')}</div>
         ${q.tr?`<div class="exp-trunc">${icon("alert","icon-sm")} The ${e(BANK.name)} text export truncated this commentary. Open the item in ${e(BANK.name)} for the complete discussion.</div>`:''}
@@ -234,32 +257,13 @@ function screenHtml(S, LOG, CH_COLORS, kit){
       </div></div>`;
   }
 
-  /* A retry in a review is not rated again: the first answer was. It moves on like a practice question. */
-  const reviewing = answered && S.mode==='due' && !alreadyRated && !isRetry(questions,qIdx);
   const isMobile=window.innerWidth<768;
   const letters=q.o.map(o=>`<kbd>${o.l}</kbd>`).join('');
   const kbHint=!answered
     ?`<div class="kb-hint kbd-row${isMobile?'':' kb-keys'}">${isMobile?'Tap to answer':`Press ${letters} to answer · <kbd>←</kbd> <kbd>→</kbd> to move · <kbd>F</kbd> to flag`}</div>`
-    :reviewing?`<div class="kb-hint${isMobile?'':' kb-keys'}">${isMobile?'Rate it below to continue':'Rate it below to continue · <kbd>F</kbd> to flag'}</div>`   /* no Next until it is rated */
+    :reviewing?`<div class="kb-hint${isMobile?'':' kb-keys'}">${isMobile?'Rate it to continue':'Rate it to continue · <kbd>F</kbd> to flag'}</div>`   /* no Next until it is rated */
     :`<div class="kb-hint${isMobile?'':' kb-keys'}">${isMobile?'Tap Next to continue':'Press <kbd>Enter</kbd> or <kbd>Space</kbd> for next · <kbd>F</kbd> to flag'}</div>`;
 
-  /* The flag is a toggle: its name stays "Flag" and aria-pressed says whether it is on, as the mock block's does. */
-  const flagOn=S.flagged.has(q.id);
-  const flagBtn=`<button class="btn btn-flag${flagOn?' on':''}" id="qFlag" type="button" data-action="toggleFlag" aria-pressed="${flagOn}"
-    title="Flag this question to come back to it (F)">${icon('flag','icon-sm')}<span class="btn-flag-l">Flag</span></button>`;
-  const certainMiss = reviewing && certainMissHere(S);
-  /* A review session's action row is empty until the card is rated, and rating moves on: the Flag button is in the prompt,
-     where "right, but I do not trust it" is felt. */
-  const rateRow = reviewing ? `<div class="rate-prompt anim-pop">
-      <div class="rate-q">${certainMiss?'Certain, and wrong: this is rated Again, and comes back before this review ends.'
-        :'How well did you know this — before you saw the options?'}</div>
-      <div class="rate-row">${RATINGS.filter(r=>!certainMiss||r[2]===1).map(([key,label,grade,col])=>
-        `<button class="rate-btn" style="--rc:${col}" data-action="rateReview" data-grade="${grade}">
-           <span class="rate-label">${label}</span>
-           <span class="rate-sched">${fmtInterval(fsrsPreview(S.srs[q.id],grade,q.id).ivl)}</span>
-         </button>`).join('')}</div>
-      <div class="rate-flag">${flagBtn}</div>
-    </div>` : '';
   const prevBtn=canGoBack?`<button class="btn btn-prev" data-action="prevQ" type="button" aria-label="Previous question">${icon('arrow-left','icon-sm')}</button>`:'';
   const actions = reviewing ? '' : answered
     ?`<button class="btn btn-home" data-action="goHome" type="button" aria-label="Home">${icon('home')}</button>${prevBtn}${flagBtn}
@@ -282,7 +286,6 @@ function screenHtml(S, LOG, CH_COLORS, kit){
     <div class="opts">${opts}</div>
     ${kbHint}</div></div>
     <div class="reading-explanation">${revealHtml}</div></div>
-    ${rateRow}
     <div class="actions">${actions}</div>
   </div>`;
 }

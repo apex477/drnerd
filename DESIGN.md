@@ -175,7 +175,8 @@ Full-width rows with a letter badge. After answering, the right one and the chos
 Quiet pills for asides: how sure, and why it was missed. Smaller type than an option, the same press area.
 
 ### Ratings
-Four equal buttons in their own tints, each with when the card returns.
+Four equal buttons in their own tints, each with when the card returns. They sit in the reveal card, under the verdict
+and above the explanation, so a review can be rated without scrolling past it.
 
 ### Header
 A floating bar with the mark, the session's score and icon buttons. On tablets it also carries the Home, Brain and Labs capsule.
