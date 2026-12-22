@@ -688,11 +688,13 @@ step('swap the inline payloads for the content loader', () => {
   html = html.slice(0, openAt) + bankModules + LOADER + html.slice(closeAt + '</script>'.length);
 });
 
-step('link the manifest and the iOS icon', () => {
+/* Without rel=icon a browser asks for /favicon.ico, which nothing serves. */
+step('link the manifest and the icons', () => {
   const anchor = '</head>';
   if (html.split(anchor).length - 1 !== 1) throw new Error('</head> not found exactly once');
   html = html.replace(anchor,
 `<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>`);
 });

@@ -105,9 +105,12 @@ const META = `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`;
 
 /* Cloudflare Pages and Netlify both read this file shape. Anything that serves
    dist/ as plain static files simply ignores it, and the <meta> still applies —
-   so the deployment gets the stronger policy and nothing gets a weaker app. */
+   so the deployment gets the stronger policy and nothing gets a weaker app.
+   The public build has only this file, so it carries every header the Worker
+   sets on the site (SECURITY_HEADERS, src/worker/apex.js); verify-csp compares them. */
 const HEADERS_FILE = `/*
   Content-Security-Policy: ${HEADER_POLICY}
+  Permissions-Policy: geolocation=(), payment=(), usb=()
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
 `;
