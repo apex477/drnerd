@@ -332,6 +332,6 @@ function did(q, env) {
   } catch (_) { return ''; }
 }
 
-root.ApexSignals = { standingLines, standingText, did, lastAnswer, standingBlock, didBlock, standing, answerLine, digest, clip, ago, letterOf, ANSWER_MODES, MAX_LIMIT, CAP_CHARS };
+root.ApexSignals = { standingLines, standingText, did, lastAnswer, standingBlock, didBlock, standing, answerLine, digest, clip, ago, letterOf };
 
 })(typeof window !== 'undefined' ? window : this);

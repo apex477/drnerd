@@ -92,7 +92,7 @@
                           after the paint
      confirmBackup(env)   with a backup written and not confirmed, takes its reviews off the count since the last
                           backup, keeps its time as the last backup's, saves, forgets it, draws and says so
-     reset(env)           asks, then clears the scores, the missed list, the schedule, the streak, the days,
+     reset(env)           asks, then clears the scores, the practice counts, the missed list, the schedule, the streak, the days,
                           where each quiz was left and the mock blocks, saves and goes home
      go(env)              the screen shown, drawn, and put at its top
    env is what they use of the page, each asked when it is used (STATS_ENV): state() its S; render(), top(),
@@ -423,7 +423,7 @@ function reset(env){
   const S=env.state();
   S.chStats={};S.missed=new Set();S.missedRight={};S.sessionCorrect=0;S.sessionTotal=0;
   env.unsummarise();
-  S.quizCorrect=0;S.quizTotal=0;S.srs={};S.reviewStreak=0;S.lastReviewDay=null;S.daily={};
+  S.quizCorrect=0;S.quizTotal=0;S.srs={};S.practice={};S.reviewStreak=0;S.lastReviewDay=null;S.daily={};
   S.resume={};S.resumed=false;
   S.mocks=[];S.mockLast=null;S.mock=null;env.clearMock();
   env.save();env.home();
@@ -685,7 +685,7 @@ async function restoreRecords(d,progress,env){
   }
   function managed(key,value,previous){
     undo.push(()=>env.saveJSON(key,previous));
-    if(env.saveJSON(key,value)===false)throw new Error('Storage refused');
+    if(env.saveJSON(key,env.store().replacing(value))===false)throw new Error('Storage refused');   // all of it, not merged with another window's
   }
   const images=d.assets!=null&&Object.keys(d.assets).length>0;
   let storage,prior=[],marked=false,remaining=[];

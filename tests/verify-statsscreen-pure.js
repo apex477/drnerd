@@ -496,13 +496,13 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
     ok('reset: it asks once, in these words, and when the answer is no, uses nothing of the page and changes nothing',
        J(asks) === J([MSG]) && J(w.log) === J([]) && J(Object.assign({}, S, { missed: [...S.missed], flagged: [...S.flagged] })) === before, J(asks) + ' · ' + J(w.log)); }
   { answer = true; asks.length = 0; const S = full(); const oldMissed = S.missed; const w = make(S); W.reset(w.env);
-    const want = { chStats: {}, sessionCorrect: 0, sessionTotal: 0, quizCorrect: 0, quizTotal: 0, srs: {}, reviewStreak: 0, lastReviewDay: null, daily: {}, resume: {}, resumed: false, mocks: [], mockLast: null, mock: null };
+    const want = { chStats: {}, sessionCorrect: 0, sessionTotal: 0, quizCorrect: 0, quizTotal: 0, srs: {}, reviewStreak: 0, lastReviewDay: null, daily: {}, practice: {}, resume: {}, resumed: false, mocks: [], mockLast: null, mock: null };
     const got = Object.fromEntries(Object.keys(want).map(k => [k, S[k]]));
-    ok('reset: when the answer is yes, the scores, the schedule, the streak, the days, where each quiz was left and the mock blocks are cleared',
+    ok('reset: when the answer is yes, the scores, the schedule, the streak, the days, the practice counts mastery reads, where each quiz was left and the mock blocks are cleared',
        J(asks) === J([MSG]) && J(got) === J(want), J(got));
     ok('and the missed list is a new empty set, not the old one emptied', S.missed instanceof vm.runInContext('Set', wctx) && S.missed.size === 0 && S.missed !== oldMissed && oldMissed.size === 2, S.missed && S.missed.size);
-    ok('and the screen, the practice record, the flags, the exam date and the count since the last backup are left as they were',
-       S.screen === 'stats' && J(S.practice) === J({ q3: { c: 1, a: 1 } }) && J([...S.flagged]) === J(['q4']) && S.examDate === '2027-01-01' && S.sinceBackup === 12, J([S.screen, S.practice, [...S.flagged], S.examDate, S.sinceBackup]));
+    ok('and the screen, the flags, the exam date and the count since the last backup are left as they were',
+       S.screen === 'stats' && J([...S.flagged]) === J(['q4']) && S.examDate === '2027-01-01' && S.sinceBackup === 12, J([S.screen, [...S.flagged], S.examDate, S.sinceBackup]));
     ok('and the session is marked unsummarised, the two mock records removed, then it saves and goes home, in that order',
        J(w.log) === J(['state', 'unsummarise', 'clearMock', 'save', 'home']), J(w.log));
     const atSave = w.saved.length === 1 ? JSON.parse(w.saved[0]) : {};
@@ -884,6 +884,7 @@ const figures = (async () => {
     const doc = { createElement: tag => { const el = { tag, click: () => { log.push('click ' + tag); if (el.onchange && o.files !== undefined) { el.files = o.files; el.onchange(); } } }; made.push(el); return el; } };
     doc.defaultView = { confirm: message => o.confirm ? o.confirm(message) : true };
     let reader = null;
+    const whole = new Set(), wholes = [];
     const env = {
       backup: () => B, state: () => S, progressEnv:()=>({seen:()=>({}),storage:()=>storage}),
       passphrase: (enc, trig) => { log.push('passphrase ' + enc + ' ' + (trig && trig.id)); log.push('busy ' + st.busy); return Promise.resolve('pass' in o ? o.pass : 'secret'); },
@@ -894,19 +895,19 @@ const figures = (async () => {
         finishRestore: () => { log.push('finishImages'); return Promise.resolve(!o.finishFails); },
         restoreBackup: a => { atImages=marker['accsap12.restorePending']; log.push('assets.restore ' + J(a)); return Promise.resolve('restored' in o ? o.restored : true); } }),
       memory: () => ({ all: () => { log.push('mem.all'); return ['m']; }, replaceAll: m => { log.push('mem.replace ' + J(m)); return 'memW'; } }),
-      store: () => ({ flush: () => { log.push('flush'); return o.flush === 'never' ? new Promise(() => {}) : Promise.resolve('flush' in o ? o.flush : true); } }),
+      store: () => ({ replacing: v => { whole.add(v); return v; }, flush: () => { log.push('flush'); return o.flush === 'never' ? new Promise(() => {}) : Promise.resolve('flush' in o ? o.flush : true); } }),
       crypto: () => ({ encrypt: (t, p) => { log.push('encrypt ' + p); return Promise.resolve({ sealed: t.length }); }, isEncrypted: d => !!(d && d.sealed),
         decrypt: (d, p) => { log.push('decrypt ' + p); return o.decrypt === 'reject' ? Promise.reject(new Error('x')) : Promise.resolve(o.decrypt || '{"v":6,"ink":{"z":1}}'); } }),
       load: (k, d) => { log.push('load ' + k); return k === 'accsap12.chat' ? { chat: 1 } : { raw: 1 }; }, usable: raw => { log.push('usable ' + J(raw)); return { usable: 1, sinceBackup: o.stale?1:S.sinceBackup }; },
       validate: d => { log.push('validate'); if (o.invalid) throw new Error('bad'); return { progress: 1 }; },
-      saveInk: () => { log.push('saveInk'); return 'inkW'; }, saveJSON: (k, v) => { log.push('saveJSON ' + k + ' ' + J(v)); return o.writeFails === k ? false : 'w'; },
+      saveInk: () => { log.push('saveInk'); return 'inkW'; }, saveJSON: (k, v) => { log.push('saveJSON ' + k + ' ' + J(v)); if (whole.delete(v)) wholes.push(k); return o.writeFails === k ? false : 'w'; },
       invalidate: () => log.push('invalidate'), applyTheme: () => log.push('applyTheme'), noteKey: () => 'NK', logKey: () => 'LK', schemaKeys: () => ['chStats', 'flagged'],
       wait: () => 15000, now: () => 777, today: () => '2026-11-30',
       later: (f, ms) => { log.push('later ' + ms); if (o.runLater) f(); else env.timers.push(f); },
       blob: (parts, opts) => { log.push('blob ' + J(opts)); return { parts }; },
       url: () => ({ createObjectURL: b => { log.push('url.create'); env.blobs.push(b); return 'blob:1'; }, revokeObjectURL: h => log.push('url.revoke ' + h) }),
       reader: () => { log.push('reader'); reader = { readAsText: f => { log.push('readAsText ' + f.name); } }; return reader; }, timers: [], blobs: [] };
-    return { env, B, st, S, log, made, doc, get atImages(){return atImages;}, reader: () => reader };
+    return { env, B, st, S, log, made, doc, wholes, get atImages(){return atImages;}, reader: () => reader };
   };
   const trig = { id: 'T' };
 
@@ -1026,6 +1027,7 @@ const figures = (async () => {
          'mem.all','mem.replace ["mm"]','saveJSON accsap12.ink {"k":[2]}','saveJSON NK {"k":["m"]}',
          'saveJSON LK [{"q":"y"}]','saveJSON accsap12.chat {"t":1}','flush','later 15000']) &&
          order.indexOf('invalidate')>order.indexOf('flush') && order.indexOf('applyTheme')>order.indexOf('flush'),J(order));
+    ok('and each managed section is saved as a whole replacement, not merged with another window\'s', J(w.wholes) === J(['accsap12.ink', 'NK', 'LK', 'accsap12.chat']), J(w.wholes));
     ok('restore invalidates confirmation of an older export',w.st.pending===null,J(w.log));
     ok('the page\'s ink, notes, references, log and conversations are the backup\'s', J(w.st.ink) === J(FULL.ink) && J(w.st.notes) === J(FULL.notes) && J(w.st.refs) === J(FULL.refs) && J(w.st.log) === J(FULL.log) && J(w.st.chats) === J(FULL.chat), '');
     ok('the record\'s progress goes into the state, and what the schema does not know is kept aside, the old set replaced', w.S.progress === 1 && J(w.st.foreign) === J({ extra: 5, other: 'o' }), J(w.st.foreign));

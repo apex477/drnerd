@@ -281,6 +281,6 @@ function strip(leadId, kind, opts) {
    honest: the rate changes, the morphology does not pretend to. */
 const SUPPORTED = Object.keys(MODS);
 
-root.Leads12 = { LEADS, sample, strip, dipoleAt, SUPPORTED, MODS };
+root.Leads12 = { LEADS, sample, strip, dipoleAt, SUPPORTED };
 
 })(typeof window !== 'undefined' ? window : this);

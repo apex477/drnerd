@@ -533,6 +533,10 @@ function idbRead(d, key) {
       stamp.onerror = () => resolve({failed:true});
       stamp.onsuccess = () => resolve({failed:false, value:r.result,
         clock:stamp.result || {...initialClock,length:Array.isArray(r.result)?r.result.length:0}});
+    } else if (KEYED_MAPS.indexOf(key) > -1) {
+      const rev = tx.objectStore(STORE).get(REV + key);
+      rev.onerror = () => resolve({ failed: true });
+      rev.onsuccess = () => resolve({ failed: false, value: r.result, rev: rev.result || 0 });
     } else r.onsuccess = () => resolve({ failed: false, value: r.result });
     r.onerror = () => resolve({ failed: true });
   });
@@ -560,6 +564,159 @@ function idbPut(d, key, value) {
     tx.oncomplete = () => done(true);
     tx.onerror = () => done(false);
     tx.onabort = () => done(false);
+    timer = setTimeout(() => { timer = null; try { tx.abort(); } catch (_) {} resolve(false); }, WRITE_TIMEOUT_MS);
+  });
+}
+
+/* ── TWO WINDOWS, ONE MAP ─────────────────────────────────────────────────────
+   The ink, the notes and the chats are one map each, and every save writes the whole of it. So a window that had loaded
+   before another one saved wrote over what that one added: a note made in Split View was gone at the first note made in
+   the window beside it. Each map now has a revision, moved by every write. A save that finds the revision it last knew is
+   written as it always was. One that does not is rolled back and put together with what is stored, entry by entry,
+   against `base`, the map as this window last read or wrote it: that is what tells an entry this window deleted from one
+   it has never seen.
+
+   A REVISION IS A NAME, NOT A COUNT: this window's own, and never used twice. It was a count, and two saves queued
+   together could still erase the other window's entries: the first expected 0, found 1 and was undone, and the second
+   expected its own 1 and found the other window's.
+
+   THE WRITE IS QUEUED WHOLE, NOT AFTER THE READ. A save made as the page hides may never hear from the database, so the
+   revision is asked for and the map put in one go, and a write that turns out to be stale is aborted. */
+const REV = 'rev:';
+const who = Date.now().toString(36) + Math.random().toString(36).slice(2);
+let nthWrite = 0;
+const newRev = () => who + ':' + (++nthWrite);
+const issued = Object.create(null);        // key → the revision of this window's last write, sent or landed
+const base = Object.create(null);          // key → a snapshot of the map at the last revision this window read or wrote
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const json = x => { try { return JSON.stringify(x); } catch (_) { return String(x); } };
+/* A stroke is never changed once it is drawn, so its list is copied and not written out: turning megabytes of ink into
+   text at every save would cost as much as the save. A note and a reply are changed in place, and are small. */
+function snapshot(key, map) {
+  if (!isPlainObj(map)) return {};
+  if (key !== 'accsap12.ink') return json(map);
+  const out = {};
+  for (const k of Object.keys(map)) out[k] = Array.isArray(map[k]) ? map[k].slice() : map[k];
+  return out;
+}
+const openSnap = snap => (typeof snap === 'string' ? JSON.parse(snap) : snap || {});
+
+/* One entry's list: what is stored, less what this window took out, with what it changed, and then what it added. An item
+   both have is this window's own object, brought up to date when only the other window changed it. A note is known by its
+   id, anything else by what it holds: but the same question asked in both windows is two questions, each with its reply,
+   and a reply goes after the message it answers. */
+function mergeList(was, stored, mine) {
+  const idOf = x => (isPlainObj(x) && (typeof x.id === 'string' || typeof x.id === 'number') ? 'id:' + x.id : 'v:' + json(x));
+  const count = list => { const m = new Map(); for (const x of list) { const k = idOf(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
+  /* An object in both lists is one this window already merged: itself, and not to be counted as another's. */
+  const mineToo = new Set(mine), both = new Set(stored.filter(x => isPlainObj(x) && mineToo.has(x)));
+  const before = count(was), here = count(mine.filter(x => !both.has(x))), there = count(stored.filter(x => !both.has(x))), out = [];
+  for (const x of both) (before.get(idOf(x)) || []).shift();
+  const twice = (x, b) => b === undefined && isPlainObj(x) && !!x.role;              // a message each window added
+  const taken = new Map();
+  for (const x of stored) {
+    if (both.has(x)) { out.push(x); continue; }
+    const k = idOf(x), n = taken.get(k) || 0; taken.set(k, n + 1);
+    const b = (before.get(k) || [])[n], m = twice(x, b) ? undefined : (here.get(k) || [])[n];
+    if (m === undefined) { if (b === undefined) out.push(x); continue; }           // theirs to add, or ours to have removed
+    if (b !== undefined && json(m) === json(b) && json(x) !== json(b) && isPlainObj(m) && isPlainObj(x)) {
+      for (const f of Object.keys(m)) if (!own(x, f)) delete m[f];
+      Object.assign(m, x);
+    }
+    out.push(m);
+  }
+  const placed = new Map();
+  mine.forEach((x, i) => {
+    if (both.has(x)) return;
+    const k = idOf(x), n = placed.get(k) || 0; placed.set(k, n + 1);
+    const b = (before.get(k) || [])[n];
+    if (n < (there.get(k) || []).length && !twice(x, b)) return;
+    if (b !== undefined && json(b) === json(x)) return;                            // removed there; else added here, or changed here
+    const after = isPlainObj(x) && x.role && x.role !== 'user' ? out.indexOf(mine[i - 1]) : -1;
+    if (after < 0) out.push(x); else out.splice(after + 1, 0, x);
+  });
+  return out;
+}
+/* The whole map, by the same rule for each entry. */
+function mergeMaps(was, stored, mine) {
+  const out = {};
+  for (const k of new Set([...Object.keys(stored), ...Object.keys(mine)])) {
+    const b = own(was, k) ? was[k] : undefined, t = own(stored, k) ? stored[k] : undefined, m = own(mine, k) ? mine[k] : undefined;
+    let v;
+    const list = x => (x === undefined ? [] : x);                                  // a list that is gone is one with nothing in it
+    if (Array.isArray(list(t)) && Array.isArray(list(m))) {
+      v = mergeList(Array.isArray(b) ? b : [], list(t), list(m));
+      if (!v.length && (m === undefined || (t === undefined && b !== undefined))) v = undefined;
+    }
+    else if (json(m) === json(b)) v = t;                                           // not touched here: as stored, or gone
+    else if (m === undefined && json(t) !== json(b)) v = t;                        // deleted here, changed there: kept
+    else v = m;
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+/* The page's own map made to hold `next`, in place, lists included: a sticky note being typed in, a reply still arriving
+   and the pen's undo each hold on to the object they opened. */
+function takeInto(map, next) {
+  for (const k of Object.keys(map)) if (!own(next, k)) delete map[k];
+  for (const k of Object.keys(next)) {
+    if (Array.isArray(map[k]) && Array.isArray(next[k])) {
+      const list = next[k].slice(); map[k].length = 0; for (const x of list) map[k].push(x);
+    } else map[k] = next[k];
+  }
+}
+function putMap(d, key, map) {
+  if (!isPlainObj(map)) return idbPut(d, key, map);
+  return mapWrite(d, (kv, tx) => {
+    const expect = issued[key] || 0, next = newRev(), sent = snapshot(key, map), ask = kv.get(REV + key);
+    kv.put(map, key); kv.put(next, REV + key);
+    issued[key] = next;
+    ask.onsuccess = () => { if ((ask.result || 0) !== expect) { tx.stale = true; tx.abort(); } };
+    return () => { base[key] = sent; };
+  }).then(r => (r !== 'stale' ? r : mem[key] === map ? joinMap(d, key, map) : true));   // replaced meanwhile: nothing to join
+}
+/* A migration's write and a restore's: the value as it is, put together with nothing, and the revision moved so that an
+   open window sees it. A restore says so of the value it is about to save: replacing(value) gives it back, marked, for
+   one save. Its undo is an ordinary save: over a restore that landed it is written as it is, and beside one that did not
+   it keeps what another window had saved. */
+const marked = new WeakSet();
+function replacing(value) { if (value && typeof value === 'object') marked.add(value); return value; }
+function replaceMap(d, key, value) {
+  return mapWrite(d, kv => {
+    const next = newRev(), sent = snapshot(key, value);
+    kv.put(value, key); kv.put(next, REV + key);
+    issued[key] = next;
+    return () => { base[key] = sent; };
+  });
+}
+function joinMap(d, key, map) {
+  return mapWrite(d, (kv, tx) => {
+    let joined, mine;
+    const next = newRev(), held = kv.get(key);
+    held.onsuccess = () => {
+      try {
+        mine = snapshot(key, map);
+        joined = mergeMaps(openSnap(base[key]), isPlainObj(held.result) ? held.result : {}, map);
+        kv.put(joined, key); kv.put(next, REV + key);
+      } catch (_) { tx.abort(); }
+    };
+    return () => {
+      issued[key] = next; base[key] = snapshot(key, joined);
+      takeInto(map, mergeMaps(openSnap(mine), joined, map));                        // with whatever was added meanwhile
+    };
+  });
+}
+/* One bounded readwrite transaction (as idbPut): work(kv, tx) queues its requests and returns what to do once they have
+   landed. → true, false when the database did not take it, or 'stale' when work aborted it for that. */
+function mapWrite(d, work) {
+  return new Promise(resolve => {
+    let tx, landed, timer = null;
+    const done = r => { if (timer !== null) { clearTimeout(timer); timer = null; } resolve(r); };
+    const undone = () => done(tx.stale ? 'stale' : false);
+    try { tx = d.transaction(STORE, 'readwrite'); } catch (_) { return resolve(false); }
+    tx.oncomplete = () => { try { landed(); } catch (_) {} done(true); };
+    tx.onerror = tx.onabort = undone;
+    try { landed = work(tx.objectStore(STORE), tx); } catch (_) { try { tx.abort(); } catch (__) {} return done(false); }
     timer = setTimeout(() => { timer = null; try { tx.abort(); } catch (_) {} resolve(false); }, WRITE_TIMEOUT_MS);
   });
 }
@@ -693,7 +850,7 @@ async function migrate(d) {
     const read = await idbRead(d, key);
     if (read.failed) continue;                         // unknown, so not written over; next launch tries again
     const already = read.value;
-    const migrateValue = value => key === LOG ? putLog(d,value,0,read.clock) : idbPut(d,key,value);
+    const migrateValue = value => key === LOG ? putLog(d,value,0,read.clock) : replaceMap(d,key,value);
     /* An offline fallback is folded back only when its snapshot is the database's still (foldOffline()); otherwise both
        copies are kept, and it is never replayed over a restore. */
     if (key === LOG && read.clock.revision && stamped.includes(key)) {
@@ -785,6 +942,7 @@ function ready() {
           continue;
         }
       }
+      if (KEYED_MAPS.indexOf(key) > -1) { issued[key] = read.rev; base[key] = snapshot(key, read.value); }
       let stored = read.value;
       const left = stamped.indexOf(key) > -1 ? lsGet(key) : undefined;
       if (left !== undefined) {
@@ -886,6 +1044,7 @@ function onFailure(fn) { onFail = typeof fn === 'function' ? fn : null; }
 function set(key, value) {
   const logCap = key === LOG && root.ReviewLog ? root.ReviewLog.savingCap(value) : 0;
   if (MANAGED.indexOf(key) < 0) return lsSet(key, value);
+  const whole = isPlainObj(value) && marked.delete(value);
   if (key === LOG && logBlocked) return deferLog();
   mem[key] = value;
   if (usable === false) return lsFallback(key, value);  // no database: as before
@@ -899,7 +1058,7 @@ function set(key, value) {
   const write = open().then(d => {
     if (!d) return lsFallback(key, value);
     if (!hydrated) return true;          // ready() will flush it against the merge
-    return landed(d, key, logCap, value);
+    return landed(d, key, logCap, value, whole);
   }).catch(() => key === LOG ? logFallback(mem[key], logCap) : lsFallback(key, mem[key])).then(ok => {
     if (!ok && key === LOG) return deferLog();
     if (!ok && onFail) { try { onFail(key); } catch (_) {} }
@@ -930,7 +1089,7 @@ const fellThisSession = Object.create(null);
    database's copy (migrate(), merge()) instead of putting it over the top. An
    entry deleted in such a session can come back; none written before it is lost. */
 const unread = Object.create(null);
-function landed(d, key, logCap, rows) {
+function landed(d, key, logCap, rows, whole) {
   // A stale snapshot must never become a stamped localStorage replacement
   // on the next launch. Keep it available in this tab for emergency export.
   if (key === LOG) {
@@ -950,7 +1109,7 @@ function landed(d, key, logCap, rows) {
     });
   }
   if (unread[key]) return lsFallback(key, mem[key]);
-  return idbPut(d, key, mem[key]).then(stored => {
+  return (whole ? replaceMap(d, key, rows) : putMap(d, key, mem[key])).then(stored => {
     if (!stored) return lsFallback(key, mem[key]);
     if (fellThisSession[key]) {
       try { device().removeItem(key); } catch (_) {}
@@ -1050,7 +1209,7 @@ function readyOrNull(ms){
   return Promise.race([ready(),new Promise(r=>setTimeout(()=>r(null),ms))]);
 }
 
-root.Store = { logConflict, onLogConflict, onHydrate, ready, get, set, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
-               MANAGED, MIRRORED, MIRROR_PREFIX, DB_NAME, STORE, FALLBACK_KEY, readyOrNull };
+root.Store = { logConflict, onLogConflict, onHydrate, ready, get, set, replacing, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
+               MANAGED, MIRRORED, MIRROR_PREFIX, DB_NAME, STORE, readyOrNull };
 
 })(typeof window !== 'undefined' ? window : this);

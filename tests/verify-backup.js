@@ -1180,6 +1180,25 @@ const restore = `(text) => new Promise((resolve, reject) => {
     await context.close();
   }
 
+  head('a restore replaces what another window saved meanwhile');
+  {
+    const context = await browser.newContext();
+    const a = watch(await context.newPage(), events, 'restoring'); await boot(a);
+    await a.evaluate(async () => { NOTES.Q1 = [{ id: 'n1', text: 'here first' }]; saveJSON(NOTE_KEY, NOTES); await Store.flush(); });
+    const b = watch(await context.newPage(), events, 'beside'); await boot(b);
+    await b.evaluate(async () => { NOTES.Q1.push({ id: 'n2', text: 'from beside' }); saveJSON(NOTE_KEY, NOTES); await Store.flush(); });
+    const kept = () => a.evaluate(() => new Promise((ok, no) => {
+      const r = indexedDB.open(Store.DB_NAME);
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => { const g = r.result.transaction(Store.STORE).objectStore(Store.STORE).get(NOTE_KEY); g.onsuccess = () => { r.result.close(); ok(JSON.stringify(g.result)); }; g.onerror = () => no(g.error); };
+    }));
+    const before = await kept();
+    await a.evaluate(async ({ restoreFn }) => new Function('return ' + restoreFn)()(JSON.stringify({ v: 5, notes: {} })), { restoreFn: restore });
+    const after = await kept(), shown = await a.evaluate(() => JSON.stringify(NOTES));
+    ok('an empty notes section clears both windows\' notes, in the database and on the page', before.includes('n1') && before.includes('n2') && after === '{}' && shown === '{}', JSON.stringify({ before, after, shown }));
+    await context.close();
+  }
+
   head('save() preserves newer schemaVersion with FOREIGN fields, and takeShared() stamps SEEN only after validation');
   {
     const context = await browser.newContext();

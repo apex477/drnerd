@@ -172,7 +172,15 @@ async function untilWorker(pg, b) {
     await ctx.setOffline(false);
     await server.up();
     const other = 'f'.repeat(16) === build ? 'e'.repeat(16) : 'f'.repeat(16);
+    /* The whole deploy, page and worker: install refuses a worker whose server still answers another build's page. This page
+       stays as it is, as one that reloaded for an update less than half a minute ago does (the loader's reloadedLately()). */
+    const page = fs.readFileSync(path.join(dist, 'index.html'), 'utf8'), stamp = b => "var SHELL_BUILD_ID = '" + b + "'";
     server.rules.set('/sw.js', sw.replace("const BUILD_ID  = '" + build + "'", "const BUILD_ID  = '" + other + "'"));
+    await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
+    await installSettled(pg);
+    ok('a new worker beside the last build\'s page is not installed, and the one it had still serves', await untilWorker(pg, build) && await workerBuild(pg) === build);
+    server.rules.set('/index.html', page.replace(stamp(build), stamp(other)));
+    await pg.evaluate(() => sessionStorage.setItem('accsap12.swreloaded', String(Date.now())));
     await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
     const took = await untilWorker(pg, other);
     await pg.waitForLoadState('load').catch(() => null);
@@ -183,6 +191,7 @@ async function untilWorker(pg, b) {
 
     head('reconnected, the build\'s own worker makes it ready again');
     server.rules.delete('/sw.js');
+    server.rules.delete('/index.html');
     server.rules.delete('/icons/icon-192.png');
     await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
     ok('the build\'s own worker comes back', await untilWorker(pg, build));

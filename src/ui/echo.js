@@ -393,12 +393,12 @@
   }
 
   root.EchoUI = {
-    TABS: TABS, FIELDS: FIELDS, DERIVED: DERIVED,
+    FIELDS: FIELDS, DERIVED: DERIVED,
     esc: esc, fmt: fmt, tabId: tabId, tabsHtml: tabsHtml,
-    diseaseListHtml: diseaseListHtml, viewCardHtml: viewCardHtml, diseaseHtml: diseaseHtml,
-    rangeHtml: rangeHtml, measureRowHtml: measureRowHtml,
+    diseaseListHtml: diseaseListHtml, diseaseHtml: diseaseHtml,
+    measureRowHtml: measureRowHtml,
     referenceHtml: referenceHtml, compute: compute, fieldsHtml: fieldsHtml,
-    resultsHtml: resultsHtml, calculatorHtml: calculatorHtml, visualHtml: visualHtml, screenHtml: screenHtml,
+    resultsHtml: resultsHtml, calculatorHtml: calculatorHtml, screenHtml: screenHtml,
   };
 
 })(typeof window !== 'undefined' ? window : this);

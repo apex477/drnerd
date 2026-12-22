@@ -172,10 +172,21 @@ head('independent review log tails');
   ok('matching question, time and answers in two tabs still count twice',
      m&&J(m.value)===J([common,row,row])&&m.upto===local[1]);
   const keptRow={...row};
-  ok('a changed miss reason before the anchor defers the write',
-     L.mergeTails(disk,[{...common,why:'changed'},keptRow,{q:'mine'}],keptRow,true,4)===null);
-  ok('a changed miss reason on the anchor itself defers the write',
-     L.mergeTails(disk,[{...common,why:'changed'},row],{...common,why:'changed'},true,3)===null);
+  ok('a row changed before the anchor defers the write',
+     L.mergeTails(disk,[{...common,ok:0},keptRow,{q:'mine'}],keptRow,true,4)===null);
+  ok('a row changed on the anchor itself defers the write',
+     L.mergeTails(disk,[{...common,ok:0},row],{...common,ok:0},true,3)===null);
+  /* A miss reason is written after its row, so it alone is no conflict: refusing for it blocked the log for the session. */
+  const reasons=(here,there)=>{ const a={q:'m',t:1,...here}, r=L.mergeTails([{q:'m',t:1,...there},{q:'b',t:3}],[a,{q:'a',t:2}],a,true,9);
+    return r&&J(r.value.map(x=>[x.q,x.why===undefined?null:x.why,x.wa===undefined?null:x.wa])); };
+  ok('a miss reason chosen here is kept, and both windows\' rows are put together',
+     reasons({why:'misread',wa:0},{why:null})===J([['m','misread',0],['b',null,null],['a',null,null]]), reasons({why:'misread',wa:0},{why:null}));
+  ok('one chosen in the other window is taken when this one has none, or only a suggestion',
+     reasons({why:null},{why:'gap',wa:0})===J([['m','gap',0],['b',null,null],['a',null,null]])&&
+     reasons({why:'guess',wa:1},{why:'gap',wa:0})===J([['m','gap',0],['b',null,null],['a',null,null]]));
+  ok('and of two chosen, or one cleared here, this window\'s stands',
+     reasons({why:'misread',wa:0},{why:'gap',wa:0})===J([['m','misread',0],['b',null,null],['a',null,null]])&&
+     reasons({why:null,wa:0},{why:'gap',wa:0})===J([['m',null,0],['b',null,null],['a',null,null]]));
   const none=L.mergeTails(disk,[common],common,true,3);
   ok('a snapshot without a new local row cannot replace the longer log', none&&J(none.value)===J(disk));
   ok('with no snapshot known, nothing is put together', L.mergeTails(disk,local,common,false,3)===null);

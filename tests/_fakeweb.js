@@ -23,16 +23,39 @@
  */
 'use strict';
 
-/* opts: { openFails, putFails, seed, openHangs, openAfter } — the failure
+/* opts: { openFails, putFails, seed, openHangs, openAfter, serial } — the failure
    modes plus the database's starting contents. openHangs: open() fires none of
    success, error or blocked, ever. openAfter: open() succeeds, but only after
-   that many milliseconds; web.closed counts the connections closed. */
+   that many milliseconds; web.closed counts the connections closed. serial:
+   readwrite transactions run one after another, as a browser's do on one
+   store, and each hands out and keeps copies. */
 function makeWeb(opts) {
   const o = opts || {};
   const ls = new Map();
   const db = new Map(Object.entries(o.seed || {}));
   const later = fn => setTimeout(fn, 0);
   const counters = { closed: 0 };
+  let line = Promise.resolve();
+  const copy = v => (v === undefined ? v : structuredClone(v));
+  function serialTx() {
+    const tx = {}, asked = [], undo = [];
+    let over = false;
+    const change = (k, f) => asked.push(() => { if (o.putFails) return tx.abort(); undo.push([k, db.has(k), db.get(k)]); f(); });
+    tx.abort = () => {
+      over = true;
+      for (const [k, had, was] of undo.splice(0).reverse()) { if (had) db.set(k, was); else db.delete(k); }
+    };
+    tx.objectStore = () => ({
+      get(k) { const r = {}; asked.push(() => { r.result = copy(db.get(k)); r.onsuccess && r.onsuccess(); }); return r; },
+      put(v, k) { const c = copy(v); change(k, () => db.set(k, c)); return {}; },
+      delete(k) { change(k, () => db.delete(k)); return {}; },
+    });
+    line = line.then(async () => {
+      do { await new Promise(later); if (!over && asked.length) asked.shift()(); } while (!over && asked.length);
+      if (over) tx.onabort && tx.onabort(); else { over = true; tx.oncomplete && tx.oncomplete(); }
+    });
+    return tx;
+  }
 
   const localStorage = {
     getItem: k => (ls.has(k) ? ls.get(k) : null),
@@ -53,10 +76,17 @@ function makeWeb(opts) {
           transaction(_name, mode) {
             const tx = {};
             const writing = mode === 'readwrite';
+            if (writing && o.serial) return serialTx();
             // A get callback may queue a put or another get. Real IDB
             // cannot complete the transaction before those callbacks run.
+            // An aborted transaction leaves nothing behind, so its writes are undone.
             let pending = 0, aborted = false;
-            tx.abort = () => { aborted = true; };
+            const undo = [];
+            const note = k => undo.push([k, db.has(k), db.get(k)]);
+            tx.abort = () => {
+              aborted = true;
+              for (const [k, had, was] of undo.splice(0).reverse()) { if (had) db.set(k, was); else db.delete(k); }
+            };
             later(function finish() {
               if (pending) return later(finish);
               if (aborted || (writing && o.putFails)) { tx.onabort && tx.onabort(); return; }
@@ -66,11 +96,12 @@ function makeWeb(opts) {
               get(k) {
                 const r = {};
                 pending++;
-                later(() => { pending--; r.result = db.get(k); r.onsuccess && r.onsuccess(); });
+                const was = o.serial ? copy(db.get(k)) : db.get(k);           // requests are answered in order: not what a later put in this transaction left
+                later(() => { pending--; r.result = was; r.onsuccess && r.onsuccess(); });
                 return r;
               },
-              put(v, k) { if (!o.putFails) db.set(k, v); return {}; },
-              delete(k) { if (!o.putFails) db.delete(k); return {}; },
+              put(v, k) { if (!o.putFails) { note(k); db.set(k, v); } return {}; },
+              delete(k) { if (!o.putFails) { note(k); db.delete(k); } return {}; },
               openCursor() { const r = {}; later(() => { r.result = null; r.onsuccess && r.onsuccess(); }); return r; },
             });
             return tx;

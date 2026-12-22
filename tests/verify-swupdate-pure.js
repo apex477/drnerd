@@ -13,8 +13,9 @@
  *
  * ── WHY THESE FIVE CASES ──────────────────────────────────────────────────
  *
- * sw.js serves the shell cache-first and refreshes it in the background, one
- * request at a time. A deploy that lands between the request for index.html
+ * sw.js served the shell cache-first and refreshed it in the background, one
+ * request at a time (it no longer refreshes: a new build arrives by install,
+ * which refuses a mixed pair; tests/verify-offlineready-pure.js). A deploy that lands between the request for index.html
  * and the request for app.js leaves a launch running one build's HTML against
  * the other build's code, and the mixed pair persists in the cache until
  * something replaces it. Nothing crashes. The app behaves like neither

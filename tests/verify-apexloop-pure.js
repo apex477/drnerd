@@ -120,6 +120,25 @@ head('1. a reply that arrives as Stop is pressed');
   ok('a stop that ends the request itself says nothing in the thread', s.hist.length === 1 && !s.kinds().includes('save'), J(s.hist));
 }
 
+head('another window\'s exchange that a save brings in while the turn runs');
+{
+  const theirs = [{ role: 'user', content: 'theirs' }, { role: 'assistant', content: 'their answer' }];
+  const during = async o => {
+    const w = world(o); const save = w.page.save; let once = false;
+    w.page.save = () => { save(); if (!once) { once = true; w.hist.push(...theirs); } };      // as a merge leaves it (store.js, joinMap)
+    await w.go();
+    return w.hist.map(m => m.content.split(' ').slice(0, 2).join(' ')).join(' / ');
+  };
+  const said = await during({ replies: [{ text: 'Looking.', calls: calls(1) }, { text: 'Found.' }] });
+  ok('does not come between the turn\'s replies: each follows the one before it', said === 'ask / Looking. / Found. / theirs / their answer', said);
+  const broke = await during({ replies: [{ text: 'Looking.', calls: calls(1) }, { throws: new Error('network down') }] });
+  ok('nor before the notice of how the turn failed', broke === 'ask / Looking. / network down / theirs / their answer', broke);
+  const cleared = world({ replies: [{ text: 'Looking.', calls: calls(1) }, { text: 'Found.' }] }), keep = cleared.page.save; let gone = false;
+  cleared.page.save = () => { keep(); if (!gone) { gone = true; cleared.hist.splice(0, cleared.hist.length, ...theirs); } };
+  await cleared.go();
+  ok('a thread cleared and begun again under the turn takes its next reply at the end', cleared.hist.length === 3 && cleared.hist[2].content === 'Found.', J(cleared.hist));
+}
+
 head('2. explain-only mode runs no tool');
 {
   const w = world({ explainOnly: true, replies: [{ text: 'I will look that up', calls: calls(1) }] });

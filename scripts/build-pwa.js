@@ -1586,8 +1586,8 @@ function contentVersion(dir) {
    it usually was before staleContent() refused one) every change to the
    app's own code produced a byte-identical sw.js. The browser saw no new
    worker, never ran install, never re-primed the shell cache, and an installed
-   app went on serving the old code; the only route to an update was the
-   background refresh in the fetch handler, which lands on the launch AFTER
+   app went on serving the old code; the only route to an update was a
+   background refresh the fetch handler then had, which landed on the launch AFTER
    next. Two relaunches to see a fix is indistinguishable from a fix that did
    not ship.
 
@@ -1668,6 +1668,10 @@ self.addEventListener('install', e => {
     }));
     const bad = fresh.filter(([, res]) => !res).map(([u]) => u);
     if (bad.length) throw new Error('precache refused: ' + bad.join(', '));
+    /* And the page, its start URL and app.js are this worker's build: a deploy landing between these requests answers
+       some from one build and some from the other, and nothing after install would put that right. */
+    const got = u => fresh.find(f => f[0] === u)[1].clone(), pin = await pinOf(got('app.js'));
+    for (const u of PAGE_AND_CODE) if (u !== 'app.js' && !(await pageOk(got(u), pin))) throw new Error('precache refused: ' + u + ' and app.js are not both this build');
     await Promise.all(fresh.map(([u, res]) => (isContent(u) ? cc : c).put(new Request(u), res)));
     await Promise.all(NICE_TO_HAVE.map(async u => {
       try {
@@ -1701,10 +1705,10 @@ self.addEventListener('message', e => {
     .then(r => port.postMessage(r), () => port.postMessage({ build: BUILD_ID, error: true }));
   if (e.waitUntil) e.waitUntil(answer);
 });
-/* THE PAGE AND ITS CODE ARE ONE BUILD, OR NEITHER STARTS. The loader names app.js by digest (appIntegrity), and the
-   shell refresh in the fetch handler stores each file as it comes: a deploy under a running page can leave the old
-   index.html beside the new app.js. Both pass keepable(); offline, the integrity check refuses the code and the app
-   does not open. So readiness also asks whether both cached pages pin the app.js cached beside them. */
+/* THE PAGE AND ITS CODE ARE ONE BUILD, OR NEITHER STARTS. The loader names app.js by digest (appIntegrity). A
+   file the cache lost is stored again as it comes, and a worker from before install checked the pair may have left one
+   build's index.html beside another's app.js. Both pass keepable(); offline, the integrity check refuses the code and
+   the app does not open. So install refuses such a pair, and readiness also asks whether both cached pages pin the app.js cached beside them. */
 const PAGE_AND_CODE = ['.', 'index.html', 'app.js'];
 /* What a page must say to be this worker's and to start the code beside it: its build, as the loader carries it
    (SHELL_BUILD_ID), and app.js's digest (appIntegrity). The reads are on Responses, which the floor has. */
@@ -1817,40 +1821,27 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  // shell: cache first, but refresh in the background so an update lands
+  /* The shell: from the cache, and the network only for a file it does not hold. It used to be fetched again behind every
+     hit and stored a file at a time, so a connection lost during a deploy left the new page beside the old app.js, which
+     the page refuses, and the app did not open offline. A new build arrives whole, through its own worker's install. */
   e.respondWith(caches.open(SHELL).then(async c => {
     /* ignoreSearch, because the cached key is a bare path and the URL that
        comes back from an Access redirect is not — it carries the parameters
        Access appended. Without this a launch after re-authenticating misses
        every shell entry it actually has. */
     const hit = await c.match(req, { ignoreSearch: true });
+    if (hit) return hit;
     /* Same waitUntil reasoning as the figure handler above: this write must
-       outlive respondWith's own promise, which resolves as soon as the
-       response (fresh or cached) is handed back — often before c.put() has
-       actually finished. */
-    const net = fetch(req).then(res => { if (keepable(req, res)) e.waitUntil(c.put(req, res.clone())); return res; }).catch(() => hit);
-    /* A NAVIGATION MUST NEVER RESOLVE TO undefined. Returning hit || net looks
-       safe and is not: offline, net's catch resolves to the same missing hit,
-       so respondWith gets undefined and Safari shows its cannot-connect page —
-       the app "not opening" rather than opening from cache. Any navigation
-       that misses falls back to the cached shell, which is what a single-page
-       app wants for every route anyway. */
-    if (hit) {
-      /* net is handed to the event here, while respondWith's promise is still
-         pending, and not only by the waitUntil inside it. That one runs when
-         the network answers, and by then a cache hit has long been returned,
-         the promise has settled, and nothing is keeping the event alive:
-         waitUntil throws InvalidStateError ("already finished and no extend
-         lifetime promises are outstanding" in Chromium, "no longer being
-         dispatched" in WebKit), the catch above swallows it, and the write is
-         left to run with nothing holding the worker up — which is the very
-         thing the waitUntil was there to prevent. With net registered, the
-         event is alive when the answer comes and that call is legal. */
-      e.waitUntil(net);
-      return hit;
+       outlive respondWith's own promise. */
+    let res; try { res = await fetch(req); } catch (_) {}
+    if (res) {
+      if (keepable(req, res)) e.waitUntil(c.put(req, res.clone()));
+      return res;
     }
-    const res = await net;
-    if (res) return res;
+    /* A NAVIGATION MUST NEVER RESOLVE TO undefined: Safari then shows its
+       cannot-connect page, the app "not opening" rather than opening from
+       cache. Any navigation that misses falls back to the cached shell, which
+       is what a single-page app wants for every route anyway. */
     if (req.mode === 'navigate') {
       const shell = await c.match('index.html', { ignoreSearch: true }) || await c.match('.', { ignoreSearch: true });
       if (shell) return shell;

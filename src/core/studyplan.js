@@ -368,6 +368,6 @@ function readiness(o) {
    S.examDate and todayISO(). */
 function daysLeft(examDate, today) { return examDate ? FSRS.daysBetween(today, examDate) : null; }
 
-root.StudyPlan = { daysLeft, rankedDue, plan, readiness, weakChapters, retrievability, examScore, betaCdf, betaQuantile, DEFAULT_SEC, PRIOR_N, LEVEL };
+root.StudyPlan = { daysLeft, rankedDue, plan, readiness, weakChapters, retrievability, examScore, betaCdf, betaQuantile, PRIOR_N, LEVEL };
 
 })(typeof window !== 'undefined' ? window : this);

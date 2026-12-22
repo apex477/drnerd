@@ -288,6 +288,159 @@ function reload(prev, opts) {
        JSON.stringify({ ls: web.ls.get(LOG), clock: web.db.get('reviewClock') }));
   }
 
+  head('two windows saving the notes, the ink and the chats');
+  {
+    /* Each map is written whole, so the window that saved last used to decide it: what the other had added was gone. */
+    const INK = 'accsap12.ink', CHAT = 'accsap12.chat';
+    const copy = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+    const pair = async seed => {
+      const web = makeWeb({ seed });
+      const get = web.db.get.bind(web.db), set = web.db.set.bind(web.db);
+      web.db.get = k => copy(get(k)); web.db.set = (k, v) => set(k, copy(v));       // a structured clone, as IndexedDB makes
+      const A = loadStore(web), B = loadStore(web);
+      await A.ready(); await B.ready();
+      return { web, A, B, held: k => get(k) };
+    };
+    const save = async (S, k, m) => { S.set(k, m); await settle(); await S.flush(); };
+    const ids = m => JSON.stringify(Object.fromEntries(Object.entries(m).sort().map(([k, v]) => [k, v.map(x => x.id || x.content || x.p[0])])));
+
+    const add = await pair({ [KEY]: { q: [{ id: 1, text: 'old' }] }, [INK]: { 'q:0': [{ p: [1] }] }, [CHAT]: { q: [{ role: 'user', content: 'old' }] } });
+    const made = { [KEY]: n => ({ id: n, text: 'n' + n }), [INK]: n => ({ p: [n] }), [CHAT]: n => ({ role: 'user', content: 'c' + n }) };
+    for (const k of [KEY, INK, CHAT]) {
+      const first = k === INK ? 'q:0' : 'q', a = add.A.get(k), b = add.B.get(k), listB = b[first];
+      a[first].push(made[k](2)); a.onlyA = [made[k](3)]; await save(add.A, k, a);
+      b[first].push(made[k](4)); b.onlyB = [made[k](5)]; await save(add.B, k, b);
+      const db = add.held(k);
+      ok(k + ': what each window added is kept, in one list and in lists of their own',
+         db[first].length === 3 && !!db.onlyA && !!db.onlyB && ids(db) === ids(b), ids(db));
+      ok(k + ': and the page keeps the very list it had open', b[first] === listB && listB.length === 3, String(b[first] === listB));
+    }
+
+    const ed = await pair({ [KEY]: { q: [{ id: 1, text: 'one' }, { id: 2, text: 'two' }, { id: 3, text: 'three' }], gone: [{ id: 9, text: 'x' }] } });
+    const a = ed.A.get(KEY), b = ed.B.get(KEY), open = b.q[2];
+    a.q.splice(0, 1); a.q[0].text = 'two, by A'; delete a.gone; await save(ed.A, KEY, a);
+    open.text = 'three, by B'; await save(ed.B, KEY, b);
+    const q = ed.held(KEY).q;
+    ok('a note deleted in one window stays deleted, and an edit made in each is kept',
+       JSON.stringify(q) === '[{"id":2,"text":"two, by A"},{"id":3,"text":"three, by B"}]' && !('gone' in ed.held(KEY)), JSON.stringify(ed.held(KEY)));
+    ok('the note being typed in is still the page\'s own object', b.q[1] === open);
+    b.q.splice(0, 1); await save(ed.B, KEY, b);
+    ok('and what the merge brought in can be deleted here afterwards', ed.held(KEY).q.length === 1, JSON.stringify(ed.held(KEY)));
+
+    /* A save made as the page hides may never hear back: the write is queued with the question, not after its answer. */
+    const last = await pair({ [KEY]: { q: [] } });
+    const order = [], openTx = last.web.db.set;
+    last.web.db.set = (k, v) => { order.push(k); return openTx(k, v); };
+    const n = last.A.get(KEY); n.q.push({ id: 1, text: 'last' });
+    last.A.set(KEY, n);
+    await null; await null; await null; await null;
+    ok('an ordinary save puts the map without waiting for the database to answer', order.includes(KEY), JSON.stringify(order));
+    await settle(); await last.A.flush();
+
+    const twice = await pair({ [KEY]: { q: [] } });
+    const t = twice.A.get(KEY);
+    let puts = 0; const put = twice.web.db.set;
+    twice.web.db.set = (k, v) => { if (k === KEY) puts++; return put(k, v); };
+    t.q.push({ id: 1, text: 'a' }); twice.A.set(KEY, t); t.q.push({ id: 2, text: 'b' }); twice.A.set(KEY, t);
+    await settle(); await twice.A.flush();
+    ok('two saves in a row from one window are not taken for two windows', twice.held(KEY).q.length === 2 && puts === 2,
+       JSON.stringify([twice.held(KEY), puts + ' puts']));
+
+    /* Two saves queued before either is answered, behind another window's. Each expected the count its own last write had
+       left, so the first was undone and the second matched the other window's count by accident and wrote over it. */
+    const open2 = async (seed, n = 2) => {
+      const web = makeWeb({ seed, serial: true }), S = Array.from({ length: n }, () => loadStore(web));
+      for (const s of S) await s.ready();
+      return { web, S, m: S.map(s => s.get(KEY, {})), done: async () => { for (const s of S) await s.flush(); for (const s of S) await s.flush(); } };
+    };
+    const q2 = await open2({ [KEY]: { q: [] } });
+    q2.m[1].q.push({ id: 'b', text: 'theirs' }); q2.S[1].set(KEY, q2.m[1]); await q2.done();
+    for (const id of ['a1', 'a2', 'a3']) { q2.m[0].q.push({ id, text: 'mine' }); q2.S[0].set(KEY, q2.m[0]); }
+    await q2.done();
+    ok('saves queued together keep what another window had saved before them', q2.web.db.get(KEY).q.map(x => x.id).sort().join() === 'a1,a2,a3,b',
+       JSON.stringify(q2.web.db.get(KEY)));
+
+    /* The same, in every order a fixed generator finds: three windows adding, and deleting only what they wrote. */
+    let seed = 20261221, worst = '', saves = 0;
+    const rnd = n => (seed = (seed * 1664525 + 1013904223) >>> 0) % n;
+    for (let run = 0; run < 40 && !worst; run++) {
+      const w = await open2({ [KEY]: { q: [{ id: 'old' }] } }, 3), live = new Set(['old']);
+      for (let step = 0; step < 14; step++) {
+        const i = rnd(3), map = w.m[i], own = (map.q || []).filter(x => x.by === i);
+        if (own.length && !rnd(4)) { const x = own[rnd(own.length)]; map.q.splice(map.q.indexOf(x), 1); live.delete(x.id); }
+        else { const id = run + '.' + step; (map.q = map.q || []).push({ id, by: i }); live.add(id); }
+        w.S[i].set(KEY, map); saves++;
+        for (let t = rnd(5); t > 0; t--) await new Promise(r => setTimeout(r, 0));
+      }
+      await w.done();
+      const got = (w.web.db.get(KEY).q || []).map(x => x.id).sort().join(), want = [...live].sort().join();
+      if (got !== want) worst = `run ${run}: ${got} for ${want}`;
+    }
+    ok('three windows saving in every order lose no note and bring none back', !worst && saves === 560, worst || saves + ' saves');
+
+    /* A restore replaces a section, an empty one clears it, whatever another window has saved since this one loaded. */
+    const back = async (value, before) => {
+      const w = await open2({ [KEY]: { q: [{ id: 'old' }] } });
+      w.m[1].q.push({ id: 'theirs' }); w.S[1].set(KEY, w.m[1]); await w.done();
+      if (before) { w.m[0].q.push({ id: 'mine' }); w.S[0].set(KEY, w.m[0]); for (let i = 0; i < 8; i++) await null; }      // on its way, not answered
+      w.S[0].set(KEY, w.S[0].replacing(value)); await w.done();
+      return w;
+    };
+    const emptied = await back({}), filled = await back({ r: [{ id: 'restored' }] }, true);
+    ok('a restore of an empty section clears it, though another window had saved', JSON.stringify(emptied.web.db.get(KEY)) === '{}' && JSON.stringify(emptied.S[0].get(KEY)) === '{}', JSON.stringify(emptied.web.db.get(KEY)));
+    ok('a save still queued when the restore is made brings nothing back into it', JSON.stringify(filled.web.db.get(KEY)) === '{"r":[{"id":"restored"}]}', JSON.stringify(filled.web.db.get(KEY)));
+    const restored = filled.S[0].get(KEY);
+    restored.r.push({ id: 'after' }); filled.S[0].set(KEY, restored); await filled.done();
+    filled.m[1].q.push({ id: 'theirs-2' }); filled.S[1].set(KEY, filled.m[1]); await filled.done();
+    ok('saves after it are ordinary: the other window adds its new note and not its old ones', JSON.stringify(filled.web.db.get(KEY)) === '{"r":[{"id":"restored"},{"id":"after"}],"q":[{"id":"theirs-2"}]}',
+       JSON.stringify(filled.web.db.get(KEY)));
+    /* The undo of a restore, an ordinary save of what was there: over one that landed, and beside one that did not. */
+    const undone = await back({});
+    undone.S[0].set(KEY, undone.m[0]); await undone.done();
+    ok('undoing a restore that landed puts back what this window had', JSON.stringify(undone.web.db.get(KEY)) === '{"q":[{"id":"old"}]}', JSON.stringify(undone.web.db.get(KEY)));
+    const sick = { seed: { [KEY]: { q: [{ id: 'old' }] } }, serial: true }, sickWeb = makeWeb(sick), sa1 = loadStore(sickWeb), sb1 = loadStore(sickWeb);
+    await sa1.ready(); await sb1.ready();
+    const mineMap = sa1.get(KEY), theirMap = sb1.get(KEY);
+    theirMap.q.push({ id: 'theirs' }); sb1.set(KEY, theirMap); await sb1.flush();
+    sick.putFails = true; sa1.set(KEY, sa1.replacing({})); await sa1.flush(); sick.putFails = false;
+    sa1.set(KEY, mineMap); await sa1.flush();
+    ok('undoing one that never landed keeps what the other window had saved', JSON.stringify(sickWeb.db.get(KEY)) === '{"q":[{"id":"old"},{"id":"theirs"}]}', JSON.stringify(sickWeb.db.get(KEY)));
+
+    /* The same question asked in both windows is two exchanges, and each keeps its reply. */
+    const CH = CHAT, U = c => ({ role: 'user', content: c }), R = c => ({ role: 'assistant', content: c });
+    const say = db => (db.q || []).map(x => (x.role === 'user' ? 'Q' : 'A') + ':' + x.content).join(' ');
+    for (const [name, had] of [['an empty thread', []], ['a thread that asked it before', [U('again'), R('first')]]]) {
+      const c = await pair({ [CH]: { q: had } }), ca = c.A.get(CH), cb = c.B.get(CH), was = had.map(x => (x.role === 'user' ? 'Q' : 'A') + ':' + x.content + ' ').join('');
+      ca.q.push(U('again'), R('to A')); await save(c.A, CH, ca);
+      cb.q.push(U('again'), R('to B')); await save(c.B, CH, cb);
+      ok('one question asked in two windows on ' + name + ' keeps both, each before its own reply',
+         say(c.held(CH)) === was + 'Q:again A:to A Q:again A:to B' && say(cb) === say(c.held(CH)), say(c.held(CH)));
+      ok('and no message is one object twice in the page\'s thread (' + name + ')', new Set(cb.q).size === cb.q.length);
+    }
+    /* A turn that looks something up saves its first words, and that save brings B's exchange in: the real turn, and two
+       real stores. Its last words were put at the end, under B's question. */
+    const { ApexTurn } = require('../src/core/apexturn.js');
+    const live = await pair({ [CH]: { q: [] } }), la = live.A.get(CH), lb = live.B.get(CH), st = ApexTurn.state();
+    la.q.push(U('mine')); await save(live.A, CH, la);
+    let step = 0;
+    await ApexTurn.run(st, { AbortController, groundedBudget: 1, wire: h => h, exchange() {}, grounded: () => false, away: () => false, render() {}, setState() {}, flush() {},
+      save: () => live.A.set(CH, la), runTool: () => ({ result: 'found' }),
+      oneTurn: async () => {
+        await settle(); await live.A.flush();
+        if (step++) return { text: 'last words', raw: [], calls: [], outcome: 'answer' };
+        lb.q.push(U('theirs'), R('to theirs')); await save(live.B, CH, lb);
+        return { text: 'first words', raw: [], calls: [{ id: 'c', name: 'look', input: {} }], outcome: 'tool_calls' };
+      } }, null, la.q, '');
+    await settle(); await live.A.flush();
+    ok('a turn still running keeps its replies together when another window\'s exchange is merged in',
+       /Q:mine A:first words A:last words/.test(say(live.held(CH))) && /Q:theirs A:to theirs/.test(say(live.held(CH))) && live.held(CH).q.length === 5, say(live.held(CH)));
+    /* Saved when it is asked, and again when it is answered. */
+    const s = await pair({ [CH]: { q: [] } }), sa = s.A.get(CH), sb = s.B.get(CH);
+    sa.q.push(U('again')); await save(s.A, CH, sa); sb.q.push(U('again')); await save(s.B, CH, sb);
+    sb.q.push(R('to B')); await save(s.B, CH, sb); sa.q.push(R('to A')); await save(s.A, CH, sa);
+    ok('and a reply that comes after the merge goes under its own question', say(s.held(CH)) === 'Q:again A:to A Q:again A:to B' || say(s.held(CH)) === 'Q:again A:to B Q:again A:to A', say(s.held(CH)));
+  }
+
   head('two windows saving a review log at its cap');
   {
     /* At the cap append() takes a row off the front for each row it adds, in each window on its own, so the two windows'

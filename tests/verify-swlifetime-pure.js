@@ -4,13 +4,13 @@
  *
  *   node tests/verify-swlifetime-pure.js
  *
- * sw.js writes to the cache after the page has its answer: the shell is served from the cache and refreshed from the network
- * behind it, and a figure is fetched and kept as it is handed back. Each write is wrapped in event.waitUntil(), because once
+ * sw.js writes to the cache after the page has its answer: a shell file or a figure the cache does not hold is fetched, and
+ * kept as it is handed back. Each write is wrapped in event.waitUntil(), because once
  * respondWith()'s promise settles the browser is free to stop the worker (iOS Safari especially), and a write nothing is
  * holding the worker up for is a write that may never land.
  *
- * The wrapper was in the source and was not working on the path that matters most. On a cache hit the page is answered at
- * once, the network answers later, and waitUntil() was first called from inside the network's callback: by then the event
+ * The wrapper was once in the source and not working. The shell was then fetched again behind every cache hit (it no longer is,
+ * and the first section holds that). On a hit the page was answered at once, the network answers later, and waitUntil() was first called from inside the network's callback: by then the event
  * had nothing outstanding and was no longer being dispatched, so the browser throws InvalidStateError ("The event handler is
  * already finished and no extend lifetime promises are outstanding" in Chromium, "Event is no longer being dispatched and has
  * no pending promises" in WebKit, both measured on a worker that logged it). The catch on the fetch swallowed it. The write
@@ -118,8 +118,8 @@ function worker(have = {}) {
   });
   st.seed(names.SHELL, have.shell || {});
   st.seed(names.CONTENT, have.content || {});
-  const get = p => {
-    const ev = fetchEvent({ method: 'GET', url: ORIGIN + p, mode: 'no-cors' });
+  const get = (p, mode = 'no-cors') => {
+    const ev = fetchEvent({ method: 'GET', url: ORIGIN + p, mode });
     handlers.fetch(ev);
     ev.dispatching = false;
     return ev;
@@ -150,22 +150,18 @@ const JS = 'text/javascript', IMG = 'image/webp', HTML = 'text/html; charset=utf
     ok('while something is outstanding it is accepted after the handler has returned', !again && late.refused.length === 0);
   }
 
-  head('a cache hit is answered at once, and the network answers later');
+  head('a shell file the cache has is answered from it, and only a new worker replaces it');
   {
-    const w = worker({ shell: { '/app.js': ['old app', JS] } });
-    const ev = w.get('/app.js');
+    /* It used to be fetched again behind the answer and stored alone, so a connection lost during a deploy left one build's
+       page beside another's app.js, and the app did not open offline. */
+    const w = worker({ shell: { '/app.js': ['old app', JS], '/index.html': ['old page', HTML] } });
+    const evs = [w.get('/app.js'), w.get('/index.html'), w.get('/index.html?from=access')];
     await settle();
-    ok('the page is answered from the cache while the network has not answered', ev.settled && w.calls.length === 1 && await text(ev.answer) === 'old app');
-    w.calls[0].answer(reply('new app', JS));
-    await settle();
-    const write = w.st.writes[0];
-    ok('what the network answers is written to the shell cache', !!write && write.key === '/app.js' && write.bucket === w.names.SHELL && !write.done,
-       write ? `${write.bucket} ${write.key}` : 'no write');
-    ok('no call to waitUntil() was refused', ev.refused.length === 0, ev.refused.join(' | '));
-    ok('and while the write is in flight the event is alive for it', ev.pending > 0, `${ev.pending} outstanding`);
-    await (write && write.release()); await settle();
-    ok('the cache holds the new copy once it is written', w.st.read(w.names.SHELL, '/app.js') === 'new app');
-    ok('and the event is over when the write is, not held for ever', ev.pending === 0, `${ev.pending} outstanding`);
+    ok('the page and its code are answered from the cache', evs.every(ev => ev.settled) && await text(evs[0].answer) === 'old app' && await text(evs[1].answer) === 'old page');
+    ok('an address Access added parameters to is answered from it too', evs[2].settled && await text(evs[2].answer) === 'old page');
+    ok('the network is not asked and nothing is written, so a deploy cannot leave half of itself in the cache', w.calls.length === 0 && w.st.writes.length === 0,
+       `${w.calls.length} requests, ${w.st.writes.length} writes`);
+    ok('and each event is over', evs.every(ev => ev.refused.length === 0 && ev.pending === 0));
   }
 
   head('the mechanical model belongs to the shell and its hashed URL is immutable');
@@ -184,25 +180,26 @@ const JS = 'text/javascript', IMG = 'image/webp', HTML = 'text/html; charset=utf
        !!write && write.bucket === w.names.SHELL && miss.settled && hit.settled &&
        w.calls.length === 1 && await text(hit.answer) === 'heart');
   }
-  head('a cache hit while offline');
+  head('a shell file the cache does not have, while offline');
   {
-    const w = worker({ shell: { '/app.js': ['old app', JS] } });
-    const ev = w.get('/app.js');
+    const w = worker({ shell: { '/index.html': ['cached page', HTML] } });
+    const code = w.get('/app.js'), nav = w.get('/progress', 'navigate');
     await settle();
-    w.calls[0].fail(new TypeError('Failed to fetch'));
+    for (const c of w.calls) c.fail(new TypeError('Failed to fetch'));
     await settle();
-    ok('the page has the cached copy, and nothing is written', await text(ev.answer) === 'old app' && w.st.writes.length === 0);
-    ok('no call to waitUntil() was refused, and the event is over', ev.refused.length === 0 && ev.pending === 0, `${ev.refused.length} refused, ${ev.pending} outstanding`);
+    ok('a navigation gets the cached page, not nothing', await text(nav.answer) === 'cached page');
+    ok('anything else gets a network error, and nothing is written', (await code.answer).type === 'error' && w.st.writes.length === 0);
+    ok('no call to waitUntil() was refused, and the events are over', [code, nav].every(ev => ev.refused.length === 0 && ev.pending === 0));
   }
 
-  head('a cache hit, and the network answers with a sign-in page');
+  head('a shell file the cache does not have, and the network answers with a sign-in page');
   {
-    const w = worker({ shell: { '/app.js': ['old app', JS] } });
+    const w = worker();
     const ev = w.get('/app.js');
     await settle();
     w.calls[0].answer(reply('<html>sign in</html>', HTML));
     await settle();
-    ok('the sign-in page is not written over the shell', w.st.writes.length === 0 && w.st.read(w.names.SHELL, '/app.js') === 'old app');
+    ok('the sign-in page is not kept as the shell', w.st.writes.length === 0 && w.st.read(w.names.SHELL, '/app.js') === undefined);
     ok('and the event is over', ev.refused.length === 0 && ev.pending === 0, `${ev.refused.length} refused, ${ev.pending} outstanding`);
   }
 
@@ -215,11 +212,11 @@ const JS = 'text/javascript', IMG = 'image/webp', HTML = 'text/html; charset=utf
        ev.answer === null && w.calls.length === 0 && w.st.writes.length === 0 && w.st.read(w.names.SHELL, '/') === 'cached application shell');
   }
 
-  head('an HTML refresh follows an authentication redirect to another origin');
+  head('a page the cache does not have follows an authentication redirect to another origin');
   {
     for (const p of ['/', '/index.html']) {
-      const w = worker({ shell: { [p]: ['cached application shell', HTML] } });
-      const ev = w.get(p);
+      const w = worker();
+      w.get(p);
       await settle();
       const login = reply('<html>external sign in</html>', HTML);
       Object.defineProperties(login, {
@@ -231,13 +228,13 @@ const JS = 'text/javascript', IMG = 'image/webp', HTML = 'text/html; charset=utf
       const poisoned = w.st.writes.length;
       for (const write of w.st.writes) await write.release();
       await settle();
-      ok(`an external login redirect cannot replace the cached HTML at ${p}`,
-         poisoned === 0 && w.st.read(w.names.SHELL, p) === 'cached application shell');
+      ok(`an external login page is not kept as the HTML at ${p}`,
+         poisoned === 0 && w.st.read(w.names.SHELL, p) === undefined);
     }
     // Pages canonicalizes index.html to /. Refusing every redirected response
-    // would stop a legitimate HTML refresh (and the next worker's install).
-    const w = worker({ shell: { '/index.html': ['old shell', HTML] } });
-    const ev = w.get('/index.html');
+    // would stop a legitimate copy (and the next worker's install).
+    const w = worker();
+    w.get('/index.html');
     await settle();
     const canonical = reply('updated application shell', HTML);
     Object.defineProperties(canonical, {
@@ -248,7 +245,7 @@ const JS = 'text/javascript', IMG = 'image/webp', HTML = 'text/html; charset=utf
     await settle();
     for (const write of w.st.writes) await write.release();
     await settle();
-    ok('a same-origin canonical HTML redirect can still refresh the shell',
+    ok('a same-origin canonical HTML redirect is still kept',
        w.st.writes.length === 1 && w.st.read(w.names.SHELL, '/index.html') === 'updated application shell');
   }
 

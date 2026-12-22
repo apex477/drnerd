@@ -221,6 +221,31 @@ head('moved from the page in E1, part 7p: the figures a turn\'s notes carry, and
      !!partial&&!!partial.assets&&partial.assets[kept]===part.get(kept)&&!(lost in partial.assets),String(partial&&partial.message||''));
   ok('and the missing image is reported, once',
      !!partial&&Array.isArray(partial.missing)&&partial.missing.length===1&&partial.missing[0]===lost);
+  head('a figure the database refused is written again, not taken as saved');
+  {
+    /* Storage full, the reader told so, room made, the same chapter imported again: the figure was still in memory, so
+       nothing was written and the importer said it was saved. It was gone at the next launch. */
+    const { makeWeb } = require('./_fakeweb.js');
+    const options = { putFails: true }, web = makeWeb(options);
+    const root = {}; new Function('indexedDB', SRC).call(root, web.indexedDB);
+    const bytes = bytesOf('a figure from the chapter'), A = root.RefAssets;
+    await A.ready();
+    const k = A.add(bytes, 'fig.png');
+    ok('the first import is told it was not stored, and the figure shows for now', await A.flush() === false && A.has(k));
+    A.add(bytes, 'fig.png');
+    ok('importing it again with no room is told so again', await A.flush() === false);
+    options.putFails = false;
+    ok('with room, the second import stores it', A.add(bytes, 'fig.png') === k && A.pending() === 1 && await A.flush() === true);
+    ok('and the database holds it, for the next launch to read', web.db.get(k) === A.get(k) && !!A.get(k));
+    A.add(bytes, 'fig.png');
+    ok('once stored, importing it again writes nothing', A.pending() === 0);
+    options.putFails = true;
+    const twice = bytesOf('cited by two notes at once');
+    A.add(twice, 'g.png'); A.add(twice, 'g.png');
+    ok('nor while its first write is still on its way', A.pending() === 1);
+    await A.flush();
+  }
+
   head('a database whose open never answers');
   {
     /* Same failure as store.js: an open that fires none of success, error or

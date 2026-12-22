@@ -416,6 +416,50 @@ const RAW = `key => new Promise(resolve => {
        app.errs.concat(rep.errs).slice(0, 2).join(' | '));
   }
 
+  head('two windows, each adding a note, a stroke and a message');
+  {
+    /* The database rolls a stale write back and the window puts the two together (src/core/store.js, putMap): here with
+       the real one, through the page's own saves. A deletes what was there; B loaded before that, and saves last. */
+    const c = await browser.newContext();
+    const errs = [];
+    const openWindow = async name => {
+      const p = watch(await c.newPage(), events, name);
+      p.on('pageerror', e => errs.push(e.message));
+      await p.goto(URL, { waitUntil: 'load', timeout: 200000 });
+      await p.waitForFunction(() => typeof S !== 'undefined' && typeof Store !== 'undefined', null, { timeout: 120000 });
+      await p.evaluate(() => Store.ready());
+      return p;
+    };
+    const write = (p, who) => p.evaluate(async who => {
+      (NOTES.q || (NOTES.q = [])).push({ id: who, text: who }); saveJSON(NOTE_KEY, NOTES);
+      (INK['q:0'] || (INK['q:0'] = [])).push({ t: 'pen', p: [[who.length, 0]], by: who }); saveInkNow();
+      (CHATS.q || (CHATS.q = [])).push({ role: 'user', content: who }); saveJSON(AI_CHAT, CHATS);
+      await Store.flush();
+    }, who);
+    const a = await openWindow('map-a');
+    await write(a, 'start');
+    const b = await openWindow('map-b');
+    await a.evaluate(() => { NOTES.q.length = 0; });
+    await write(a, 'from-a');
+    await write(b, 'from-b');
+    const raw = {};
+    for (const k of ['notes', 'ink', 'chat']) raw[k] = await a.evaluate(`(${RAW})('accsap12.${k}')`);
+    const got = { notes: raw.notes.q.map(x => x.id).join(), ink: raw.ink['q:0'].map(x => x.by).join(), chat: raw.chat.q.map(x => x.content).join() };
+    ok('the database holds what both windows added, and not the note one of them deleted',
+       got.notes === 'from-a,from-b' && got.ink === 'start,from-a,from-b' && got.chat === 'start,from-a,from-b', JSON.stringify(got));
+    const seen = await b.evaluate(() => [NOTES.q.map(x => x.id).join(), INK['q:0'].map(x => x.by).join(), CHATS.q.map(x => x.content).join()]);
+    ok('and the window that saved last shows the same', seen.join('|') === [got.notes, got.ink, got.chat].join('|'), JSON.stringify(seen));
+    /* A has not seen B's save, and makes two of its own before either is answered. */
+    await a.evaluate(async () => {
+      for (const id of ['a-again', 'a-more']) { NOTES.q.push({ id, text: id }); saveJSON(NOTE_KEY, NOTES); }
+      await Store.flush();
+    });
+    const last = (await a.evaluate(`(${RAW})('accsap12.notes')`)).q.map(x => x.id).join();
+    ok('two saves queued together keep what the other window had saved before them', last === 'from-a,from-b,a-again,a-more', last);
+    ok('no page error in either window', !errs.length, errs.slice(0, 2).join(' | '));
+    await c.close();
+  }
+
   head('a review answered while the database refuses writes');
   {
     /* The other stores fall back to localStorage, stamped, when the database will not take a write; the review log kept

@@ -28,8 +28,12 @@
 
 function render(t, e, refImgSrc, refImgSize) {
   let s=e(t);
-  s=s.replace(/```([\s\S]*?)```/g,(m,c)=>`<pre><code>${c}</code></pre>`);
-  s=s.replace(/`([^`]+)`/g,'<code>$1</code>');
+  /* CODE IS SET ASIDE FIRST AND PUT BACK LAST, so no rule below reads it: a blank line in a block split it in two, and a * in
+     it became bold. A number stands in its place inside the tag it will have. The text is escaped, so it cannot hold a tag of
+     its own that would be taken for one. */
+  const blocks=[], spans=[];
+  s=s.replace(/```([\s\S]*?)```/g,(m,c)=>`<pre>${blocks.push(c)-1}</pre>`);
+  s=s.replace(/`([^`]+)`/g,(m,c)=>`<code>${spans.push(c)-1}</code>`);
   /* refimg:// figures resolve before any other inline rule touches them, so
      a caption's own `**bold**` or `*em*` is not double-processed once the
      caption is re-inserted whole into the <figcaption>. */
@@ -108,7 +112,9 @@ function render(t, e, refImgSrc, refImgSize) {
     const parts=p.split(BLOCK);
     return parts.length===1?para(p):parts.map((x,k)=>k%2?x:(x.trim()?para(x.trim()):'')).join('');
   }).join('');
-  return s;
+  /* Spans, then blocks: a span can be drawn round a block, never inside one. */
+  return s.replace(/<code>(\d+)<\/code>/g,(m,i)=>`<code>${spans[i]}</code>`)
+    .replace(/<pre>(\d+)<\/pre>/g,(m,i)=>`<pre><code>${blocks[i]}</code></pre>`);
 }
 
 root.Markdown = { render };

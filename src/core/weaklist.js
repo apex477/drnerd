@@ -132,6 +132,6 @@ function choose(row, reason) {
   row.wa = 0;
 }
 
-root.WeakList = { retries, certainMiss, isRetry, shouldRetry, credit, cleanRight, suggestReason, suggest, choose, NO_RETRY, CERTAIN };
+root.WeakList = { retries, certainMiss, isRetry, shouldRetry, credit, cleanRight, suggestReason, suggest, choose, CERTAIN };
 
 })(typeof window !== 'undefined' ? window : this);

@@ -829,7 +829,7 @@ function chapterOf(p, chapters) {
   return chapters.find(ch => c && (c.includes(ch.toLowerCase()) || c.includes(ch.toLowerCase().split(/[ &]/)[0]))) || null;
 }
 
-root.Pearl = { mark, chapterOf, harvest, bake, bodyKey, entryFits, pick, isPearl, usable, hasMainVerb, score, sentences, paragraphs, plain, clean,
-               weakWords, aimWords, steps, lesson, FAMILY, matchingFigure, passageSpan, passageContext, subject, runs, MIN, MAX, MAX_RUN, AIM_CEILING };
+root.Pearl = { mark, chapterOf, harvest, bake, bodyKey, entryFits, pick, isPearl, usable, score, sentences, paragraphs, plain, clean,
+               weakWords, aimWords, steps, lesson, FAMILY, matchingFigure, passageSpan, passageContext, subject, runs, MIN, MAX };
 
 })(typeof window !== 'undefined' ? window : this);

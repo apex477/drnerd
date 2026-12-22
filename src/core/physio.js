@@ -483,28 +483,15 @@ function derived(cycleSec) {
   };
 }
 
-/* Traces the diagram draws, in the order they are stacked. Colours are the
-   conventional ones — arterial red, ventricular blue, atrial violet — because
-   a diagram that recolours the aorta teaches the reader to distrust it. */
-const TRACES = [
-  { id:'ao',  label:'Aorta',     unit:'mmHg', color:'#F0555F', fn:aoPressure, axis:'p',  side:'L' },
-  { id:'lv',  label:'LV',        unit:'mmHg', color:'#2AA9E0', fn:lvPressure, axis:'p',  side:'L' },
-  { id:'la',  label:'LA',        unit:'mmHg', color:'#A98BF0', fn:laPressure, axis:'p',  side:'L' },
-  { id:'vol', label:'LV volume', unit:'mL',   color:'#22B07D', fn:lvVolume,   axis:'v',  side:'L' },
-  { id:'pa',  label:'PA',        unit:'mmHg', color:'#F09A4A', fn:paPressure, axis:'pr', side:'R' },
-  { id:'rv',  label:'RV',        unit:'mmHg', color:'#4BC3D6', fn:rvPressure, axis:'pr', side:'R' },
-  { id:'ra',  label:'RA / JVP',  unit:'mmHg', color:'#C79BE8', fn:raPressure, axis:'pr', side:'R' },
-];
-
 root.Physio = {
-  T, PHASES, EVENTS, TRACES,
+  T, PHASES, EVENTS,
   phaseAt, sample, wrap,
   lvPressure, aoPressure, laPressure, lvVolume,
   rvPressure, paPressure, raPressure,
   dVdt, aorticFlow, mitralFlow, coronaryFlow,
   loop, loopWith, INTERVENTIONS, espvr, edpvr, starling, cardiacFunction, venousReturn,
   crossings, extrema, derived,
-  EDV, ESV, AO_OPEN, PA_OPEN, EES, EA, V0,
+  EDV, ESV, V0,
 };
 
 })(typeof window !== 'undefined' ? window : this);
