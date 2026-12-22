@@ -35,7 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const { launch, isEngineNoise } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
-const { booted, quiet, atRest } = require('./_render.js');
+const { booted, onScreen, quiet, atRest } = require('./_render.js');
 const { blankComments } = require('./_source.js');
 
 const target = process.argv[2];
@@ -309,6 +309,36 @@ const TOOLS = () => {
     const unnamed = await page.evaluate(() => { const s = [...document.querySelectorAll('select')];
       return { n: s.length, bare: s.filter(x => !x.labels.length && !(x.getAttribute('aria-label') || '').trim() && !x.getAttribute('aria-labelledby')).map(x => '#' + x.id) }; });
     ok('every <select> on the search screen and in Apex\'s settings has a name', unnamed.n >= 2 && unnamed.bare.length === 0, `${unnamed.n} selects; unnamed: ${unnamed.bare.join(' ') || 'none'}`);
+  }
+
+  head('the question card and the ratings');
+  {
+    await theme('daylight', 'light');
+    await page.evaluate(() => { (S.resume = {}, startQuiz)(null); });
+    await onScreen(page, 'quiz', { marker: '.q-card' });
+    /* The stem is bare text in the card, so a generated layer at z-index 0 or above paints over it. */
+    const layers = await page.evaluate(() => { const c = document.querySelector('.q-card');
+      return { text: [...c.childNodes].some(n => n.nodeType === 3 && n.data.trim()), bg: getComputedStyle(c).backgroundImage.slice(0, 15),
+        over: ['::before', '::after'].filter(p => { const s = getComputedStyle(c, p); return s.content !== 'none' && s.content !== 'normal' && !(parseInt(s.zIndex, 10) < 0); }) }; });
+    ok('nothing is drawn over the question\'s stem', layers.text && layers.over.length === 0, JSON.stringify(layers));
+    ok('and the card keeps its tint, behind the text', layers.bg === 'radial-gradient', layers.bg);
+    const low = [], seen = new Set();
+    await page.evaluate(() => goHome());
+    await onScreen(page, 'home', { marker: '.hero-h1' });
+    await page.evaluate(() => { (S.resume = {}, startQuiz)(null, 'due'); });
+    await onScreen(page, 'quiz', { marker: '.opt' });
+    await page.evaluate(() => selectOpt(S.questions[S.qIdx].ci));
+    for (const [id, scheme, name] of STATES) {
+      await theme(id, scheme);
+      await quiet(page);
+      await atRest(page);
+      const r = await page.evaluate(() => { const T = window.__ink; return [...document.querySelectorAll('.rate-btn .rate-label')].map(el =>
+        [el.textContent, Math.round(T.contrast(T.parse(getComputedStyle(el).color), T.ground(el)) * 100) / 100]); });
+      if (r.length === 4) seen.add(name);
+      for (const [l, v] of r) if (!(v >= 4.5)) low.push(`${name} ${l} ${v}`);
+    }
+    ok('each review rating\'s name clears 4.5:1 on its own button in every theme', seen.size === STATES.length && low.length === 0,
+      `${seen.size} of ${STATES.length} themes read; ` + (low.join(', ') || 'none low'));
   }
 
   head('hygiene');

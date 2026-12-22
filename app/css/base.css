@@ -8,5 +8,8 @@
 
 html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 body{font-family:var(--font-sans);background:var(--bg);color:var(--text);min-height:100vh;min-height:100dvh;font-size:16px;line-height:1.5}
+/* A browser gives its own controls its own face, so a button, field or menu whose class names none was drawn in the
+   system's (Arial here) beside the app's: the confidence chips, the ratings, Apex's button, Settings' menus. */
+button,input,select,textarea{font-family:inherit}
 #app{max-width:780px;margin:0 auto;padding:0 16px;min-height:100vh;min-height:100dvh}
 

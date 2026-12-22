@@ -26,7 +26,7 @@
 const path = require('path');
 const { launch } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
-const { booted, settled, onScreen, quiet, resized, watchTransitions } = require('./_render.js');
+const { booted, settled, onScreen, quiet, resized, transitionDone, watchTransitions } = require('./_render.js');
 const { impliesHover } = require('./_hover.js');
 
 const target = process.argv[2];
@@ -179,6 +179,7 @@ const FITS = `(sel) => [...document.querySelectorAll(sel)].map(el => {
     await page.evaluate(() => { startAdhocQuiz(POOL.filter(q => q.o.length >= 4 && !q.imgopt).slice(0, 3), null); });
     await onScreen(page, 'quiz', { marker: '.cf-chip' });
     await quiet(page);
+    await transitionDone(page);
     const cf = await fits('.cf-chip');
     await page.evaluate(() => { const q = S.questions[S.qIdx]; selectOpt((q.ci + 1) % q.o.length); });
     await page.waitForFunction(() => document.querySelectorAll('.miss-chip').length > 0, null, { timeout: 5000 }).then(() => true, () => false);
@@ -196,6 +197,24 @@ const FITS = `(sel) => [...document.querySelectorAll(sel)].map(el => {
     ok('at ' + w + ' px all four quiz actions remain tappable beside the score',
        actions.visible === 4 && !!actions.score, JSON.stringify(actions));
     const miss = await fits('.miss-chip');
+    /* The score's pill stays in the bar on every screen after an answer, and pushed Settings off its end on all but the quiz. */
+    const bars = {};
+    for (const [name, marker, go] of [['results', '.results-wrap', () => { S.qIdx = S.questions.length - 1; S.answered = true; nextQ(); }], ['stats', '.data-row', () => goStats()], ['study', '#planCard', () => goStudy()], ['refs', '.ref-card', () => goRefs()], ['sessions', '#sessionsPage', () => goSessions()], ['home', '.hero-h1', () => goHome()]]) {
+      await page.evaluate(go);
+      await onScreen(page, name, { marker });
+      await transitionDone(page);   // its overlay covers the page, here and for the next width's first measure
+      await quiet(page);
+      bars[name] = await page.evaluate(() => {
+        const nav = document.querySelector('#navbar .nav'), f = nav.getBoundingClientRect(), logo = nav.querySelector('.nav-logo').getBoundingClientRect();
+        const b = [...nav.querySelectorAll('.nav-right button')].map(x => x.getBoundingClientRect());
+        return { buttons: b.length, out: b.filter(r => r.left < f.left || r.right > Math.min(f.right, innerWidth)).length,
+          logo: Math.round(logo.width) + 'x' + Math.round(logo.height), score: !!nav.querySelector('.score-pill') };
+      });
+    }
+    const bar = Object.values(bars);
+    ok('at ' + w + ' px every header button is inside the bar on the other screens too, beside the score',
+       bar.length === 6 && bar.every(x => x.buttons >= 3 && x.score && x.out === 0), JSON.stringify(bars));
+    ok('at ' + w + ' px the header\'s mark keeps its square', bar.every(x => x.logo === '38x38'), bar.map(x => x.logo).join(' '));
     ok(`at ${w} px the "How sure?" chips are inside the phone and the card that holds them`, cf.length >= 3 && !cf.some(c => c.out), cf.length < 3 ? `${cf.length} chips` : JSON.stringify(cf.filter(c => c.out)));
     ok(`and so are the "Why did you miss it?" chips after a wrong answer`, miss.length >= 3 && !miss.some(c => c.out), miss.length < 3 ? `${miss.length} chips` : JSON.stringify(miss.filter(c => c.out)));
   }

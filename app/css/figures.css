@@ -236,7 +236,9 @@ html[data-theme="dark"] mark{background:rgba(94,234,212,.24)}
 @supports not (color:color-mix(in srgb,red,blue)){.rate-btn{border:1.5px solid var(--rc);background:var(--card)}}
 .rate-btn:active{transform:scale(.94)}
 @media (hover:hover){.rate-btn:hover{box-shadow:0 6px 16px rgba(0,0,0,.12);box-shadow:0 6px 16px color-mix(in srgb, var(--rc) 30%, transparent);transform:translateY(-2px)}@supports not (color:color-mix(in srgb,red,blue)){.rate-btn:hover{box-shadow:0 6px 16px rgba(0,0,0,.12)}}}
-.rate-label{font-weight:800;font-size:13px;color:var(--rc)}
+/* The rating's colour as text, taken toward the theme's ink: the colour itself read under 4.5:1 on its own tint. */
+.rate-label{font-weight:800;font-size:13px;color:color-mix(in srgb,var(--rc) 25%,var(--text))}
+@supports not (color:color-mix(in srgb,red,blue)){.rate-label{color:var(--text)}}
 .rate-sched{font-size:11px;color:var(--muted);font-weight:600}
 @media(max-width:480px){.rate-row{grid-template-columns:repeat(2,1fr)}}
 
