@@ -119,6 +119,13 @@ function render(env){
   }
 }
 
+function focusFirst(els){
+  const el=Array.from(els).find(x=>!x.closest('[inert]'));
+  if(!el) return;
+  if(!el.hasAttribute('tabindex')) el.setAttribute('tabindex','-1');
+  el.focus({preventScroll:true});
+}
+
 function renderNow(env){
   const document=env.doc(), requestAnimationFrame=env.raf, S=env.state();
   const app=document.getElementById('app');
@@ -128,7 +135,7 @@ function renderNow(env){
      does not let what was already on the screen make its entrance a second time. The question dropped to nothing and came
      back, and the options slid in again, on every answer. */
   const view=S.screen+(q?':'+q.id:'');
-  const again=view===env.lastView; env.lastView=view;
+  const again=view===env.lastView, moved=!!env.lastView&&env.lastView.split(':')[0]!==S.screen; env.lastView=view;
   /* The bar is painted into its own fixed header rather than into the screen:
      inside #app it could never be wider than the reading column. */
   const bar=document.getElementById('navbar');
@@ -168,6 +175,11 @@ function renderNow(env){
   if(typeof env.applyFocus==='function') env.applyFocus();
   if(typeof env.buildAI==='function' && document.getElementById('shell').classList.contains('ai-open')) env.buildAI();
   document.querySelectorAll('[inert]').forEach(el=>env.setInert(el,true));
+  /* The control that opened this screen went with the last one, and focus with it: a screen reader was left on nothing,
+     told nothing. The question or the heading takes it, unless something still has it. A caller that focuses a control
+     of its own does so after this. */
+  if(moved&&document.activeElement===document.body)
+    focusFirst(document.querySelectorAll(S.screen==='quiz'||S.screen==='mock'?'#app .q-card':'#app h1'));
   requestAnimationFrame(()=>{
     const pf=document.querySelector('.prog-fill');
     if(pf)pf.style.transition='width .4s cubic-bezier(.16,1,.3,1)';

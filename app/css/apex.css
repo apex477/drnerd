@@ -140,6 +140,12 @@ html[data-theme="dark"] .sticky{background:var(--letter);color:var(--paper)}
   border-left:1px solid var(--border);background:var(--white);
   display:flex;flex-direction:column;position:sticky;
   top:calc(var(--navh) + var(--sat));height:calc(100vh - var(--navh) - var(--sat));height:calc(100dvh - var(--navh) - var(--sat))}
+/* Shut, it has no width or no height but keeps what it drew: hidden, so the keyboard and a screen reader do not walk
+   through controls nobody can see. */
+#shell:not(.ai-open) #ai{visibility:hidden}
+@media (min-width:768px) and (orientation:landscape){   /* beside the question it slides shut: hidden once it has */
+  #shell:not(.ai-open) #ai{transition:flex-basis .28s var(--ease),visibility 0s .28s}
+}
 #shell.ai-open #ai{flex:0 0 min(46vw,560px);width:auto}
 /* ONE COLUMN, EVERY REGION. The head, the thread, the tray and the composer share one centred column, so the name sits
    over the answer and the box to write in under it, in the side panel, under the question and full screen alike. The
@@ -509,7 +515,7 @@ html[data-reading-width="full"] #ai{--apex-col:640px}
 .ai-body td{min-width:6em}
 .src-lbl{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .src-pill{border:1px solid var(--border);background:var(--card);color:var(--muted);
-  border-radius:99px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;
+  border-radius:99px;padding:3px 9px;min-height:24px;font-size:11px;font-weight:600;cursor:pointer;
   font-family:var(--font-mono)}
 .src-pill.ref{border-color:var(--teal);color:var(--teal-ink);cursor:default;font-family:var(--font-sans)}
 #peek{display:none}

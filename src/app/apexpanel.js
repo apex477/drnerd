@@ -497,7 +497,7 @@ function openHome(env){
   document.querySelector('#ai .ai-body')?.focus({preventScroll:true});
 }
 function toggle(env){
-  const sh=document.getElementById('shell');
+  const sh=document.getElementById('shell'), at=document.activeElement, inside=!!(at&&at.closest&&at.closest('#ai'));
   sh.classList.toggle('ai-open');
   const open=sh.classList.contains('ai-open');
   if(open&&env.apexOpensFull()) sh.classList.add('ai-full');
@@ -506,6 +506,7 @@ function toggle(env){
   const fab=document.getElementById('aiFab'); if(fab)fab.style.display=open?'none':'flex';
   if(open)env.buildAI();
   else if(env.S().screen==='home'&&env.homePage===0) document.querySelector('.home-door-apex')?.focus({preventScroll:true});
+  else if(inside&&fab) fab.focus({preventScroll:true});   // the panel is hidden now, and what had the focus with it
   env.syncHomeMotion();
 }
 

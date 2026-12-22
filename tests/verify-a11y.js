@@ -12,6 +12,9 @@
  * finds nothing, whatever the impact. Contrast in every theme state is verify-ink's; this is every other rule, and
  * contrast again in these two.
  *
+ * Then what axe does not ask: a closed Apex keeps no control the keyboard can reach and gives focus back to its button, and
+ * a screen opened from Labs with the keyboard puts focus on that screen's heading.
+ *
  * Its report names a rule, how many elements broke it, and the first one's tag and class: never the page's text, which
  * on the owner's build is the licensed bank's.
  */
@@ -133,6 +136,34 @@ const THEMES = [['daylight', 'light', 'Daylight'], ['midnight', 'dark', 'Midnigh
     ok(`${name}: axe finds nothing, in Daylight and in Midnight`, !off.length && !found.length,
       off.length ? 'did not reach the screen: ' + off.join(', ') : found.slice(0, 4).join('; ') || 'clean');
   }
+
+  /* What axe does not ask: where the keyboard is. Each control is asked to take focus, which a hidden one refuses, so the
+     answer does not depend on which elements an engine's Tab stops at. */
+  head('where the keyboard is');
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.evaluate(() => { closeSettings(); });   // the last screen above leaves it open, and the page under it inert
+  await reset();
+  await page.evaluate(() => { startAdhocQuiz([POOL.find(x => !x.bad)], null); }); await quiet(page); await rest();
+  const reach = () => page.evaluate(() => [...document.querySelectorAll('#ai button, #ai input, #ai textarea, #ai select, #ai a[href], #ai [tabindex]')]
+    .filter(el => { el.focus(); return document.activeElement === el; }).length);
+  await page.evaluate(() => { toggleAI(); }); await quiet(page); await rest();
+  const openReach = await reach();
+  await page.evaluate(() => { document.querySelector('#ai button').focus(); toggleAI(); });
+  const back = await page.evaluate(() => (document.activeElement || {}).id);
+  await quiet(page); await rest(); await page.waitForTimeout(400);
+  const shutReach = await reach();
+  ok('Apex closed keeps none of its controls in reach of the keyboard, and open it has them', openReach > 3 && shutReach === 0, `${openReach} open, ${shutReach} closed`);
+  ok('closing Apex from inside it puts the keyboard on the button that opens it', back === 'aiFab', back || 'nowhere');
+  const lost = [], doors = ['goLab', 'goEcho', 'goPractice', 'goSessions', 'goRefs', 'goMemory', 'goAnnotations'];
+  for (const act of doors) {
+    await page.evaluate(() => { goHome(); homeGo(2, false); }); await quiet(page); await rest();
+    const pressed = await page.evaluate(a => { const b = [...document.querySelectorAll(`#app button[data-action="${a}"]`)].find(x => { x.focus(); return document.activeElement === x; }); return !!b; }, act);
+    if (pressed) await page.keyboard.press('Enter');
+    await quiet(page); await rest();
+    const at = await page.evaluate(() => { const a = document.activeElement; return { screen: S.screen, h1: !!a && a.tagName === 'H1' && !!a.closest('#app'), tag: a && a.tagName }; });
+    if (!pressed || at.screen === 'home' || !at.h1) lost.push(`${act}: ${pressed ? at.screen + ', on ' + at.tag : 'no control'}`);
+  }
+  ok('a screen opened from Labs with the keyboard puts it on that screen\'s heading, not nowhere', !lost.length, lost.slice(0, 4).join('; ') || `${doors.length} screens`);
 
   head('hygiene');
   ok('the page threw nothing', errors.length === 0, errors.slice(0, 3).join(' | '));
