@@ -181,6 +181,14 @@ const FITS = `(sel) => [...document.querySelectorAll(sel)].map(el => {
     await quiet(page);
     await transitionDone(page);
     const cf = await fits('.cf-chip');
+    /* It was a pill 173 px wide, over the options and these chips. The place it says stays, whole and on the
+       screen. Its size is the layout's, which its entrance does not scale. */
+    const apex = await page.evaluate(() => {
+      const fab = document.getElementById('aiFab'), n = document.getElementById('fabCount'), c = n.getBoundingClientRect();
+      return { w: fab.offsetWidth, h: fab.offsetHeight, place: n.textContent, size: getComputedStyle(n).fontSize, on: c.width > 0 && c.left >= 0 && c.right <= innerWidth && c.bottom <= innerHeight, name: fab.getAttribute('aria-label') };
+    });
+    ok('at ' + w + ' px the Apex button on a question is a 50 px circle that still says the place',
+       apex.w === 50 && apex.h === 50 && /^1 of \d+$/.test(apex.place) && apex.size === '11px' && apex.on && /^Apex 1 of /.test(apex.name), JSON.stringify(apex));
     await page.evaluate(() => { const q = S.questions[S.qIdx]; selectOpt((q.ci + 1) % q.o.length); });
     await page.waitForFunction(() => document.querySelectorAll('.miss-chip').length > 0, null, { timeout: 5000 }).then(() => true, () => false);
     await quiet(page);

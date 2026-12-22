@@ -185,7 +185,8 @@ A floating bar with the mark, the session's score and icon buttons. On tablets i
 The signature. Live, on Home, driven by the app's rhythm, and paused by the reader's own control or reduced motion.
 
 ### Apex
-A floating pill with a coloured ring, which gives way while a review is being rated.
+A floating pill with a coloured ring. On a question it is a circle that wears the session's brain, with the place
+at its foot. It gives way while a review is being rated.
 
 ## Do's and Don'ts
 
