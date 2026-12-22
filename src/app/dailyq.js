@@ -2,9 +2,9 @@
    dailyq.js — the question of the day on the home screen.
 
    One question from the bank, the same one all day, answered on the card itself: the options, then which was
-   right and which was chosen, how many candidates chose each where the bank says, and the ways on: the whole
-   question with its commentary, and Apex. Another gives a different question for the rest of the day. The card
-   carries no figure, so a question whose stem or options need one is never chosen.
+   right and which was chosen, how many candidates chose each where the bank says, and the way on: the question
+   with its commentary. Another gives a different question for the rest of the day. The card carries no figure, so a
+   question whose stem or options need one is never chosen.
 
      eligible(POOL)               the questions the card can carry (a short stem, short options, no figure), by id
      pick(list, day)              the day's question: the same for every reload of that day, a different one most days
@@ -19,11 +19,23 @@
 
    The record, under accsap12.dailyq: {day, id, picked, last, streak}. day and id are the day's question, picked the
    option chosen or null; last is the day a daily question was last answered and streak how many days in a row up
-   to it. A question answered here is not logged and not scheduled: the card is a taste, and Open question puts it
-   in a deck, where the answer counts. tests/verify-dailyq-pure.js holds what follows.
+   to it. tests/verify-dailyq-pure.js holds what follows.
 
-   The buttons name actions (docs/ROADMAP.md, E2): dailyAnswer with the option in data-opt, dailyAnother,
-   dailyOpen and dailyAsk.
+   AN ANSWER HERE IS THE QUESTION'S ANSWER (December 2026). It was a taste: not logged, not scheduled, and the question
+   opened from the card was asked again. So a miss left no record, "Read the explanation" showed the question unanswered,
+   and the only way to the commentary was to choose the option the card had just given away, which was logged as a right
+   first answer and scheduled as one (weaklist.js, rule 1: only the first answer counts). It is recorded where it is
+   given, as an answer in a deck picked by hand is (recordAnswer and seedFirstCard, mode 'pick'), once; and the question
+   opens from the card already answered, its explanation showing. Before an answer the card has no way to open the
+   question: it holds the whole of it, and a second place to answer it is a second answer.
+
+   THE ANSWER IS TO THE QUESTION ON THE SCREEN. An iPad keeps the app overnight, and the day's question changes with the
+   day while the card still shows yesterday's: an option tapped on one question was kept as the answer to another, never
+   seen. Each option carries its question (data-qid), and one that is no longer the day's is not an answer: the card is
+   drawn again instead.
+
+   The buttons name actions (docs/ROADMAP.md, E2): dailyAnswer with the option in data-opt and its question in data-qid,
+   dailyAnother and dailyOpen.
    ═════════════════════════════════════════════ */
 (function (root) {
 'use strict';
@@ -107,13 +119,13 @@ function html(q, rec, day, kit){
     let cls='dq-opt';
     if(answered){ if(i===q.ci) cls+=' ok'; else if(i===picked) cls+=' no'; }
     const pct=peers?`<span class="dq-pct">${o.p}%</span>`:'';
-    return `<button class="${cls}" type="button" data-action="dailyAnswer" data-opt="${i}"${answered?' disabled':''}
+    return `<button class="${cls}" type="button" data-action="dailyAnswer" data-opt="${i}" data-qid="${e(q.id)}"${answered?' disabled':''}
       aria-pressed="${i===picked}"><span class="dq-l">${e(o.l)}</span><span class="dq-t">${e(o.t)}</span>${pct}</button>`;
   }).join('');
   const verdict=answered?`<div class="dq-verdict ${right?'ok':'no'}" role="status">${icon(right?'check-circle':'x-circle','icon-sm')}
       <span>${right?'Correct':'Not this time · the answer is '+e(q.o[q.ci].l)}${peers?` · ${q.o[q.ci].p}% of candidates chose it`:''}</span></div>`:'';
   /* No heading rows (the owner's choice, December 2026): the stem first, the card named for a screen reader by its label,
-     and Another and the streak beside the card's Open button. */
+     and Another and the streak at its foot, beside the way to the explanation once there is an answer. */
   return `<section class="dq-card" id="dailyQ" aria-label="Question of the day">
     <div class="dq-body">
       <p class="dq-stem">${e(q.s)}</p>
@@ -121,7 +133,7 @@ function html(q, rec, day, kit){
       <div class="dq-opts" role="group" aria-label="Options">${opts}</div>
     </div>
     <div class="dq-actions">
-      <button class="dq-open" type="button" data-action="dailyOpen">${answered?'Read the explanation':'Open question'} ${icon('arrow-right','icon-sm')}</button>
+      ${answered?`<button class="dq-open" type="button" data-action="dailyOpen">Read the explanation ${icon('arrow-right','icon-sm')}</button>`:''}
       ${streak?`<span class="dq-streak" title="Days answered in this streak, with one missed day allowed each calendar week">${icon('zap','icon-sm')} ${streak}<span class="sr-only">-day streak</span></span>`:''}
       <button class="dq-another" type="button" data-action="dailyAnother" title="Another question" aria-label="Another question">${icon('rotate-ccw','icon-sm')}</button>
     </div>
@@ -133,15 +145,27 @@ function html(q, rec, day, kit){
    each name as one line over DAILYQ_ENV: dailyRec and duoView by getter and setter (the record is the page's, and
    HERO_ENV reads duoView too), DAILYQ_KEY by getter, and an arrow into each page name called. These read the document
    as the page did. ── */
-/* Repainted in place, as the pearl is: drawing Home again would restart the heart and the trace behind it. */
+/* Repainted in place, as the pearl is: drawing Home again would restart the heart and the trace behind it. The keyboard, if
+   it was on the card, stays on it: on Another where Another was pressed, else on the way to the explanation (the option
+   chosen is closed by its answer), or on the first option of a question not answered yet. */
 function paint(env){
   const el=document.getElementById('dailyQ'); if(!el) return;
+  const at=document.activeElement, on=!!at&&el.contains(at)&&(at.classList.contains('dq-another')?['.dq-another']:['.dq-open','.dq-opt']);
   el.outerHTML=env.dailyHtml();
+  if(!on) return;
+  const card=document.getElementById('dailyQ'), to=on.map(s=>card.querySelector(s)).find(Boolean);
+  if(to) to.focus({preventScroll:true});
 }
-function choose(idx,env){
+function choose(idx,qid,env){
   const q=env.dailyNow(), day=env.todayISO(); if(!q) return;
+  if(q.id!==qid){ env.dailyPaint(); return; }                                            // the card is another day's
   const next=answer(env.dailyRec,q,idx,day); if(next===env.dailyRec) return;
-  env.dailyRec=next; env.saveJSON(env.DAILYQ_KEY,env.dailyRec); env.dailyPaint();     // the verdict is role="status", so it is heard
+  env.dailyRec=next; env.saveJSON(env.DAILYQ_KEY,env.dailyRec);
+  /* How sure and how long are left unsaid: the card does not ask the one and has no start for the other, and what the page
+     would give for them (S.answers, S.shownAt) is the last quiz question's. */
+  const ok=idx===q.ci;
+  env.record(q,ok,'pick',{pick:idx,ms:null,cf:null}); env.seed(q,ok,null,'pick'); env.save();
+  env.dailyPaint(); env.bar();                                                           // the verdict is role="status", so it is heard
 }
 function swap(env){
   const q=env.dailyNow(), next=another(env.dailyList(),q&&q.id,Math.random); if(!next) return;
@@ -153,7 +177,11 @@ function show(v,env){
   d.dataset.view=env.duoView;
   d.querySelectorAll('.duo-tab').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===env.duoView)));
 }
-function open(env){ const q=env.dailyNow(); if(q) env.jumpTo(q.id); }
+/* Opened as it was answered, so it is read and not asked again. */
+function open(env){
+  const q=env.dailyNow(), rec=env.dailyRec; if(!q) return;
+  env.jumpTo(q.id, rec.day===env.todayISO()&&rec.id===q.id?rec.picked:null);
+}
 
 root.DailyQ = { eligible, pick, another, prevDay, clean, answer, streakNow, current, html, paint, choose, swap, show, open };
 

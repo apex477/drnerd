@@ -16,10 +16,14 @@
                          adoptProgress or adoptRefs, marking it seen only once taken; text already seen is not taken again
      onStorage(e,env)    a storage event for one of the two keys, in this window's localStorage: what is there now is taken
      catchUp(env)        both keys read again and taken, for a window that was suspended and missed the events
+     newDay(env)         the progress record marked stale when the screen was drawn on another day (#app's data-day, which
+                         Page.renderNow writes). An iPad keeps the app overnight without closing it: Home then opened in the
+                         morning on last night's greeting, last night's count of what is due and yesterday's question, while
+                         the page itself had moved on. Drawn by draw(), so by its rules: never over a question or a field in use
 
      env                 SHARED_ENV: S, sharedStale, SEEN and refEditing by getter; KEY and REF_KEY; and an arrow into each
-                         page name called (adoptProgress, adoptRefs, render, paintFlag and the seven above), so a suite that
-                         replaces one inside the page is still the one reached.
+                         page name called (adoptProgress, adoptRefs, render, paintFlag, todayISO and the first seven above),
+                         so a suite that replaces one inside the page is still the one reached.
 
    Reads document and localStorage as the page did. Writes no storage. ES2015; Safari 13.4 is the floor (README).
    ═════════════════════════════════════════════ */
@@ -60,5 +64,10 @@ function catchUp(env){
   for(const k of [env.KEY,env.REF_KEY]){ let text=null; try{ text=(root.BankSession?root.BankSession.storage:localStorage).getItem(k); }catch(_){ return; } env.takeShared(k,text); }
 }
 
-root.Shared = { warnLog, refDrafted, fieldFocused, draw, show, take, onStorage, catchUp };
+function newDay(env){
+  const app=document.getElementById('app');
+  if(app&&app.dataset.day&&app.dataset.day!==env.todayISO()) env.sharedStale.progress=true;
+}
+
+root.Shared = { warnLog, refDrafted, fieldFocused, draw, show, take, onStorage, catchUp, newDay };
 })(typeof window !== 'undefined' ? window : this);

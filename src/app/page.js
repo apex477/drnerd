@@ -146,6 +146,9 @@ function renderNow(env){
   /* Which screen is up, readable from CSS. The home screen is cards and wants
      the whole iPad; every other screen is prose and keeps its measure. */
   app.dataset.screen=S.screen;
+  /* And the day it was drawn for: an iPad keeps the app overnight, and what a screen says of today is then yesterday's
+     (Shared.newDay, src/app/shared.js, asks when the app is seen again). */
+  app.dataset.day=env.todayISO();
   app.innerHTML=env.withScreenTitle(env.buildScreen());
   if(env.offlineJob.counted||env.offlineJob.busy) env.offlinePaint();
   app.classList.toggle('again',again);

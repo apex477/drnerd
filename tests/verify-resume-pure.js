@@ -108,6 +108,27 @@ head('the page\'s names are the calls into this');
   ok('and the page keeps no second copy of the rules', n('RESUME_MAX') === 0 && n("'all|'+") === 0 && n('answers[i].selected!=null') === 0);
 }
 
+/* What Home's next step offers to resume (src/core/nextstep.js): said of a deck only if starting it takes it up there. */
+head('the decks left unfinished');
+{
+  const bank = [['v1', 'V'], ['v2', 'V'], ['v3', 'V'], ['r1', 'R'], ['r2', 'R'], ['star', 'T'], ['b1', 'B']].map(([id, ch]) => ({ id, ch }));
+  const all = bank.map(q => q.id), kept = x => Object.assign({ ids: ['v2', 'v1', 'v3'], i: 1, answers: { 0: { selected: 1 } }, ts: 50 }, x);
+  const un = r => safely(() => R.unfinished(r, bank));
+  const got = un({ 'all|V': kept(), 'all|*': kept({ ids: all, i: 4, ts: 70 }) });
+  ok('each by its chapter, or null for the whole bank: the question it is at, counted from one, of how many, and when it was touched',
+     J(got) === J([{ ch: 'V', i: 2, n: 3, ts: 50 }, { ch: null, i: 5, n: 7, ts: 70 }]), J(got));
+  const opened = [{ i: 0, answers: {} }, { i: 0, answers: { 0: { selected: null, cf: 2 } } }, { i: 0, answers: undefined }].map(x => un({ 'all|V': kept(x) }));
+  ok('a deck only opened, or marked how sure and not answered, is nothing left undone', opened.every(x => J(x) === '[]'), J(opened));
+  ok('its first question answered, or passed by, it is', J(un({ 'all|V': kept({ i: 0 }) })) === J([{ ch: 'V', i: 1, n: 3, ts: 50 }]) && un({ 'all|V': kept({ i: 1, answers: {} }) }).length === 1);
+  const gone = [{ i: 2, answers: { 2: { selected: 0 } } }, { ids: ['v1', 'v2', 'zz'] }, { ids: ['v1', 'v2'] }, { ids: [] }, { i: 9 }].map(x => un({ 'all|V': kept(x) }));
+  ok('one that restore() would not take up is not offered: finished, or of questions the bank has no longer or has more of', gone.every(x => J(x) === '[]'), J(gone));
+  ok('a miss dealt again at the end counts, as the quiz counts it', J(un({ 'all|V': kept({ ids: ['v2', 'v1', 'v3', 'v2'] }) })) === J([{ ch: 'V', i: 2, n: 4, ts: 50 }]));
+  ok('a record with no time is the oldest there is, one under another key is not a deck kept to be resumed, and none are none',
+     J(un({ 'all|V': kept({ ts: undefined }), 'due|V': kept() })) === J([{ ch: 'V', i: 2, n: 3, ts: 0 }]) && J(un({})) === '[]' && J(un(undefined)) === '[]');
+  const r = { 'all|V': kept() }, was = J([r, bank]); un(r);
+  ok('and nothing given is changed', J([r, bank]) === was);
+}
+
 head('moved from the page in E1, part 7l: the deck on screen kept, saved, and cleared');
 {
   const world = (S, keyed = true) => {

@@ -165,7 +165,7 @@ head('a row for every chapter answered, in the bank\'s order');
 head('what the buttons offer');
 {
   const clean = buttonsOf(draw(state({ quizTotal: 4, quizCorrect: 4 })));
-  ok('"Back to Chapters" is first, and goes home', J(clean[0]) === J(['goHome', '[icon arrow-left icon-sm] Back to Chapters']), J(clean[0]));
+  ok('"Back to Home" is first, and goes home', J(clean[0]) === J(['goHome', '[icon arrow-left icon-sm] Back to Home']), J(clean[0]));
   ok('with nothing missed there is that and the restart, and no more', clean.length === 2 && !clean.some(b => /Missed|misses/.test(b[1])), clean.map(b => b[1]).join(' | '));
   const three = buttonsOf(draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a', 'b', 'c']) })));
   ok('with three missed, "Retry Missed (3)" names the retryMissed action', J(three[1]) === J(['retryMissed', '[icon repeat icon-sm] Retry Missed (3)']), J(three[1]));
@@ -236,8 +236,8 @@ head('the page hands over its own state and helpers');
   ok('buildResults() is one line: the state, the chapters, their accents, the four helpers and the quiz\'s name for the session', count(LINE) === 1 && count('function buildResults(') === 1, `${count(LINE)} such line(s), ${count('function buildResults(')} declaration(s)`);
   const slot = page.indexOf('@@SLOT[src:src/app/results.js]@@');
   ok('the module is written into the page once, above that line', slot >= 0 && count('@@SLOT[src:src/app/results.js]@@') === 1 && page.indexOf(LINE) > slot, slot < 0 ? 'no slot' : 'slot at ' + slot);
-  ok('and the screen\'s own words are no longer in the page', count('Cumulative Chapter Performance') === 0 && count('Back to Chapters') === 0 && count('Retry Missed') === 0,
-     ['Cumulative Chapter Performance', 'Back to Chapters', 'Retry Missed'].map(t => count(t)).join(' '));
+  ok('and the screen\'s own words are no longer in the page', count('Cumulative Chapter Performance') === 0 && count('Back to Home') === 0 && count('Retry Missed') === 0,
+     ['Cumulative Chapter Performance', 'Back to Home', 'Retry Missed'].map(t => count(t)).join(' '));
 
   /* Every action the markup can name, over every button it can show. */
   const named = new Set();

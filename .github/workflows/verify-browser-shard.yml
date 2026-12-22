@@ -108,6 +108,9 @@ jobs:
       - if: ${{ !cancelled() && contains(steps.shard.outputs.suites, ',verify-a11y,') }}
         name: every screen passes axe-core's WCAG 2.2 AA and best-practice rules in a light and a dark theme, with nothing allowed through (19 checks)
         run: node tests/verify-a11y.js build/synthetic/systole.html
+      - if: ${{ !cancelled() && contains(steps.shard.outputs.suites, ',verify-homestart,') }}
+        name: Home's one next step starting what it says when tapped and keeping its place clear of the heart, an answer to the question of the day recorded once as the question's own, its explanation opened as it was answered, an option of yesterday's card answering nothing, and Home left open overnight drawn again for the new day (28 checks)
+        run: node tests/verify-homestart.js build/synthetic/systole.html
       - if: ${{ !cancelled() && contains(steps.shard.outputs.suites, ',verify-homepager,') }}
         name: the home screen is three pages a swipe apart (Home, Brain, Labs), the pill follows the finger, the off-screen pages are inert, and the page is kept (114 checks)
         run: node tests/verify-homepager.js build/synthetic/systole.html

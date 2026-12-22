@@ -17,8 +17,9 @@
                    startedCount(), todayISO(), masteryFor(); the pearl's pearlNow(), pearlAll() and
                    pearlLadder(), which its handlers repaint with too; showHello(); buildBrain() and buildLabs(),
                    the page's lines over the two pages below, which draw them with what this one counted;
-                   CH_COLORS, for the Mastery door's chapters; and dailyHtml(), the question of the day's card
-                   (src/app/dailyq.js). The page sets atlasReading from pearlNow() before it draws, and hands it over.
+                   CH_COLORS, for the Mastery door's chapters; dailyHtml(), the question of the day's card
+                   (src/app/dailyq.js); and nextStep(), the step the hero offers, or null (src/core/nextstep.js). The
+                   page sets atlasReading from pearlNow() before it draws, and hands it over.
 
      greet(env)                         the hero's greeting for the hour on the reader's clock (TextKit.greeting)
      helloSeen(env)                     whether the welcome was dismissed on this device. TRUE when the record cannot be read,
@@ -137,8 +138,10 @@
      1. With no pearl to read, what the daily pearl is for and the way to the notes; with one, the pearl
         itself, compact and in words alone (no figure, no emblem): what it is about and its chapter, the
         statement as a ladder, the way to another pearl and to its note; and beside it the question of the day.
-     2. The hero: a greeting, Systole, and the living heart, with the 3D model's place and the menu with
-        chambers and flow, motion and the model's credit.
+     2. The hero: a greeting; for anyone but someone new, the one next step (src/core/nextstep.js), Home's only filled
+        button; and the living heart, with the 3D model's place and the menu with chambers and flow, motion and the
+        model's credit. The step stands above the rhythm's name, which changes as the rhythm does and can take two lines:
+        below it, it moved under the finger.
      3. In the hero, how many questions there are; and, once something is started or answered, how much of the bank is
         started and how many were answered today (docs/ROADMAP.md, D4: for someone new they were two zeros).
      4. For someone new, what Chapters and Apex are.
@@ -158,7 +161,8 @@
         practise it.
 
    The buttons name actions, not inline handlers (docs/ROADMAP.md, E2), which the page's ACTIONS table calls
-   (src/core/actions.js). The Home page's: goRefs, toggleHeroMenu, toggleAtlasMotion, toggleHeroMechanics,
+   (src/core/actions.js). The Home page's: the next step's own (startDue, startDueTop, startChapter, startAll, resumeMock or
+   startPlan, with its data attributes), goRefs, toggleHeroMenu, toggleAtlasMotion, toggleHeroMechanics,
    toggleHeroCredit, pearlNext, pearlToggleAll, pearlOpen and dismissHello; and its two
    doors homeOpen, with the page in data-page, as the Home button at the top of Brain and Labs. The Labs page's: goLab, goEcho, goPractice, goSessions, goStudy, openSearch,
    goStats, goRefs, goMemory and goAnnotations. The Brain page's: brainTap on the brain, startDue, and startChapter
@@ -175,7 +179,7 @@ const FSRS=root.FSRS || (typeof require==='function' && require('../core/fsrs.js
 function homeHtml(S, CHAPTERS, kit){
   const {POOL,TOTAL_Q,atlas3D,atlasPaused,atlasReading,heroCutaway,heroLesion,PHYSIO_LESIONS,ATLAS_IMG,HERO_IMG,
     dueQuestions,startedCount,todayISO,masteryFor,pearlNow,pearlAll,pearlLadder,showHello,buildBrain,buildLabs,buildProgress,greet,e,icon,
-    CH_COLORS,dailyHtml}=kit;
+    CH_COLORS,nextStep,dailyHtml}=kit;
   const p=S.sessionTotal>0?Math.round(S.sessionCorrect/S.sessionTotal*100):0;
   const dueN=dueQuestions().length, seenN=startedCount();
 
@@ -218,6 +222,10 @@ function homeHtml(S, CHAPTERS, kit){
       </div>
     </div>`;
 
+  /* The first day's one filled button is the welcome's Browse chapters. */
+  const next=hello?null:nextStep();
+  const nextHtml=next?`<button type="button" class="hero-next" data-action="${next.action}"${Object.keys(next.data).map(k=>` data-${k}="${e(next.data[k])}"`).join('')}><span><b>${e(next.title)}</b>${next.detail?` <i>${e(next.detail)}</i>`:''}</span>${icon('arrow-right')}</button>`:'';
+
   const pearl = pearlNow();
   const intro = `<section class="atlas-intro" id="atlasIntro"${atlasReading?' hidden':''} aria-labelledby="atlasTitle">
       <div class="atlas-eyebrow">${icon('sun')} <span>Daily pearl</span></div>
@@ -231,19 +239,25 @@ function homeHtml(S, CHAPTERS, kit){
       <div class="atlas-intro-actions"><button class="atlas-primary" data-action="goRefs">Open notes${icon('arrow-right')}</button></div>
     </section>`;
 
+  /* With no pearl (a bank with no notes, as every bank imported in the public app), the question and the introduction. A
+     phone stacks Home in this order, so where there is a next step the hero comes first: after them it was a screen and a
+     half down. An iPad places each by its grid area, whatever the order (home.css, .home-without-pearl). */
+  const aside=pearl?intro:`<div class="home-without-pearl">${dailyHtml()}${intro}</div>`;
+
   return `<div class="home-pages${atlasPaused?' atlas-paused':''}" id="homePages">
     <div class="home-pager" id="homePager" data-action="homePagerScroll">
     <section class="home-page" id="homePage0" role="region" aria-label="Home"><div class="home-page-in">
     <div class="home-wrap anim-fade${atlasReading?' atlas-reading':''}" data-home="${S.homeLayout}">
     ${hello&&!pearl?helloHtml(''):''}
-    ${pearl ? intro : `<div class="home-without-pearl">${dailyHtml()}${intro}</div>`}
-    <div class="hero-live${atlas3D?' atlas-3d':''}">
+    ${next&&!pearl?'':aside}
+    <div class="hero-live${atlas3D?' atlas-3d':''}${next?' hero-next-on':''}">
       ${ATLAS_IMG}
       <div class="hero-orbit" aria-hidden="true"><span></span><span></span></div>
       <canvas id="heroECG" class="hero-ecg" aria-hidden="true"></canvas>
       <div class="hero-inner">
         <div class="hero-greet">${hello?'Welcome':'Welcome back'}</div>
         <div class="hero-h1${greeting.length>14?' hero-h1-long':''}">${e(greeting)}</div>
+        ${nextHtml}
         <div class="hero-rhythm-label" id="heroRhythmLabel">&nbsp;</div>
       </div>
       <div class="hero-heart-plate" id="heroHeart" aria-hidden="true">
@@ -270,6 +284,7 @@ function homeHtml(S, CHAPTERS, kit){
         <button type="button" class="hero-medical-tap" id="medicalPause" data-action="toggleAtlasMotion" aria-label="Pause motion"></button>
       </div>`:''}
     </div>
+    ${next&&!pearl?aside:''}
 
     ${(()=>{ const p=pearl; if(!p) return '';
       /* On an iPad mini upright the two share one card and this switch chooses which is shown (home.css, duoShow in the

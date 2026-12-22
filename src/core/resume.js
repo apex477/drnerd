@@ -5,6 +5,10 @@
      keep(resume, key, entry)   entry written under key IN PLACE, and the oldest touched dropped past MAX
      restore(rec, qs)           the deck rec describes, rebuilt from the pool qs, with where it was and what was
                                 answered; or null, and the caller deals a fresh one
+     unfinished(resume, pool)   the decks put down part-way: [{ ch, i, n, ts }], the chapter (null for the whole bank), the
+                                question it is at, of how many, and when it was last touched. Only a deck restore() would
+                                take up from this pool, so what is said of it is what starting it gives; and not one only
+                                opened, which is kept (question one is a place too) but is nothing left undone
      MAX                        how many decks are kept
 
    ONLY PRACTICE DECKS HAVE A KEY. Returning null is how the page's three functions all decline at once: a mode with
@@ -76,6 +80,17 @@ function restore(rec,qs){
   return {deck,i,answers,correct:rec.correct|0,total:rec.total|0};
 }
 
+function unfinished(resume,pool){
+  const out=[];
+  Object.keys(resume||{}).forEach(k=>{
+    if(k.indexOf('all|')!==0) return;
+    const ch=k==='all|*'?null:k.slice(4), at=restore(resume[k],ch===null?pool:pool.filter(q=>q.ch===ch));
+    if(!at) return;
+    if(at.i>0||Object.keys(at.answers).some(i=>at.answers[i]&&at.answers[i].selected!=null)) out.push({ch,i:at.i+1,n:at.deck.length,ts:resume[k].ts||0});
+  });
+  return out;
+}
+
 /* Moved from the page in E1, part 7l, each as it stood (undoing the renames gives back the shell's text exactly, and
    Resume.keep for keep), handed RESUME_ENV: the deck on screen kept, kept and saved, and a kept deck cleared. */
 function recordResume(env){
@@ -96,6 +111,6 @@ function clearResume(ch,mode,env){
   return true;
 }
 
-root.Resume = { key, keep, restore, MAX, recordResume, saveResume, clearResume };
+root.Resume = { key, keep, restore, unfinished, MAX, recordResume, saveResume, clearResume };
 
 })(typeof window !== 'undefined' ? window : this);

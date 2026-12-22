@@ -742,6 +742,7 @@ function fsrsPreview(card,rating,id){ return FSRS.update(card,rating,todayISO(),
 function dueQuestions(){ return ReviewQueue.due(POOL,S.srs,todayISO(),S.examDate); }
 function newQuestionsForReview(limit){ return ReviewQueue.fresh(POOL,S.srs,limit); }
 function reviewQueue(target){ return ReviewQueue.queue(POOL,S.srs,todayISO(),target,S.examDate); }
+function dueTop(n){ return ReviewQueue.top(POOL,S.srs,todayISO(),n,S.examDate); }
 /* docs/ROADMAP.md, S6. A review session as it is asked, from the questions it is to hold (the queue, or every card
    due): shuffled, then, for a question on one side of a
    confusion Apex has noted (a gap memory naming two things), a question on the other side straight after it, up to
@@ -1101,10 +1102,10 @@ function openQuestionFigures(qid,i,ev,trigger){ return FigViewer.openQuestion(qi
    whole bank's place, overwrote it with its own at the first answer, and deleted it when it finished. */
 /* The ways into a question and back over it are src/app/quiz.js's (E1, part 7m): a deck of the questions picked, one question
    by id, the answer restored, the time it was shown, and the deck started again, handed QUIZ_WAY_ENV. */
-const QUIZ_WAY_ENV={S:()=>S,ALL_Q:()=>ALL_Q,render:()=>render(),toTop:()=>toTop(),markShown:()=>markShown(),startAdhocQuiz:(qs,ch)=>startAdhocQuiz(qs,ch),
+const QUIZ_WAY_ENV={S:()=>S,ALL_Q:()=>ALL_Q,render:()=>render(),toTop:()=>toTop(),markShown:()=>markShown(),startAdhocQuiz:(qs,ch,picked)=>startAdhocQuiz(qs,ch,picked),
   get closePeek(){ return typeof closePeek==='function'?closePeek:undefined; },clearResume:(ch,mode)=>clearResume(ch,mode),startQuiz:(ch,mode)=>startQuiz(ch,mode)};
-function startAdhocQuiz(qs,ch){ QuizScreen.startAdhocQuiz(qs,ch,QUIZ_WAY_ENV); }
-function jumpTo(id){ QuizScreen.jumpTo(id,QUIZ_WAY_ENV); }
+function startAdhocQuiz(qs,ch,picked){ QuizScreen.startAdhocQuiz(qs,ch,QUIZ_WAY_ENV,picked); }
+function jumpTo(id,picked){ QuizScreen.jumpTo(id,QUIZ_WAY_ENV,picked); }
 
 /* ── the reference library screen ─────────────────────────────────────────── */
 let refEditing=null, refViewing=null;
@@ -1816,8 +1817,8 @@ const APEX_CHAT_ENV={APEX_SHARING:()=>APEX_SHARING,AI:()=>AI,AI_CFG:()=>AI_CFG,A
   get apexFigsOpen(){ return apexFigsOpen; },set apexFigsOpen(v){ apexFigsOpen=v; },
   apexAway:()=>apexAway(),apexHosted:()=>apexHosted(),apexReady:()=>apexReady(),apexSetState:s=>apexSetState(s),apexTrim:h=>apexTrim(h),
   aiSettings:()=>aiSettings(),askApex:p=>askApex(p),buildAI:()=>buildAI(),chatFor:q=>chatFor(q),cur:()=>cur(),fire:(t,x)=>fire(t,x),
-  jumpTo:id=>jumpTo(id),refFenceRoll:()=>refFenceRoll(),retrievedContext:(t,q)=>retrievedContext(t,q),saveJSON:(k,v)=>saveJSON(k,v),
-  showSigninBar:()=>showSigninBar(),shuf:a=>shuf(a),startAdhocQuiz:(qs,c)=>startAdhocQuiz(qs,c),startPlan:m=>startPlan(m),startQuiz:(c,m)=>startQuiz(c,m),
+  jumpTo:(id,picked)=>jumpTo(id,picked),refFenceRoll:()=>refFenceRoll(),retrievedContext:(t,q)=>retrievedContext(t,q),saveJSON:(k,v)=>saveJSON(k,v),
+  showSigninBar:()=>showSigninBar(),shuf:a=>shuf(a),startAdhocQuiz:(qs,c,picked)=>startAdhocQuiz(qs,c,picked),startPlan:m=>startPlan(m),startQuiz:(c,m)=>startQuiz(c,m),
   streamReply:(q,h,x,o)=>streamReply(q,h,x,o),toast:m=>toast(m),toggleAI:()=>toggleAI()};
 /* ═══════════ how much of a thread rides on a request ═══════════
    The window a request carries (apexWire) and the ceiling on what is kept
@@ -1974,7 +1975,7 @@ const APEX_BUILD_ENV={S:()=>S,Apex:()=>typeof Apex==='undefined'?undefined:Apex,
   apexAtBottom:el=>apexAtBottom(el),apexAway:()=>apexAway(),apexHosted:()=>apexHosted(),apexIsFull:()=>apexIsFull(),apexKit:()=>apexKit(),
   apexOpensFull:()=>apexOpensFull(),apexPanelRestore:st=>apexPanelRestore(st),apexPanelState:()=>apexPanelState(),apexPutPanel:(w,h)=>apexPutPanel(w,h),
   apexSessionHtml:()=>apexSessionHtml(),bindChat:q=>bindChat(q),bindSetup:()=>bindSetup(),buildAI:()=>buildAI(),chatFor:q=>chatFor(q),cur:()=>cur(),
-  dueQuestions:()=>dueQuestions(),goNoteSearch:()=>goNoteSearch(),goStats:()=>goStats(),jumpTo:id=>jumpTo(id),mountApexAvatar:()=>mountApexAvatar(),openSearch:()=>openSearch(),
+  dueQuestions:()=>dueQuestions(),goNoteSearch:()=>goNoteSearch(),goStats:()=>goStats(),jumpTo:(id,picked)=>jumpTo(id,picked),mountApexAvatar:()=>mountApexAvatar(),openSearch:()=>openSearch(),
   peekQuestion:id=>peekQuestion(id),refFiguresForHits:(h,c)=>refFiguresForHits(h,c),startQuiz:(c,m)=>startQuiz(c,m),syncHomeMotion:()=>syncHomeMotion(),
   toggleApexFull:()=>toggleApexFull()};
 
@@ -2044,7 +2045,7 @@ const sharedStale={progress:false,refs:false};
 @@SLOT[src:src/app/shared.js]@@
 Store.onLogConflict(Shared.warnLog);
 const SHARED_ENV={get S(){ return S; },get sharedStale(){ return sharedStale; },get SEEN(){ return SEEN; },KEY,REF_KEY,get refEditing(){ return refEditing; },
-  adoptProgress:t=>adoptProgress(t),adoptRefs:t=>adoptRefs(t),render:()=>render(),paintFlag:on=>paintFlag(on),refDrafted:()=>refDrafted(),
+  adoptProgress:t=>adoptProgress(t),adoptRefs:t=>adoptRefs(t),render:()=>render(),paintFlag:on=>paintFlag(on),todayISO:()=>todayISO(),refDrafted:()=>refDrafted(),
   fieldFocused:()=>fieldFocused(),drawShared:()=>drawShared(),showShared:w=>showShared(w),takeShared:(k,t)=>takeShared(k,t)};
 function refDrafted(){ return Shared.refDrafted(); }
 function fieldFocused(){ return Shared.fieldFocused(); }
@@ -2058,6 +2059,7 @@ window.addEventListener('pageshow',catchUpShared);
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState!=='visible') return;
   catchUpShared();
+  Shared.newDay(SHARED_ENV);
   if(sharedStale.progress||sharedStale.refs) drawShared();
 });
 
@@ -2438,6 +2440,8 @@ const ACTIONS={
   /* the Study screen (src/app/study.js): a chapter's story and tile are startChapter above, the missed card retryMissed;
      a plan chip and a topic run carry their number, read back as the number the handlers were given */
   startDue:()=>startQuiz(null,'due'),
+  /* of a long backlog, the part Home's next step deals (src/core/nextstep.js), how many in data-n */
+  startDueTop:el=>startQuiz(null,'due',dueTop(Number(el.dataset.n))),
   startFlagged:()=>startQuiz(null,'flagged'),
   startAll:()=>startQuiz(null),
   startPlan:el=>startPlan(Number(el.dataset.plan)),
@@ -2461,9 +2465,9 @@ const ACTIONS={
   pearlNext:()=>pearlNext(),
   pearlToggleAll:()=>pearlToggleAll(),
   pearlOpen:()=>pearlOpen(),
-  /* the question of the day (src/app/dailyq.js): an option, with its place in data-opt (data-idx is the question screen's, which its own listener answers); Another; the question in a deck;
-     and Apex on it */
-  dailyAnswer:el=>dailyAnswer(Number(el.dataset.opt)),
+  /* the question of the day (src/app/dailyq.js): an option, with its place in data-opt (data-idx is the question screen's, which its own listener answers)
+     and the question it belongs to in data-qid; Another; and the question opened as it was answered */
+  dailyAnswer:el=>dailyAnswer(Number(el.dataset.opt),el.dataset.qid),
   dailyAnother:()=>dailyAnother(),
   dailyOpen:()=>dailyOpen(),
   /* the iPad mini's switch between the pearl and the question (src/app/home.js) */
@@ -2727,7 +2731,7 @@ let lastView='';
    suites read and rewrite: verify-failsafe starts lastScreen elsewhere), and each function it calls, under its own name,
    as an arrow into the page's function, so a suite that swaps one (verify-quietquiz's settleEntrances) reaches the draw.
    applyDisplaySettings is lent under display, the key every screen's ENV gives it (docs/ARCHITECTURE.md, part 4). */
-const RENDER_ENV={doc:()=>document,win:()=>window,raf:f=>requestAnimationFrame(f),state:()=>S,
+const RENDER_ENV={doc:()=>document,win:()=>window,raf:f=>requestAnimationFrame(f),state:()=>S,todayISO:()=>todayISO(),
   get lastScreen(){ return lastScreen; },set lastScreen(v){ lastScreen=v; },get lastView(){ return lastView; },set lastView(v){ lastView=v; },
   get figCache(){ return figCache; },set figCache(v){ figCache=v; },get offlineJob(){ return offlineJob; },
   renderNow:()=>renderNow(),showCrashScreen:err=>showCrashScreen(err),renderQ:()=>renderQ(),buildNav:()=>buildNav(),gnavSync:()=>gnavSync(),
@@ -2773,6 +2777,7 @@ function gnavSync(){ GNav.gnavSync(GNAV_ENV); }
 function gnavGo(k){ GNav.gnavGo(k,GNAV_ENV); }
 if(typeof window!=='undefined'&&window.addEventListener) window.addEventListener('resize',()=>requestAnimationFrame(gnavSync));
 function buildNav(){ return GNav.buildNav(GNAV_ENV); }
+function paintBar(){ GNav.paintBar(GNAV_ENV); }
 
 let heroMon=null, heroHeart3d=null, heroHeart3dCanvas=null, heroRotateTimer=null, heroCurrentKind=null, heroCutaway=false;
 /* docs/ROADMAP.md, S8. The lesion the Home heart shows, from the cycle panel's list, remembered: its chambers, squeeze
@@ -2927,6 +2932,11 @@ function offlinePaint(){ StatsScreen.paintFigures(document,OFFLINE_ENV); }
 function helloSeen(){ return HomeScreen.helloSeen(HOME_ENV); }
 function showHello(){ return HomeScreen.showHello(HOME_ENV); }
 function dismissHello(){ return HomeScreen.dismissHello(HOME_PAGE_ENV); }
+/* The one next step Home offers is src/core/nextstep.js's rule, handed what it asks of the page. */
+@@SLOT[src:src/core/nextstep.js]@@
+const NEXT_ENV={S:()=>S,unfinished:()=>Resume.unfinished(S.resume,POOL),due:()=>dueQuestions().length,fresh:n=>newQuestionsForReview(n).length,
+  plan:m=>planNow(m).items.length,name:ch=>CH_SHORT[ch]||ch,time:()=>Date.now()};
+function nextStep(){ return NextStep.now(NEXT_ENV); }
 /* The home screen is src/app/home.js: its markup, and buildHome() itself, which decides first whether there is a pearl to
    read and then draws. What Home and the pearl's handlers write, whether there is a pearl to read, the pearl up and the
    one Home picked, is HOME_STATE, made by the module; atlasReading, pearlCurrent and pearlPicked stay, each a view of one
@@ -2948,7 +2958,7 @@ const HOME_ENV={state:()=>S,log:()=>typeof LOG!=='undefined'?LOG:undefined,stora
     ATLAS_IMG:'<img class="atlas-anatomy" data-atlas-heart="img" src="data:image/webp;base64,@@SLOT[asset:assets/atlas-heart/heart.webp]@@" alt="Illustrative anterior view of the heart" decoding="async">',
     HERO_IMG:'<img data-hero-heart="img" src="data:image/webp;base64,@@SLOT[asset:assets/hero-heart/heart.webp]@@" alt="" loading="eager" decoding="async">',
     dueQuestions,startedCount,todayISO,masteryFor,pearlNow,pearlAll,pearlLadder,showHello,buildBrain,buildLabs,buildProgress:()=>buildStats(true),greet,e,icon,
-    CH_COLORS,dailyHtml})};
+    CH_COLORS,nextStep,dailyHtml})};
 function buildHome(){ return HomeScreen.home(HOME_STATE,HOME_ENV); }
 /* ═══════════ The question of the day ═══════════
    One question a day on Home, answered on its card: src/app/dailyq.js. The page keeps the record (accsap12.dailyq,
@@ -2966,9 +2976,10 @@ function dailyHtml(){
    getter, and an arrow into each page name called. The page keeps each name as one line. */
 const DAILYQ_ENV={get dailyRec(){ return dailyRec; },set dailyRec(v){ dailyRec=v; },get duoView(){ return duoView; },set duoView(v){ duoView=v; },
   get DAILYQ_KEY(){ return DAILYQ_KEY; },dailyNow:()=>dailyNow(),todayISO:()=>todayISO(),saveJSON:(k,v)=>saveJSON(k,v),
-  dailyPaint:()=>dailyPaint(),dailyHtml:()=>dailyHtml(),dailyList:()=>dailyList(),jumpTo:id=>jumpTo(id)};
+  dailyPaint:()=>dailyPaint(),dailyHtml:()=>dailyHtml(),dailyList:()=>dailyList(),jumpTo:(id,picked)=>jumpTo(id,picked),
+  record:(q,ok,mode,extra)=>recordAnswer(q,ok,mode,extra),seed:(q,ok,cf,mode)=>seedFirstCard(q,ok,cf,mode),save:()=>save(),bar:()=>paintBar()};
 function dailyPaint(){ return DailyQ.paint(DAILYQ_ENV); }
-function dailyAnswer(idx){ return DailyQ.choose(idx,DAILYQ_ENV); }
+function dailyAnswer(idx,qid){ return DailyQ.choose(idx,qid,DAILYQ_ENV); }
 function dailyAnother(){ return DailyQ.swap(DAILYQ_ENV); }
 /* Which of the two the iPad mini's shared card shows: 'p' the pearl, 'q' the question (or the first day's welcome). Kept
    across Home's redraws; on other screens the switch is not drawn and both are shown, whatever it holds. */

@@ -287,6 +287,10 @@ Open the existing repository in Claude Code or Codex and use this prompt:
 > buttons. `src/app/gnav.js` and `app/css/gnav.css` say where it shows; `tests/verify-gnav-pure.js` and
 > `tests/verify-homepager.js` hold it.
 >
+> *Since S11 (December 2026, [ROADMAP-NOTES.md](ROADMAP-NOTES.md)):* the hero carries one button under its greeting, the
+> next step (`src/core/nextstep.js`), Home's only filled one. It is not the session strip: no counts of its own, no meter.
+> `tests/verify-homestart.js` holds it clear of the heart and of the words.
+>
 > Run affected Home, homepager, pearl, typography, accessibility and theme
 > checks in Chromium and WebKit. Follow the repository's negative-test evidence
 > requirements. Use synthetic content for public checks. Locate and hash the

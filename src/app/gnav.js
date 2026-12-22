@@ -159,5 +159,12 @@ function buildNav(env){
   </nav>`;
 }
 
-root.GNav = { ITEMS, gnavActive, gnavShown, gnavHtml, gnavSync, gnavGo, buildNav };
+/* The bar alone, drawn again for a change made in place on the screen under it: the question of the day answered on Home
+   counts in the session's score, which the bar shows. */
+function paintBar(env){
+  const bar=document.getElementById('navbar'); if(!bar) return;
+  bar.innerHTML=buildNav(env); gnavSync(env);
+}
+
+root.GNav = { ITEMS, gnavActive, gnavShown, gnavHtml, gnavSync, gnavGo, buildNav, paintBar };
 })(typeof window !== 'undefined' ? window : this);

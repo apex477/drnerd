@@ -168,6 +168,10 @@ A question card carries its chapter's hue on its leading edge.
 Firm and plain. One primary per screen, filled in action blue; the rest are card-coloured with a border. A press scales down
 slightly. Keyboard focus draws one accent ring.
 
+### The next step
+Home's one filled button, under the greeting: what to do now, in words, with what it holds or what follows on a second
+line. It keeps its place whatever changes below it, and stands clear of the heart. On a phone it takes the width.
+
 ### Options
 Full-width rows with a letter badge. After answering, the right one and the chosen one say so in words as well as colour.
 

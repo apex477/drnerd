@@ -21,6 +21,7 @@
  *   - onStorage(e,env): only this window's localStorage and the two keys; what is stored now is taken, not the event's
  *     value; a read that throws takes nothing;
  *   - catchUp(env): both keys read again and taken in order; a read that throws stops it;
+ *   - newDay(env): the record marked stale when the screen was drawn on another day, and only then;
  *   - the page: seven one-line names; the slot once, then SHARED_ENV, both above the three listeners; SHARED_ENV, read from
  *     the page and run, reaches the page's state and functions, and gives exactly what the module asks; sharedStale stays
  *     the page's, and none of the old bodies is left.
@@ -43,10 +44,10 @@ const J = x => JSON.stringify(x);
 /* A part that throws is a FAIL of its own, counted, and the parts after it still run. */
 const section = (t, fn) => { console.log('\n' + t); try { fn(); } catch (err) { ok('the part ran to its end', false, String(err && err.message)); } };
 
-function world({ fields = {}, active = null, hidden = false, store = {}, throwing = false } = {}) {
+function world({ fields = {}, active = null, hidden = false, store = {}, throwing = false, day } = {}) {
   const els = {};
   for (const [id, v] of Object.entries(fields)) els[id] = { id, value: v };
-  const app = { contains: el => !!el && el.inApp === true };
+  const app = { contains: el => !!el && el.inApp === true, dataset: day === undefined ? {} : { day } };
   els.app = app;
   const reads = [];
   const localStorage = { getItem: k => { reads.push(k); if (throwing) throw new Error('denied'); return k in store ? store[k] : null; } };
@@ -67,7 +68,7 @@ function envOf(o = {}) {
     adoptProgress: t => { log.push('adoptProgress ' + t); return o.adopt !== false; },
     adoptRefs: t => { log.push('adoptRefs ' + t); return o.adoptRefs !== false; },
     render: () => log.push('render'), paintFlag: on => log.push('paintFlag ' + on),
-    refDrafted: () => { log.push('refDrafted'); return !!o.drafted; }, fieldFocused: () => !!o.focused,
+    refDrafted: () => { log.push('refDrafted'); return !!o.drafted; }, fieldFocused: () => !!o.focused, todayISO: () => '2026-12-23',
     drawShared: () => log.push('drawShared'), showShared: w => log.push('showShared ' + w), takeShared: (k, t) => log.push('take ' + k + ' ' + t),
   };
   return { env, log };
@@ -145,6 +146,13 @@ section('onStorage(e,env) and catchUp(env): what is stored now', () => {
   ok('a read that throws stops it', J(e2.log) === '[]' && J(tw2.reads) === J(['k']), J(tw2.reads));
 });
 
+section('newDay(env): a screen drawn on another day is stale', () => {
+  const run = day => { const { env, log } = envOf(); world({ day }).M.newDay(env); return J([env.sharedStale, log]); };
+  ok('drawn yesterday, or on any other day, the record is marked stale, and nothing is drawn here',
+     run('2026-12-22') === J([{ progress: true, refs: false }, []]) && run('2026-12-24') === J([{ progress: true, refs: false }, []]), run('2026-12-22'));
+  ok('drawn today, or never drawn, nothing is', run('2026-12-23') === J([{ progress: false, refs: false }, []]) && run(undefined) === J([{ progress: false, refs: false }, []]), run('2026-12-23'));
+});
+
 section('the page: seven one-line names, the slot above the listeners, SHARED_ENV', () => {
   const page = blankComments(read('app/systole.html'));
   const count = t => page.split(t).length - 1;
@@ -155,7 +163,7 @@ section('the page: seven one-line names, the slot above the listeners, SHARED_EN
   ok('each name is one line into the module, declared once', LINES.every(l => count(l) === 1) && LINES.every(l => count(l.slice(0, l.indexOf('(') + 1)) === 1), LINES.map(count).join(' '));
   const SLOT = '@@SLOT[src:src/app/shared.js]@@', ENV = 'const SHARED_ENV=';
   const at = t => page.indexOf(t);
-  const listeners = ["window.addEventListener('storage',onProgressStorage);", "window.addEventListener('pageshow',catchUpShared);", "document.addEventListener('visibilitychange',()=>{\n  if(document.visibilityState!=='visible') return;\n  catchUpShared();"];
+  const listeners = ["window.addEventListener('storage',onProgressStorage);", "window.addEventListener('pageshow',catchUpShared);", "document.addEventListener('visibilitychange',()=>{\n  if(document.visibilityState!=='visible') return;\n  catchUpShared();\n  Shared.newDay(SHARED_ENV);\n  if(sharedStale.progress||sharedStale.refs) drawShared();"];
   ok('the slot once, then SHARED_ENV, both above the three listeners, which the page keeps',
      count(SLOT) === 1 && count(ENV) === 1 && at(SLOT) < at(ENV) && listeners.every(l => count(l) === 1 && at(l) > at(ENV)), J([at(SLOT), at(ENV)].concat(listeners.map(at))));
   const envText = (page.match(/const SHARED_ENV=\{[\s\S]*?\};\n/) || [''])[0];
@@ -163,15 +171,15 @@ section('the page: seven one-line names, the slot above the listeners, SHARED_EN
   vm.createContext(c);
   const ran = (() => { try {
     vm.runInContext(`var S={screen:'s'}, sharedStale={progress:true}, SEEN={k:'seen'}, KEY='k', REF_KEY='r', refEditing='n';
-      ${['adoptProgress', 'adoptRefs', 'render', 'paintFlag', 'refDrafted', 'fieldFocused', 'drawShared', 'showShared', 'takeShared']
+      ${['adoptProgress', 'adoptRefs', 'render', 'paintFlag', 'todayISO', 'refDrafted', 'fieldFocused', 'drawShared', 'showShared', 'takeShared']
         .map(n => `function ${n}(...a){ log.push(['${n}'].concat(a)); return '${n}'; }`).join('\n')}
       ${envText.replace(/^const /, 'var ')}
       var got=[SHARED_ENV.S.screen, SHARED_ENV.sharedStale.progress, SHARED_ENV.SEEN.k, SHARED_ENV.KEY, SHARED_ENV.REF_KEY, SHARED_ENV.refEditing];
       refEditing='m'; got.push(SHARED_ENV.refEditing);
-      ['adoptProgress','adoptRefs','render','paintFlag','refDrafted','fieldFocused','drawShared','showShared','takeShared'].forEach(n=>got.push(SHARED_ENV[n](1,2)));`, c);
+      ['adoptProgress','adoptRefs','render','paintFlag','todayISO','refDrafted','fieldFocused','drawShared','showShared','takeShared'].forEach(n=>got.push(SHARED_ENV[n](1,2)));`, c);
     return J([vm.runInContext('got', c), c.log]); } catch (err) { return 'THREW ' + err.message; } })();
-  const want = J([['s', true, 'seen', 'k', 'r', 'n', 'm', 'adoptProgress', 'adoptRefs', 'render', 'paintFlag', 'refDrafted', 'fieldFocused', 'drawShared', 'showShared', 'takeShared'],
-    [['adoptProgress', 1], ['adoptRefs', 1], ['render'], ['paintFlag', 1], ['refDrafted'], ['fieldFocused'], ['drawShared'], ['showShared', 1], ['takeShared', 1, 2]]]);
+  const want = J([['s', true, 'seen', 'k', 'r', 'n', 'm', 'adoptProgress', 'adoptRefs', 'render', 'paintFlag', 'todayISO', 'refDrafted', 'fieldFocused', 'drawShared', 'showShared', 'takeShared'],
+    [['adoptProgress', 1], ['adoptRefs', 1], ['render'], ['paintFlag', 1], ['todayISO'], ['refDrafted'], ['fieldFocused'], ['drawShared'], ['showShared', 1], ['takeShared', 1, 2]]]);
   ok('SHARED_ENV, read from the page and run, reads the page\'s state as it is now and reaches each of its functions by name', ran === want, ran);
   const mod = blankComments(MODULE);
   const asked = [...new Set([...mod.matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
