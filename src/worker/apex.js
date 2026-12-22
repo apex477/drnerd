@@ -532,17 +532,27 @@ const checkAccess = accessVerifier(url => fetch(url));
 
 /* The daily table is made once per binding in an isolate, as the rate table is, not on every generation. */
 const dailyReady = new WeakMap();
-/* ONE ROW PER IDENTITY, rewritten when its UTC day passes and never removed here. How long a row may stay is the
-   owner's decision (roadmap T07) and is not made in this file: DAILY_SWEEP is the statement a sweep would run, given
-   the first day to keep, and nothing here runs it. scripts/daily-retention.js holds the experiment and
-   tests/verify-dailyretention-pure.js runs these statements, by dailyStatements(), against local SQLite. */
+/* ONE ROW PER IDENTITY (the email, or the address where there is none), rewritten when its UTC day passes, and removed
+   once it is older than DAILY_KEEP_DAYS: today and the six days before it, the owner's choice (roadmap T07). Only
+   today's row is read, so a sweep cannot give anyone their allowance back. tests/verify-dailyretention-pure.js runs
+   these statements, by dailyStatements(), against local SQLite; scripts/daily-retention.js tries other lengths. */
+const DAILY_KEEP_DAYS = 7;
 const DAILY_TABLE = 'CREATE TABLE IF NOT EXISTS apex_daily (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)';
 const DAILY_COUNT = 'INSERT INTO apex_daily (who, day, n) VALUES (?1, ?2, 1) ' +
   'ON CONFLICT(who) DO UPDATE SET day = excluded.day, n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END ' +
   'WHERE day < excluded.day OR (day = excluded.day AND n < ?3) RETURNING n';
 const DAILY_SWEEP = 'DELETE FROM apex_daily WHERE day < ?1';
 export function dailyStatements() {
-  return { table: DAILY_TABLE, count: DAILY_COUNT, sweep: DAILY_SWEEP };
+  return { table: DAILY_TABLE, count: DAILY_COUNT, sweep: DAILY_SWEEP, keepDays: DAILY_KEEP_DAYS };
+}
+/* Once a UTC day for a binding in an isolate, after a request is counted. A failure is no reason to refuse that
+   request: it is forgotten, and the next one tries again. */
+const dailySwept = new WeakMap();
+async function sweepDaily(db, day) {
+  if (dailySwept.get(db) === day) return;
+  dailySwept.set(db, day);
+  try { await db.prepare(DAILY_SWEEP).bind(day - DAILY_KEEP_DAYS + 1).run(); }
+  catch (_) { dailySwept.delete(db); }
 }
 
 export async function handleApex(request, env, fetchImpl, verifyAccess) {
@@ -727,6 +737,7 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
       await dailyReady.get(db);
       const row = await db.prepare(DAILY_COUNT)
         .bind(identity ? identity.trim().toLowerCase() : 'ip:' + who, day, limit).first();
+      await sweepDaily(db, day);
       if (!row) return fail(429, DAILY_CAP);
     } catch (_) { return fail(503, COUNTER_DOWN); }
   }

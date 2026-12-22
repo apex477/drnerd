@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * How long the Worker's daily counter keeps a row: an experiment, with the interval left to the owner (roadmap T07).
+ * How long the Worker's daily counter keeps a row: a dry run for any length (roadmap T07).
  *
  *   node scripts/daily-retention.js --keep-days <whole days>     # a dry simulation on invented rows; no database is touched
  *
- * apex_daily (src/worker/apex.js) holds one row per identity and rewrites it when its UTC day passes. Nothing removes
- * a row, so an identity that stops calling is kept for good. A sweep would remove the rows dated before the first day
- * it keeps. That day is cutoff(today, keepDays): today when one day is kept, and keepDays - 1 days earlier in general.
+ * apex_daily (src/worker/apex.js) holds one row per identity and rewrites it when its UTC day passes. The Worker removes
+ * the rows dated before the first day it keeps, once a UTC day, and keeps DAILY_KEEP_DAYS, the owner's choice.
+ * That day is cutoff(today, keepDays): today when one day is kept, and keepDays - 1 days earlier in general.
  * A row for today, or dated ahead by another isolate's clock, is never before the cutoff, so a sweep cannot reset an
  * allowance that is still running; a removed identity starts again at one, exactly as its next day would have.
  *
  * NO RETENTION IS CHOSEN HERE. keepDays is required, a positive whole number, and anything else is refused rather
- * than replaced; nothing in the Worker calls this, and no D1 database or migration is touched. The sweep reports how
+ * than replaced; the Worker does not call this file, and it touches no D1 database. The sweep reports how
  * many rows it removed and whether it finished, never an identity or an error's text.
  */
 
@@ -65,6 +65,6 @@ if (require.main === module) {
     const left = sql.prepare('SELECT day FROM apex_daily').all().map(x => today - x.day).sort((x, y) => x - y);
     console.log('Keeping ' + asked + ' UTC day(s): the first day kept is ' + (asked - 1) + ' day(s) ago.');
     console.log('Invented rows aged ' + ages.join(', ') + ' days (-1 is a clock ahead): removed ' + r.removed + ', kept ages ' + left.join(', ') + '.');
-    console.log('Nothing in the Worker runs this; no retention is set.');
+    console.log('A dry run: the Worker keeps ' + S.keepDays + '.');
   })();
 }

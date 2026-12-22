@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 /**
- * The daily counter's retention, as an experiment with the interval left open (roadmap T07).
+ * The daily counter keeps seven UTC days, the owner's choice (December 2026, roadmap T07).
  *
  *   node tests/verify-dailyretention-pure.js
  *
  * apex_daily (src/worker/apex.js) keeps one row per identity: an email, or "ip:" and an address. The row is rewritten
- * when its day passes, never removed, so an identity that stops calling stays in the table for good. apex_rate has
- * its minute sweep; the daily table has none. How long a row may stay is the owner's decision and is not made here:
- * scripts/daily-retention.js sweeps only with a retention in whole UTC days that it is given, and has no default,
- * and nothing in the Worker calls it.
+ * when its day passes, and an identity that stops calling is removed once its row is older than the days kept. The
+ * Worker sweeps once a UTC day per binding, after a request is counted. scripts/daily-retention.js runs the same
+ * statement for any retention it is given, and has no default of its own.
  *
  * WHAT IT RUNS. The Worker's own statements (dailyStatements() in src/worker/apex.js, the ones handleApex runs), on
- * local SQLite in memory, for several retentions: the experiment's parameter, not a choice. And handleApex itself,
+ * local SQLite in memory, for several retentions, the Worker's among them. And handleApex itself,
  * counting against the same database, so a sweep is shown never to reset an allowance it should not.
  *
  * WHAT IT HOLDS THE SWEEP TO, for every retention tried:
@@ -71,7 +70,7 @@ const rows = db => db.sql.prepare('SELECT who, day, n FROM apex_daily ORDER BY w
   if (!S || !R) { ok('scripts/daily-retention.js exists and exports a sweep', !!R && typeof R.sweep === 'function'); console.log(`\n${passed} passed, ${failed} failed`); process.exit(1); }
   const src = require('fs').readFileSync(path.resolve(__dirname, '..', 'src', 'worker', 'apex.js'), 'utf8');
   ok('handleApex runs those same statements, not copies', src.includes('db.prepare(DAILY_TABLE)') && src.includes('db.prepare(DAILY_COUNT)'));
-  ok('and the Worker never runs the sweep: retention is not decided', !/prepare\(DAILY_SWEEP\)/.test(src) && !/apex_daily WHERE day </.test(src.replace(S.sweep, '')));
+  ok('and the Worker keeps seven days, by the sweep it hands out', S.keepDays === 7 && RETENTIONS.includes(S.keepDays) && src.includes('db.prepare(DAILY_SWEEP)'), String(S.keepDays));
 
   const fresh = async () => { const db = d1(); await db.prepare(S.table).run(); return db; };
   const count = (db, who, day, limit) => db.prepare(S.count).bind(who, day, limit).first();
@@ -165,6 +164,36 @@ const rows = db => db.sql.prepare('SELECT who, day, n FROM apex_daily ORDER BY w
     db.faults.push({ re: /^INSERT INTO apex_daily/, once: false });
     const down = await ask();
     ok('a counter that fails refuses, and never opens: 503, no provider call', down.status === 503 && calls.length === 2, String(down.status));
+  }
+
+  head('the Worker\'s own sweep');
+  {
+    const db = await fresh(), asked = [];
+    const prepare = db.prepare; db.prepare = q => { if (/^DELETE FROM apex_daily/.test(q)) asked.push(q); return prepare(q); };
+    const env = { GEMINI_API_KEY: 'test-key-not-real', APEX_ALLOW_UNAUTHENTICATED: 'yes', APEX_DAILY_LIMIT: '3', APEX_DB: db, APEX_RPM: '0' };
+    const ask = ip => apex.handleApex(new Request('https://systole.test/api/apex/gemini/generate?model=gemini-3-flash-preview', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: 'invented' }] }, generationConfig: { maxOutputTokens: 200 },
+        contents: [{ role: 'user', parts: [{ text: 'invented' }] }] }) }), env, async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
+    const put = (who, day, n) => db.sql.prepare('INSERT INTO apex_daily (who, day, n) VALUES (?, ?, ?)').run(who, day, n);
+    const has = who => rows(db).some(r => r.who === who);
+    const now = Date.now, noon = 20450 * DAY + DAY / 2;
+    let at = noon; Date.now = () => at;
+    try {
+      put('sixth', 20444, 2); put('seventh', 20443, 2); put('ahead', 20451, 3);
+      db.faults.push({ re: /^DELETE FROM apex_daily/, once: true });
+      const first = await ask('192.0.2.1');
+      ok('a sweep that fails does not refuse the request it follows, and removes nothing', first.status === 200 && has('seventh') && asked.length === 1, first.status + ', asked ' + asked.length);
+      const second = await ask('192.0.2.1');
+      ok('the next request tries again: today and the six days before it stay, the seventh day back goes, and a row dated ahead stays',
+         second.status === 200 && has('sixth') && !has('seventh') && has('ahead') && asked.length === 2, J(rows(db).map(r => r.who)));
+      const third = await ask('192.0.2.1'), fourth = await ask('192.0.2.1');
+      ok('the allowance is counted through both, and still refuses at its limit', third.status === 200 && fourth.status === 429, [third.status, fourth.status].join());
+      ok('once swept, not again that day', asked.length === 2, String(asked.length));
+      at = noon + DAY;
+      const next = await ask('192.0.2.2');
+      ok('and once more the next UTC day, which the row then past its seven days leaves by', next.status === 200 && asked.length === 3 && !has('sixth') && has('ip:192.0.2.1'), J(rows(db).map(r => r.who)));
+    } finally { Date.now = now; }
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);
