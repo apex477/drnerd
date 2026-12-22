@@ -191,6 +191,10 @@ head('the review ratings');
   const rates = [...html.matchAll(/<button class="rate-btn" style="--rc:([^"]*)" data-action="rateReview" data-grade="(\d+)">\s*<span class="rate-label">([^<]*)<\/span>\s*<span class="rate-sched">([^<]*)<\/span>/g)].map(m => m.slice(1));
   ok('in a review, answered and not yet rated: a button for each rating, with when the card would come back', J(rates) === J([['#E00', '1', 'Again', 'IVL(card/1)'], ['#0A0', '3', 'Good', 'IVL(card/3)']]), J(rates));
   ok('and the flag in the prompt, with no other action', html.includes('<div class="rate-flag"><button class="btn btn-flag" id="qFlag"') && actions(html).length === 0, J(actions(html)));
+  /* They were after the commentary, nearly three screens down on a phone. */
+  ok('and the ratings come after the verdict and before the commentary', (() => {
+    const at = ['class="reveal-header', 'class="rate-prompt', 'class="reveal-body'].map(c => html.indexOf(c));
+    return at[0] >= 0 && at[0] < at[1] && at[1] < at[2]; })());
   ok('once rated, no ratings', !draw({ mode: 'due', answered: true, answers: { 0: { rated: true } } }).includes('rate-prompt'));
   ok('not in practice', !draw({ mode: 'all', answered: true }).includes('rate-prompt'));
   /* A review's miss answered Certain (src/core/weaklist.js): Again is its one rating, and the prompt says it comes back. */
@@ -218,7 +222,7 @@ head('the actions and the keys');
   /* A review's card has no Next until it is rated, and the hint told the reader to tap one. */
   ok('a review waiting for its rating is told to rate it, not to press a Next that is not there', [390, 1000].every(innerWidth => {
     const h = draw({ answered: true, mode: 'due' }, { window: { innerWidth } });
-    return h.includes('class="rate-btn"') && !h.includes('data-action="nextQ"') && h.includes('Rate it below to continue') && !/Tap Next|for next/.test(h); }));
+    return h.includes('class="rate-btn"') && !h.includes('data-action="nextQ"') && h.includes('Rate it to continue') && !/Tap Next|for next/.test(h); }));
   /* The keys are offered only once a key is pressed (the page's data-keys; app/css/home-quiz.css): an iPad with no keyboard
      showed "Press A to answer" to a finger. So the hints that name keys say so (kb-keys), and a phone's tap hint does not. */
   ok('the hints that name keys are marked as keys (kb-keys), and a phone\'s hint to tap is not',

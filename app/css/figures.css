@@ -222,8 +222,8 @@ html[data-theme="dark"] mark{background:rgba(94,234,212,.24)}
 @keyframes flameFlicker{0%,100%{opacity:1;transform:scale(1)}45%{opacity:.82;transform:scale(1.06)}70%{opacity:.94;transform:scale(.97)}}
 
 /* active-recall rating prompt */
-.rate-prompt{margin-top:16px;padding:16px;border-radius:16px;background:var(--card);
-  border:1.5px solid var(--border2);text-align:center}
+/* A band of the reveal card, under the verdict: the card is its frame. */
+.rate-prompt{padding:16px;border-bottom:1px solid var(--border);text-align:center}
 .rate-q{font-size:13px;color:var(--muted);margin-bottom:12px;font-weight:600}
 .rate-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .rate-btn{--rc:var(--rating-neutral);border:1.5px solid var(--border);background:var(--card);   /* fallback for older engines */
