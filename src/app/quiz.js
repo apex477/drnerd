@@ -118,9 +118,10 @@
                               block's own keys (by the page's mockKey()); on the quiz, F flags (once, however long it is
                               held), and A to E choose before answering; afterwards Space and Enter move on, but not on
                               a focused control, which keeps its own, nor while a review's answer waits for its
-                              rating; the arrows move either way
+                              rating, which 1 to 4 give it (Again, Hard, Good, Easy; 1 alone for a miss answered
+                              Certain); the arrows move either way
    env.viewer() is the page's figPs; mockKey(ev), flag(), next(), prev() and select(i) are the page's mockKey(),
-   toggleFlag(), nextQ(), prevQ() and selectOpt(), by name, the same handlers a tap calls.
+   toggleFlag(), nextQ(), prevQ() and selectOpt(), and rate(g) its rateReview(), by name, the same handlers a tap calls.
    ═════════════════════════════════════════════ */
 (function (root) {
 'use strict';
@@ -266,7 +267,7 @@ function screenHtml(S, LOG, CH_COLORS, kit){
   const letters=q.o.map(o=>`<kbd>${o.l}</kbd>`).join('');
   const kbHint=!answered
     ?`<div class="kb-hint kbd-row${isMobile?'':' kb-keys'}">${isMobile?'Tap to answer':`Press ${letters} to answer · <kbd>←</kbd> <kbd>→</kbd> to move · <kbd>F</kbd> to flag`}</div>`
-    :reviewing?`<div class="kb-hint${isMobile?'':' kb-keys'}">${isMobile?'Rate it to continue':'Rate it to continue · <kbd>F</kbd> to flag'}</div>`   /* no Next until it is rated */
+    :reviewing?`<div class="kb-hint${isMobile?'':' kb-keys'}">${isMobile?'Rate it to continue':`Rate it to continue: ${certainMiss?'<kbd>1</kbd> for Again':'<kbd>1</kbd> Again to <kbd>4</kbd> Easy'} · <kbd>F</kbd> to flag`}</div>`   /* no Next until it is rated */
     :`<div class="kb-hint${isMobile?'':' kb-keys'}">${isMobile?'Tap Next to continue':'Press <kbd>Enter</kbd> or <kbd>Space</kbd> for next · <kbd>F</kbd> to flag'}</div>`;
 
   const prevBtn=canGoBack?`<button class="btn btn-prev" data-action="prevQ" type="button" aria-label="Previous question">${icon('arrow-left','icon-sm')}</button>`:'';
@@ -519,6 +520,12 @@ function installKeys(doc,env){
     if(S.screen!=='quiz')return;
     if(!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&ev.key&&ev.key.toLowerCase()==='f'){ ev.preventDefault(); if(!ev.repeat) env.flag(); return; }   // a held key flags once
     if(S.answered){
+      /* The ratings by number, in the order they are drawn. A miss answered Certain offers Again alone, so 1 alone. */
+      if(awaitsRating(S)&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&/^[1-4]$/.test(ev.key)){
+        ev.preventDefault();
+        if(!ev.repeat&&(ev.key==='1'||!certainMissHere(S))) env.rate(Number(ev.key));
+        return;
+      }
       /* On a focused button, Enter and Space are that button's own (they used to move on whatever had the keyboard: Enter on Flag,
          on Home or on Previous went to the next question). On the heading the answer moved the keyboard to, they still move on. */
       const onControl=!!(ev.target&&ev.target.closest&&ev.target.closest('button,a[href],input,select,textarea,summary,[role="button"]'));

@@ -3199,7 +3199,7 @@ function rateReview(grade){ QuizScreen.rate(grade,QUIZ_RATE_ENV); }
 /* A figure enlarged in place, and the keys, over QUIZ_KEYS_ENV: the keys call the page's handlers by name, the same ones a
    tap calls. figPs, the full-size figure viewer while it is open, stays the page's. */
 const QUIZ_KEYS_ENV={state:()=>S,viewer:()=>figPs,mockKey:ev=>mockKey(ev),flag:()=>toggleFlag(),next:()=>nextQ(),prev:()=>prevQ(),
-  select:i=>selectOpt(i)};
+  select:i=>selectOpt(i),rate:g=>rateReview(g)};
 
 /* The results screen is src/app/results.js. This hands it the page's state, the bank's chapters and their
    accents, and the four helpers its markup uses; the handlers its buttons name stay here. */
