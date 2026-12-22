@@ -205,7 +205,7 @@ Each piece of state, with every item that writes it and every item that reads it
 
 - `S` — written by `adoptProgress` — read by `APEX_BUILD_ENV` `APEX_CHAT_ENV` `APEX_SUMMARY_ENV` `BACKUP_ENV` `BRAIN_ENV` `BRAIN_LIVE_ENV` `DRAW_ENV` `FIG_VIEWER_ENV` `GNAV_ENV` `GO_ENV` `HERO_ENV` `HERO_HEART_ENV` `HOME_ENV` `HOME_MOTION_ENV` `LOG_ENV` `MOCKREPORT_ENV` `MOCK_CLOCK_ENV` `MOCK_ENV` `MOCK_FRESH_ENV` `MOCK_RUN_ENV` `MOCK_STORE_ENV` `PEARL_CURRENT_ENV` `PEN_ENV` `PERSIST_ENV` `PROGRESS_LOG_ENV` `QUIZ_ANSWER_ENV` `QUIZ_ENV` `QUIZ_KEYS_ENV` `QUIZ_MARK_ENV` `QUIZ_RATE_ENV` `QUIZ_START_ENV` `QUIZ_WAY_ENV` `RENDER_ENV` `RESUME_ENV` `REVIEW_DECK_ENV` `REVIEW_OBSERVE_ENV` `SESSION_BRAIN_ENV` `SETTINGS_ENV` `SHARED_ENV` `STATS_ENV` `STUDY_ENV` `THEME_ENV` `VOICE_ENV` `buildSessions`
 - `S.answered` — written by nothing — read by `CHIPS`
-- `S.answers` — written by nothing — read by `buildQuiz` `sessionBrainModel`
+- `S.answers` — written by nothing — read by `sessionBrainModel`
 - `S.chStats` — written by nothing — read by `buildResults` `planNow` `save`
 - `S.chapter` — written by nothing — read by `ACTIONS` `buildResults` `sessionBrainModel`
 - `S.daily` — written by nothing — read by `heroRhythm` `recentPerDay` `save`
@@ -221,7 +221,7 @@ Each piece of state, with every item that writes it and every item that reads it
 - `S.mockLast` — written by `(load)` — read by `buildMockReport` `mockCardInner`
 - `S.mockView` — written by `(load)` — read by `buildMock`
 - `S.mocks` — written by nothing — read by `APEX_SIGNALS_ENV` `mockCardInner` `save`
-- `S.mode` — written by nothing — read by `buildQuiz` `buildResults`
+- `S.mode` — written by nothing — read by `buildResults`
 - `S.practice` — written by nothing — read by `masteryFor` `mockSeen` `qRecall` `save` `startedCount`
 - `S.qIdx` — written by nothing — read by `APEX_TOOLS_ENV` `currentQ` `renderQ` `sessionBrainModel` `voiceLive`
 - `S.questions` — written by nothing — read by `APEX_TOOLS_ENV` `currentQ` `onSession` `renderQ` `sessionBrainModel` `voiceLive`
@@ -1741,7 +1741,7 @@ Each `src:` or `app:` slot in the script, in order: the names it gives the scrip
 - *slot:* `src/ui/sessionbrain.js`
 - **`SESSION_BRAIN_ENV`** const, table · reads `S` · calls `apexSessionHtml` `e` `goToQ` `icon` `onSession` `paintApexSession` `sessionBrainModel` · through its calls: DOM, writes
 - *slot:* `src/app/quiz.js`
-- **`buildQuiz()`** — *a call into QuizScreen.screenHtml* · reads `S.answers` `S.flagged` `S.mode` `S.srs` `BANK` `IMGS` `LOG` · DOM `window` · modules `Calib` `QuizScreen.screenHtml` · calls `chInk` `e` `fmtInterval` `fsrsPreview` `hasMarkup` `hasPeers` `icon` · constants `CH_COLORS` `RATINGS` · through its calls: held
+- **`buildQuiz()`** — *a call into QuizScreen.screenHtml* · reads `S.flagged` `S.srs` `BANK` `IMGS` `LOG` · DOM `window` · modules `Calib` `QuizScreen.screenHtml` · calls `chInk` `e` `fmtInterval` `fsrsPreview` `hasMarkup` `hasPeers` `icon` · constants `CH_COLORS` `RATINGS` · through its calls: held
 - **`QUIZ_ENV`** const, table · reads `S` `LOG` · modules `WeakList` · calls `announceResult` `clearAnnounce` `clearResume` `feedbackBlip` `focusEl` `hapticAnswer` `logStudyCompletion` `markShown` `recordAnswer` `recordResume` `render` `restoreQuizState` `save` `saveLogSoon` `saveResume` `seedFirstCard` `summariseSession` `toTop` · through its calls: writes, clock, DOM
 - **`selectOpt(idx)`** — *a call into QuizScreen.select* · DOM `document` · modules `QuizScreen.select` · constants `QUIZ_ENV`
 - **`nextQ()`** — *a call into QuizScreen.next* · modules `QuizScreen.next` · constants `QUIZ_ENV`

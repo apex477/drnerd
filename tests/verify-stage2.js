@@ -146,6 +146,12 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
   await settled(page, () => document.querySelectorAll('.rate-btn').length > 0, { label: 'the second question\'s ratings' });
   const sureOk = await page.evaluate(() => document.querySelectorAll('.rate-btn').length);
   ok('a right answer in the same review keeps all four ratings', sureOk === 4, String(sureOk));
+  /* Pressed on the verdict, where answering puts the keyboard: they went to the next question and the review was not recorded. */
+  const held = await page.evaluate(() => { document.querySelector('.reveal-header').focus(); return { log: LOG.length, on: document.activeElement.className }; });
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  const waits = await page.evaluate(() => ({ qIdx: S.qIdx, answered: S.answered, log: LOG.length }));
+  ok('Enter and Space on the verdict do not leave a review\'s card before it is rated', /reveal-header/.test(held.on) && waits.qIdx === 1 && waits.answered && waits.log === held.log, J({ held, waits }));
   await page.evaluate(() => { rateReview(3); });
   await settled(page, () => S.qIdx === 2 && !S.answered, { label: 'the question dealt again' });
   const again = await page.evaluate(() => {

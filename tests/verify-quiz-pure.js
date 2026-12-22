@@ -639,6 +639,12 @@ head('the figure zoom and the keys (docs/ROADMAP.md, E1)');
      J(k.press(' ')) === J(['next', 1]) && J(k.press('Enter')) === J(['next', 1]) && J(k.press('ArrowRight')) === J(['next', 1]) && J(k.press('ArrowLeft')) === J(['prev', 1]) && J(k.press('a')) === J(['', 0]), J(k.press('a')));
   ok('answered, on a focused control: Enter and Space are the control\'s own, the arrows still move',
      J(k.press('Enter', { inside: 'button' })) === J(['', 0]) && J(k.press(' ', { inside: '[role="button"]' })) === J(['', 0]) && J(k.press('ArrowRight', { inside: 'button' })) === J(['next', 1]), J(k.press('Enter', { inside: 'button' })));
+  const due = x => Object.assign({ answered: true, mode: 'due', questions: [{ id: 'a', o: [1, 2] }, { id: 'a', o: [1, 2] }], answers: { 0: { selected: 0, rated: false } } }, x || {});
+  k = keysOf({ S: due() });
+  ok('a review\'s answer not yet rated: Enter and Space do not move past it, and are left to the browser; the arrows still move',
+     J(k.press('Enter')) === J(['', 0]) && J(k.press(' ')) === J(['', 0]) && J(k.press('ArrowRight')) === J(['next', 1]) && J(k.press('ArrowLeft')) === J(['prev', 1]), J([k.press('Enter'), k.press(' ')]));
+  ok('once it is rated, and on a retry, which is not rated, Enter and Space move on',
+     [due({ answers: { 0: { selected: 0, rated: true } } }), due({ qIdx: 1, answers: { 1: { selected: 0, rated: false } } })].every(s => { const x = keysOf({ S: s }); return J(x.press('Enter')) === J(['next', 1]) && J(x.press(' ')) === J(['next', 1]); }));
   k = keysOf();
   ok('nothing from a text field, an editable, the Apex conversation or its session',
      ['INPUT', 'TEXTAREA', 'SELECT'].every(tag => J(k.press('a', { tag })) === J(['', 0])) && J(k.press('a', { editable: true })) === J(['', 0]) && J(k.press('a', { inside: '#aiBody' })) === J(['', 0]) && J(k.press('ArrowRight', { inside: '#aiSession' })) === J(['', 0]));
