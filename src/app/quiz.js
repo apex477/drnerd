@@ -117,7 +117,8 @@
                               session, or while the figure viewer or a related question is open; on the mock block, the
                               block's own keys (by the page's mockKey()); on the quiz, F flags (once, however long it is
                               held), and A to E choose before answering; afterwards Space and Enter move on, but not on
-                              a focused control, which keeps its own; the arrows move either way
+                              a focused control, which keeps its own, nor while a review's answer waits for its
+                              rating; the arrows move either way
    env.viewer() is the page's figPs; mockKey(ev), flag(), next(), prev() and select(i) are the page's mockKey(),
    toggleFlag(), nextQ(), prevQ() and selectOpt(), by name, the same handlers a tap calls.
    ═════════════════════════════════════════════ */
@@ -170,6 +171,13 @@ function certainMissHere(S){
   return !!q&&!!a&&S.mode==='due'&&a.selected!=null&&a.selected!==q.ci&&a.cf===3&&!isRetry(S.questions,S.qIdx);
 }
 
+/* A review's answer on screen that is still to be rated. A retry is not rated again: the first answer was, and it moves on
+   like a practice question. */
+function awaitsRating(S){
+  const a=S.answers&&S.answers[S.qIdx];
+  return !!S.answered&&S.mode==='due'&&!(a&&a.rated)&&!isRetry(S.questions,S.qIdx);
+}
+
 /* What the quiz is, in the words the results screen's heading uses (roadmap D1): the chapter when it has one, else the
    kind of session. The question screen itself has no heading: it opens on the question (the owner's choice, November
    2026, kept in December). */
@@ -182,8 +190,6 @@ function screenHtml(S, LOG, CH_COLORS, kit){
   /* The two rows, under the names the body below calls them by. */
   const cfRowHtml=()=>cfRow(S,kit), missRowHtml=wasCorrect=>missRow(S,LOG,kit,wasCorrect);
   const {questions,qIdx,selected,answered}=S;
-  const ansHere=S.answers[qIdx];
-  const alreadyRated=S.mode==='due'&&!!(ansHere&&ansHere.rated);
   const canGoBack=qIdx>0;
   if(!questions.length)return '<div style="padding:60px;text-align:center;color:var(--muted)">No questions found.</div>';
   const q=questions[qIdx];
@@ -209,8 +215,7 @@ function screenHtml(S, LOG, CH_COLORS, kit){
       <span class="opt-copy"><span class="opt-text">${e(o.t)}</span>${verdict}</span>${pctEl}</button>`;
   }).join('');
 
-  /* A retry in a review is not rated again: the first answer was. It moves on like a practice question. */
-  const reviewing = answered && S.mode==='due' && !alreadyRated && !isRetry(questions,qIdx);
+  const reviewing = awaitsRating(S);
   /* The flag is a toggle: its name stays "Flag" and aria-pressed says whether it is on, as the mock block's does. */
   const flagOn=S.flagged.has(q.id);
   const flagBtn=`<button class="btn btn-flag${flagOn?' on':''}" id="qFlag" type="button" data-action="toggleFlag" aria-pressed="${flagOn}"
@@ -517,7 +522,9 @@ function installKeys(doc,env){
       /* On a focused button, Enter and Space are that button's own (they used to move on whatever had the keyboard: Enter on Flag,
          on Home or on Previous went to the next question). On the heading the answer moved the keyboard to, they still move on. */
       const onControl=!!(ev.target&&ev.target.closest&&ev.target.closest('button,a[href],input,select,textarea,summary,[role="button"]'));
-      if(((ev.key===' '||ev.key==='Enter')&&!onControl)||ev.key==='ArrowRight'){ev.preventDefault();env.next();}
+      /* Nor while a review's answer waits for its rating: they moved on and left the card unrated, so its review was never
+         recorded. Space is left to the browser, which scrolls the explanation. */
+      if(((ev.key===' '||ev.key==='Enter')&&!onControl&&!awaitsRating(S))||ev.key==='ArrowRight'){ev.preventDefault();env.next();}
       if(ev.key==='ArrowLeft'){ev.preventDefault();env.prev();}
       return;
     }
