@@ -321,6 +321,10 @@ WHERE type = 'table' AND name IN ('apex_rate', 'apex_daily');
 ```
 
 `apex_rate` holds minute counters and `apex_daily` holds daily counters.
+Each `apex_daily` row names its caller by email, or by address where there is
+no sign-in, with a UTC day and a count. The Worker keeps today and the six days
+before it, and removes older rows after the first counted request of a day.
+With no requests, nothing is removed.
 A table can survive a configuration change. Check the active settings below
 to see which limits apply.
 

@@ -45,6 +45,8 @@ Read scripts/release-check.js, tests/verify-release.js, scripts/build-public.js,
 
 ## T07 · Daily-counter expiry
 
+**Decided 22 December 2026:** the owner chose seven UTC days, today included. The Worker now sweeps (`DAILY_KEEP_DAYS`, `src/worker/apex.js`). The brief below is as it was given.
+
 In src/worker/apex.js inspect `apex_daily`, day rollover and the existing minute sweep separately. Use tests/verify-worker.js and local SQLite fixtures. The daily counter stores one current row per identity. Design a parameterized retention experiment using integer UTC days. Keep the interval undecided until explicitly approved. Test the cutoff on either side, current and future days, concurrent increments, midnight, a repeated sweep, failed cleanup and retry. Prove current allowances never reset and counters cannot fail open. Do not expose raw identities, run a D1 migration, rotate identity keys, change production caps or choose a retention default. Continue unrelated tests while policy is pending.
 
 ## Separate decisions and evidence
