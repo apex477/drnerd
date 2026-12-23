@@ -34,7 +34,9 @@ const out = path.resolve(flag('out', 'build/design-shots'));
 /* How to reach each screen, by the page's own functions. */
 const GO = {
   home: 'homeGo(0,false)', brain: 'homeGo(1,false)', labs: 'homeGo(2,false)',
-  stats: 'goStats()', study: 'goStudy()', quiz: 'startQuiz()', lab: 'goLab()', echo: 'goEcho()', sessions: 'goSessions()',
+  stats: 'goStats()', study: 'goStudy()',
+  /* The same question in every shot: startQuiz() shuffles, and the sheet compared themes over different questions. */
+  quiz: 'startAdhocQuiz(POOL.filter(q=>!q.bad&&q.img&&!q.imgopt).slice(0,20),null)', lab: 'goLab()', echo: 'goEcho()', sessions: 'goSessions()',
 };
 
 (async () => {
@@ -47,14 +49,14 @@ const GO = {
   try {
     for (const [w, h] of sizes) for (const theme of themes) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, serviceWorkers: 'block', reducedMotion: 'reduce' });
-      await ctx.addInitScript(t => { try {
-        const s = JSON.parse(localStorage.getItem('accsap12.v2') || '{}') || {};
-        if (s.theme !== t) { s.theme = t; localStorage.setItem('accsap12.v2', JSON.stringify(s)); }
-      } catch (_) {} }, theme);
       const page = await ctx.newPage();
       await page.goto('file://' + target, { waitUntil: 'load' });
       await booted(page, { timeout: 90000 });
       await page.waitForFunction(() => !document.getElementById('splash'), null, { timeout: 20000 }).catch(() => {});
+      /* Once the page is up, by its own function. A theme written into the study record before it is a record with no bank,
+         which the page asks about (src/core/bankseal.js); a browser with nobody at it declines, and the app never starts. */
+      const known = await page.evaluate(t => { const ids = THEMES.map(x => (Array.isArray(x) ? x[0] : x.id)); if (ids.includes(t)) setTheme(t); return ids; }, theme);
+      if (!known.includes(theme)) throw new Error(`unknown theme ${theme}; known: ${known.join(', ')}`);
       if (history) {
         const did = await page.evaluate(seedHistory, { days, perDay: 22, seed: 7 });
         if (!(did.cards > 0 && did.rows > 0)) throw new Error('the page took no history: ' + JSON.stringify(did));
