@@ -8,13 +8,13 @@
    you up before answering.
 
    This builds a compact, always-present summary from data the app already
-   has — chapter accuracy, missed items, FSRS retention and due load — and
+   has — chapter accuracy at first try, missed items, FSRS retention and due load — and
    hands it to the model as part of the system prompt. It is deliberately
    short: this is background the model reasons *from*, not a report it should
    read back. Roughly 100-200 tokens.
 
    Depends on app globals (S, POOL, CHAPTERS, QBYID, FSRS, dueQuestions,
-   todayISO) — it is embedded into the app, not standalone.
+   firstTries, todayISO) — it is embedded into the app, not standalone.
    ═══════════════════════════════════════════════════════════════════════════ */
 (function (root) {
 'use strict';
@@ -48,10 +48,13 @@ const obj = v => (v && typeof v === 'object') ? v : {};
 const iter = v => (v && typeof v[Symbol.iterator] === 'function') ? [...v] : [];
 
 /* Chapters ranked worst-first, but only those with enough attempts to mean
-   anything — a 0/1 chapter is noise, not a weakness. */
+   anything — a 0/1 chapter is noise, not a weakness. An attempt is a first try,
+   as it is for the study plan (the page's firstTries(), src/core/calib.js), so
+   Apex, the pearls and the Study screen call the same chapters weak. */
 function weakChapters(minAttempts, limit) {
   const rows = [];
-  const stats = obj(typeof S === 'undefined' ? null : S.chStats);
+  let stats = {};
+  try { stats = obj(firstTries()); } catch (_) { /* no log, or a torn one: no chapter is called weak */ }
   for (const ch in stats) {
     const s = stats[ch];
     if (!s || !(s.total >= minAttempts)) continue;
@@ -123,7 +126,7 @@ function profileLines() {
 
   const weak = weakChapters(6, 3);
   if (weak.length) {
-    lines.push('Weakest chapters with a meaningful sample: ' +
+    lines.push('Weakest chapters at first try, with a meaningful sample: ' +
       weak.map(w => `${w.ch} ${w.pct}% (${w.correct}/${w.total})`).join('; ') + '.');
   }
 

@@ -15,6 +15,8 @@
    And two that make calibration something to practise (docs/ROADMAP.md, S5): the questions answered
    Certain and wrong and not since answered right, and a Brier score a week.
 
+   And FIRST TRIES by chapter, which the study plan judges a chapter by (docs/ROADMAP-NOTES.md, S12).
+
    And the time a row records (ms), which SPEED reads: answerMs(shownAt, now), the milliseconds since the
    question was shown, or null when it was never marked shown, when the clock has moved backwards, or past
    ANSWER_MS_CEILING. It was app/systole.html's answerMs() (docs/ROADMAP.md, E1); the page hands it the
@@ -196,6 +198,56 @@ function brierTrend(log, weeks) {
    is left out. It was the page's certainWrongQs(), one line now handing over LOG and QBYID. */
 function certainWrongQs(log, byId) { return certainWrong(log).map(id => byId[id]).filter(q => q && !q.bad); }
 
-root.Calib = { calibration, speed, reasons, certainWrong, certainWrongQs, brierTrend, weekOf, median, answerMs, BANDS, REASONS, MIN_SAMPLES, ANSWER_MS_CEILING };
+/* FIRST TRIES, by chapter: of the questions in pool, how many were right the first time they were met, which is how every
+   question on the exam is met. A question answered again is recall of that question, so it is not counted again: counted,
+   it made the study plan read a chapter's accuracy high, and surer of it with every repeat (S12).
+
+   A row keeps the card its question had when it was answered (s, ivl and reps), so the first try is the oldest answer of
+   those since the question last had none. That is not always the oldest row, nor always known:
+     · the log keeps its newest rows and drops the oldest. practice counts a question's practice and mock answers, so fewer
+       of them here than there means the first was dropped: not known, and not counted. Nor is a rating whose answer was;
+     · the log began in August 2026, and until then a first answer made a card, in practice too: a question answered before
+       it has a card in every row, and is not counted;
+     · a reset clears the cards and the practice counts and leaves the log. More answers here than practice counts are from
+       before it; and a question with no card and no practice count has not been met since. An answer in a review that was
+       left unrated made no card and is in no count, so with another after it a reset may lie between them: not known.
+       (One left unrated and since dropped by the log leaves no trace: the next answer is then read as the first.)
+
+     pool       the bank's questions: [{ id, ch }]; a question the bank no longer has is not counted
+     srs        the cards by question id; practice the practice record, {n, c} by question id
+     returns    { [chapter]: { correct, total } }, a chapter with no known first try left out */
+function firstTries(log, pool, srs, practice) {
+  const counted = r => r.m === 'practice' || r.m === 'exam';
+  const own = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
+  const met = new Map();
+  (log || []).forEach(r => {
+    if (!r || typeof r.q !== 'string') return;
+    let m = met.get(r.q);
+    if (r.s != null || r.ivl > 0 || r.reps > 0) { if (m) m.open = false; }
+    else {
+      if (m && m.open) m.rows.push(r);
+      else met.set(r.q, m = { open: true, rows: [r], n: 0 });
+      if (r.m === 'review') m.open = false;      // a rating makes the card: an answer after it with none is after a reset
+    }
+    if (m && counted(r)) m.n++;
+  });
+  const by = Object.create(null);
+  (pool || []).forEach(q => {
+    const m = met.get(q.id), p = own(practice, q.id);
+    if (!m || !(p || own(srs, q.id))) return;
+    let before = m.n - (p ? p.n : 0);
+    if (before < 0) return;
+    const rows = m.rows.slice();
+    while (before > 0 && rows.length) if (counted(rows.shift())) before--;
+    if (!rows.length || !(counted(rows[0]) || rows[0].m === 'review-answer')) return;
+    if (rows[0].m === 'review-answer' && rows.length > 1 && rows[1].m !== 'review') return;
+    const c = by[q.ch] || (by[q.ch] = { correct: 0, total: 0 });
+    c.total++;
+    if (rows[0].ok) c.correct++;
+  });
+  return by;
+}
+
+root.Calib = { calibration, speed, reasons, certainWrong, certainWrongQs, brierTrend, firstTries, weekOf, median, answerMs, BANDS, REASONS, MIN_SAMPLES, ANSWER_MS_CEILING };
 
 })(typeof window !== 'undefined' ? window : this);

@@ -9,6 +9,9 @@
  *   · the card is on the Study screen with a 10, 20 and 40 minute button, each at least 44 px tall;
  *   · its sentence is the plan's own, and the readiness line states what the app knows (cards seen
  *     of the bank), and is absent until there is enough history to say anything;
+ *   · a chapter is judged by its first tries (docs/ROADMAP-NOTES.md, S12), on the line and on its tile:
+ *     one missed at first and answered right ever since is the weakest, not the best; a question
+ *     answered again is not counted again; and Reset starts the first tries again, the log kept;
  *   · pressing 20 starts a review session of exactly the planned size, in the planned order (not
  *     shuffled), with the most-forgotten due card first, no question twice, due cards capped by
  *     the time and not by the backlog;
@@ -58,7 +61,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
       mins: Array.from(document.querySelectorAll('#planCard [data-plan]')).map(b => +b.dataset.plan),
       small: Array.from(document.querySelectorAll('#planCard button')).filter(b => b.offsetHeight < 44).length,
       sub: document.getElementById('planSub').textContent,
-      expect: StudyPlan.plan({ minutes: 20, pool: POOL, srs: S.srs, chStats: S.chStats, missed: S.missed }).text,
+      expect: StudyPlan.plan({ minutes: 20, pool: POOL, srs: S.srs, firsts: firstTries(), missed: S.missed }).text,
       ready: !!document.getElementById('planReady'),
     }));
     ok('it offers 10, 20 and 40 minutes, every button at least 44 px tall', r.mins.join() === '10,20,40' && r.small === 0, r.mins.join() + ', ' + r.small + ' small');
@@ -75,16 +78,26 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
       const due = i < 20;                                   // twenty due, ten not yet
       S.srs[q.id] = { difficulty: 5, stability: 2 + i, ivl: 3, reps: 2, lapses: 0, last: day(-10), due: due ? day(-1) : day(5) };
     });
-    const chs = [...new Set(POOL.map(q => q.ch))].sort();
-    chs.forEach((c, i) => { S.chStats[c] = i === 0 ? { correct: 2, total: 10 } : { correct: 9, total: 10 }; });
+    /* Ten questions of each chapter, met once in practice before any had a card: nine right, and in the first chapter two. Every
+       answer to that one since, twelve to each question, has been right, so that over every answer (S.chStats) it is the best. */
+    const chs = [...new Set(POOL.map(q => q.ch))].sort(), had = { difficulty: 5, stability: 4, ivl: 4, reps: 2, last: day(-10) };
+    let t = Date.now() - 1e9; LOG.length = 0; S.practice = {};
+    const answered = (q, right, card) => { LOG.push(ReviewLog.row(q, null, right, 'practice', {}, { card, now: t++, today: day(-9), ms: null, cf: null }));
+      const p = S.practice[q.id] || (S.practice[q.id] = { n: 0, c: 0, t: 0 }), c = S.chStats[q.ch] || (S.chStats[q.ch] = { correct: 0, total: 0 }); p.n++; c.total++; if (right) { p.c++; c.correct++; } };
+    chs.forEach((c, i) => { const qs = POOL.filter(q => q.ch === c).slice(0, 10); qs.forEach((q, k) => answered(q, k < (i ? 9 : 2), null)); if (!i) for (let n = 0; n < 12; n++) qs.forEach(q => answered(q, true, had)); });
     S.daily[FSRS.todayISO()] = { a: 14, c: 10, r: 0 };
-    return { today: FSRS.todayISO(), chs: chs.length };
+    const rate = c => S.chStats[c].correct / S.chStats[c].total;
+    return { today: FSRS.todayISO(), chs: chs.length, first: chs[0], every: Math.round(rate(chs[0]) * 100), best: chs.slice(1).every(c => rate(chs[0]) > rate(c)) };
   });
   await toStudy();
   {
-    const r = await page.evaluate(() => ({ ready: (document.getElementById('planReady') || {}).textContent || '', n: Object.keys(S.srs).length, total: POOL.length }));
+    const r = await page.evaluate(first => ({ ready: (document.getElementById('planReady') || {}).textContent || '', n: Object.keys(S.srs).length, total: POOL.length,
+      tile: ([...document.querySelectorAll('.ch-tile')].find(t => t.dataset.ch === first) || { querySelector: () => ({ textContent: '' }) }).querySelector('.ct-foot').textContent }), seeded.first);
     ok('the readiness line says how many of the bank have been seen, and the numbers are the app\'s own', new RegExp(`seen ${r.n} of ${r.total} questions`).test(r.ready) && /remember about \d+%/.test(r.ready), r.ready);
-    ok('and names the chapter the fellow is weakest in, with the interval its accuracy is likely in (docs/ROADMAP.md, S7)', /Weakest: .+ \(likely \d+ to \d+%\)/.test(r.ready), r.ready);
+    const said = r.ready.match(/Weakest at first try: (.+?) \(likely (\d+) to (\d+)%\)/) || [];
+    ok('and names the chapter the fellow is weakest in at first try, with the interval that is likely in: round two of ten, and short of what every answer comes to, by which it is their best (precondition)',
+       seeded.best && said[1] === seeded.first && +said[2] <= 20 && 20 <= +said[3] && +said[3] < seeded.every, `${r.ready} · every answer: ${seeded.every}%`);
+    ok('and its tile says how it went at first try, not over every answer', /^20% at first try/.test(r.tile), r.tile);
     /* The page ships src/core/blueprint.js empty, so the line says the exam score waits for it. */
     ok('and, with the blueprint not yet given, says a likely exam score waits for it, and quotes none', /A likely exam score waits for the exam blueprint\./.test(r.ready) && !/Across the exam/.test(r.ready), r.ready);
   }
@@ -95,7 +108,7 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
       const t = FSRS.todayISO();
       const dueIn = S.questions.filter(q => S.srs[q.id] && S.srs[q.id].due <= t);
       const ret = q => FSRS.retrievability(S.srs[q.id].stability, FSRS.daysBetween(S.srs[q.id].last, t));
-      const planned = StudyPlan.plan({ minutes: 20, pool: POOL, srs: S.srs, chStats: S.chStats, missed: S.missed });
+      const planned = StudyPlan.plan({ minutes: 20, pool: POOL, srs: S.srs, firsts: firstTries(), missed: S.missed });
       const dueAll = POOL.filter(q => S.srs[q.id] && S.srs[q.id].due <= t);
       return {
         screen: S.screen, mode: S.mode, n: S.questions.length, budget: planned.budget,
@@ -125,6 +138,19 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     });
     ok('the card was rescheduled: one more review, due after today', r.changed && r.reps === 3 && r.due > r.today, `reps ${r.reps}, due ${r.due}`);
     ok('and the session went on to the next question', r.next === 1);
+  }
+
+  head('a first try is the first time, as the app itself answers and resets');
+  {
+    const r = await page.evaluate(() => {
+      S.srs = {}; S.practice = {}; S.chStats = {}; S.missed = new Set(); LOG.length = 0;
+      const q = POOL.find(x => !x.img), said = () => JSON.stringify(firstTries()[q.ch] || null), meet = right => { startAdhocQuiz([q], q.ch); selectOpt(right ? q.ci : q.ci ? 0 : 1); return said(); };
+      const out = { missed: meet(false), again: meet(true), every: JSON.stringify(S.chStats[q.ch]) };
+      window.confirm = () => true; resetProgress();
+      return Object.assign(out, { reset: said(), rows: LOG.length, after: meet(true) });
+    });
+    ok('a miss is a first try, wrong, and the same question answered right after it changes nothing, though it is a second answer', r.missed === '{"correct":0,"total":1}' && r.again === r.missed && r.every === '{"correct":1,"total":2}', JSON.stringify(r));
+    ok('Reset empties them, though the log keeps its rows, and the question met again is a first try again', r.reset === 'null' && r.rows === 2 && r.after === '{"correct":1,"total":1}', JSON.stringify(r));
   }
 
     ok('and nothing threw throughout', errors.length === 0, errors.join(' | '));

@@ -1929,9 +1929,9 @@ accuracy, updated by the chapter's right and wrong) and its middle 80%. With a
 blueprint it gives the exam score as the Beta matching the weighted sum's mean
 and variance, chapters taken as independent (checked against sums drawn
 at random in verify-plan-pure). The readiness line names the weakest chapters as
-intervals. `src/core/blueprint.js` ships empty: the line says a likely exam
-score waits for the blueprint, and a table naming a chapter the bank lacks is
-refused by name. Still the owner's: the weights, mapped onto the bank's
+intervals, over first tries since S12. `src/core/blueprint.js` ships empty: the
+line says a likely exam score waits for the blueprint, and a table naming a
+chapter the bank lacks is refused by name. Still the owner's: the weights, mapped onto the bank's
 chapter names, and their source.
 *The exam, and why the weights wait (December 2026):* the owner sits CPSP's
 FCPS-II Cardiology. CPSP publishes the written exam's format (a short-answer
@@ -2235,18 +2235,36 @@ two before, and take the result to the owner: taking the button out is their
 word, as keeping it was. The code and its tests revert without a conflict; this
 entry is then edited by hand, to say that it went.
 
-**S12 — Readiness counts only first tries.** *Not started, and before S7's
-blueprint.* `StudyPlan.readiness`, `weakChapters` and `examScore` read `chStats`,
-which is every graded answer, so a question got right for the fourth time counts
-as much as one never seen, and each repeat narrows the interval. Simulated with
-the app's own scheduler: an invented learner who gets 62% of never-seen questions
-right is told "80 to 83% is likely" after ninety days. Every question on the exam
-is a never-seen one. The exam's line is not shown while `Blueprint.weights` is
-null, so **leave the weights unset until this is done**; the chapters' "likely"
-ranges on Study carry the same error now. The first answer to a question is in
-the review log already: its row has no card (`s` and `el` null). Accept it when,
-over a simulated learner whose first-try accuracy is known, the interval holds
-that accuracy as often as its level says.
+**S12 — Readiness counts only first tries (December 2026).** `StudyPlan.readiness`,
+`weakChapters` and `examScore` read `chStats`, which is every graded answer, so a
+question right for the fourth time counted as much as one never seen, and each
+repeat narrowed the interval. Every question on the exam is a never-seen one. They
+are now given each question's first try, by chapter (`Calib.firstTries`), and so is
+everything else that calls a chapter weak or says how it went: the plan, the tiles
+on Study, Apex's view of the fellow, and the pearls Home aims.
+- *Accepted on the test this entry set.* Over invented learners whose chance on a
+  new question is known and does not change, studying the real bank's number of
+  questions through the app's own scheduler and log, the 80% interval holds that
+  chance about eight times in ten, from the second week to the fourth month. Over
+  every answer it held it about one time in eight after a month and almost never
+  after two. verify-plan-pure keeps a shorter run of the same test, and shows the
+  old way failing it.
+- *Nothing new is stored.* A row of the log keeps the card its question had, so the
+  first try is the oldest answer since the question last had none. A reset clears
+  the cards and leaves the log, and is respected. A question first answered before
+  the log began (16 August 2026), or whose first row the log has dropped, is left
+  out rather than guessed at; a chapter with none known says how all its answers
+  went, and that it is all of them. verify-calib-pure holds it over random histories
+  with the truth kept beside them.
+- *What it cannot say.* A learner who gets better reads low, because a chapter all
+  seen has no new first tries to say so: simulated, one who gains fifteen points in
+  four months reads about nine low at the end. That errs the safe way, and the words
+  say "at first try", not "now"; an exam-wide score (S7) would have to say it too.
+  Taking only the newest thirty first tries of a chapter was tried: it costs little
+  when nothing changes and wins back about two points of the nine. Do it if the
+  owner's own log shows their first tries rising.
+- Right first answers that Home led to before S11 stand in the log as first tries,
+  and cannot be told apart.
 
 ## 6. Phases
 

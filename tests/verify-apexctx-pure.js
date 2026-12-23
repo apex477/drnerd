@@ -79,7 +79,7 @@ function world(over) {
       missed: new Set(['ZZ_7']), mocks: [], examDate: null, chStats: { 'Invented chapter': { correct: 3, total: 10 } }, srs: {}, sessionCorrect: 3, sessionTotal: 10 }, over.S || {}),
     POOL: [q, other], CHAPTERS: [q.ch, other.ch].sort(), flaggedQs: () => (over.flagged || []), FSRS: { todayISO: () => '2026-10-16', daysBetween: () => 41 },
     examDaysLeft: () => (over.daysLeft === undefined ? null : over.daysLeft),
-    dueQuestions: () => [], TOTAL_Q: 2, recentPerDay: () => 6,
+    dueQuestions: () => [], TOTAL_Q: 2, recentPerDay: () => 6, firstTries: () => ({ 'Invented chapter': { correct: 1, total: 4 } }),
     StudyPlan: { readiness: () => ({ text: 'INVENTED-READINESS: 41 days left, on track.' }) },
     planNow: m => ({ items: over.noPlan ? [] : [{ id: 'ZZ_7' }, { id: 'ZZ_8' }], text: over.noPlan ? 'Nothing to plan: there are no questions to draw from.' : m + ' min · 2 questions: 1 due for review, 1 new.' }),
     startPlan: m => calls.push(['plan', m]), jumpTo: id => calls.push(['open', id]), startQuiz: (ch, mode) => calls.push(['startQuiz', mode]),
@@ -200,7 +200,7 @@ head('get_performance, plan_session and start_quiz');
 {
   const log = Array.from({ length: 14 }, (_, i) => missRow({ q: 'X' + i, ok: i < 9 ? 1 : 0, cf: 3, why: i < 9 ? null : 'gap', pick: null }));
   const perf = text(world({ log }), 'get_performance');
-  ok('performance still gives the score and the chapters', /Answered overall: 3\/10/.test(perf) && /Invented chapter: 3\/10 \(30%\)/.test(perf), perf.slice(0, 160));
+  ok('performance still gives the score and the chapters', /Answered overall: 3\/10/.test(perf) && /Invented chapter: first tries 1\/4 \(25%\); every answer 3\/10 \(30%\)/.test(perf), perf.slice(0, 260));
   ok('and now how they answer', /\n\nHow they answer:\nMarked Certain on 14 answers and was wrong on 5 of them \(36%\)\./.test(perf));
   ok('and whether they are on track', /\n\nOn track for the exam\? INVENTED-READINESS: 41 days left, on track\./.test(perf));
   ok('a thin log adds no "how they answer" section', !/How they answer/.test(text(world(), 'get_performance')));

@@ -136,8 +136,9 @@ const pearlMeasured = () => { const c = document.getElementById('pearlCard'); re
      whole shelf; the floor here is set for the case aiming exists for, where
      the weak chapter is a minority of what is on offer. */
   const weighting = await page.evaluate(() => {
-    S.chStats = { 'Heart Failure & Cardiomyopathies': { correct: 4, total: 30 },
-                  'Arrhythmias': { correct: 28, total: 30 } };
+    /* Weak is read from first tries (docs/ROADMAP-NOTES.md, S12), through the page's own function. */
+    const real = firstTries;
+    firstTries = () => ({ 'Heart Failure & Cardiomyopathies': { correct: 4, total: 30 }, 'Arrhythmias': { correct: 28, total: 30 } });
     const words = Pearl.weakWords(3);
     const all = Pearl.harvest(REF);
     const aimed = Pearl.aimWords(all, words);
@@ -151,6 +152,7 @@ const pearlMeasured = () => { const c = document.getElementById('pearlCard'); re
     const baseWeak = all.filter(isWeak).length / all.length;
     const distinct = new Set(picks.map(p => p.id)).size;
     const strong = new Set(picks.filter(p => !isWeak(p)).map(p => p.chapter)).size;
+    firstTries = real;
     return { words, aimed, hitWeak, baseWeak, distinct, strong, pool: all.length };
   });
   ok('weak chapters are identified from the score history', weighting.words.length > 0,

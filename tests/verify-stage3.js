@@ -180,7 +180,8 @@ const SSE = [
 
   head('learning profile');
   const profiled = await page.evaluate(() => {
-    S.chStats = { 'Pericardial Disease': { correct: 3, total: 12 }, 'Arrhythmias': { correct: 40, total: 50 } };
+    window.__firstTries = firstTries;                       // weak is read from first tries (docs/ROADMAP-NOTES.md, S12)
+    firstTries = () => ({ 'Pericardial Disease': { correct: 3, total: 12 }, 'Arrhythmias': { correct: 40, total: 50 } });
     S.sessionCorrect = 43; S.sessionTotal = 62;
     S.missed = new Set(['ARR_2']);
     S.practice['ARR_2'] = { n: 1, c: 0, t: Date.now() };
@@ -193,6 +194,7 @@ const SSE = [
   ok('profile instructs the model not to read it back', /do not read it back/i.test(profiled));
 
   const emptyProfile = await page.evaluate(() => {
+    firstTries = window.__firstTries;
     S.chStats = {}; S.missed = new Set(); S.practice = {}; S.srs = {};
     S.sessionCorrect = 0; S.sessionTotal = 0;
     return Profile.build();
