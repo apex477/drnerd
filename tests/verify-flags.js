@@ -988,7 +988,8 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
     await deal([A]);
     await page.evaluate(() => { railMin(false); selectTool('pen'); buildRail(); syncInkMode(); });
     await stilled();
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    /* At once: the page scrolls smoothly, which mutates nothing, so quiet() returned with the scroll still on its way. */
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     await settle();
     const tray = await page.evaluate(() => {
       const nav = document.querySelector('nav[aria-label="Annotation tools"]');
@@ -1001,12 +1002,13 @@ const RESTORE = `(text) => new Promise((resolve, reject) => {
         state: tools.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.a).join() === 'pen' &&
           tools[4].getAttribute('aria-disabled') === 'true' && sw.length === 5 && sw.every(b => b.offsetWidth === 30 && b.offsetHeight === 30 &&
           b.getAttribute('aria-label') && b.getAttribute('aria-pressed') === String(b.dataset.c === T.color)),
+        at: { option: [Math.round(last.top), Math.round(last.bottom)], tray: Math.round(r.top), y: Math.round(scrollY), end: document.documentElement.scrollHeight - innerHeight },
         clear: last.bottom < r.top && last.top >= 0 && getComputedStyle(document.documentElement).getPropertyValue('--rail-clear') === (nav.offsetHeight + 16) + 'px',
       };
     });
     ok('the horizontal tray centres six 52px tools at the bottom', tray.box);
     ok('the active pen and named swatches expose their state and an empty undo is disabled', tray.state);
-    ok('the last option scrolls above the measured tray', tray.clear);
+    ok('the last option scrolls above the measured tray', tray.clear, JSON.stringify(tray.at));
 
     await page.evaluate(() => {
       window.scrollTo(0, 0);
