@@ -89,6 +89,20 @@ head('what the session is called, for the results screen\'s heading (roadmap D1)
   ok('and the question screen itself still has no heading: it opens on the question', !/page-head|<h1/.test(draw({ qIdx: 0 })), draw({ qIdx: 0 }).slice(0, 80));
 }
 
+head('what a session missed, and retrying it alone');
+{
+  /* a right; b wrong, dealt again at the end and right then; c not answered; d wrong; e a confidence chosen and no answer. */
+  const q = id => ({ id, ci: 1 }), qs = ['a', 'b', 'c', 'd', 'e', 'b'].map(q);
+  const S = { questions: qs, answers: { 0: { selected: 1 }, 1: { selected: 0 }, 3: { selected: 0 }, 4: { selected: null, cf: 2 }, 5: { selected: 1 } } };
+  const ids = s => { try { return M.sessionMisses(s).map(x => x.id).join(' '); } catch (e) { return 'THREW ' + e.message; } };
+  ok('its misses are those first answered wrong, in order, once each: not one left unanswered, and one put right when it came back is still one', ids(S) === 'b d', ids(S));
+  ok('a miss missed again is one', ids(Object.assign({}, S, { answers: Object.assign({}, S.answers, { 5: { selected: 0 } }) })) === 'b d');
+  ok('none in a session with no miss, with nothing answered, or with no questions', [{ questions: [q('a')], answers: { 0: { selected: 1 } } }, { questions: qs, answers: {} }, {}].every(s => ids(s) === ''));
+  const dealt = [], env = s => ({ S: () => s, startAdhocQuiz: (d, ch) => dealt.push(d.map(x => x.id).join(' ') + ' ' + ch) });
+  const did = (() => { try { M.retrySession(env(S)); M.retrySession(env({ questions: qs, answers: {} })); return 'ran'; } catch (e) { return e.message; } })();
+  ok('retrySession() deals those and no other, of no one chapter, and starts nothing when there are none', did === 'ran' && J(dealt) === J(['b d null']), did + ' ' + J(dealt));
+}
+
 head('where the reader is');
 {
   /* The card over the question (the chapter, "k of n", start over, the bar and the score) went, the owner's choice of
@@ -874,15 +888,15 @@ head('moved from the page in E1, part 7m: the ways into a question, and back ove
   { const w = world({ S: { chapter: 'V', mode: 'all', resumed: true } }); const e = safe(() => w.Q.restartQuiz(w.env));
     ok('starting the deck again clears its kept place first, and starts it fresh, not resumed', !e && J(w.log) === J(['clearResume V all', 'startQuiz V all false']), e + J(w.log)); }
   const page = blankComments(fs.readFileSync(path.join(__dirname, '..', 'app', 'systole.html'), 'utf8'));
-  const LINES = ['function startAdhocQuiz(qs,ch,picked){ QuizScreen.startAdhocQuiz(qs,ch,QUIZ_WAY_ENV,picked); }', 'function jumpTo(id,picked){ QuizScreen.jumpTo(id,QUIZ_WAY_ENV,picked); }',
+  const LINES = ['function startAdhocQuiz(qs,ch,picked){ QuizScreen.startAdhocQuiz(qs,ch,QUIZ_WAY_ENV,picked); }', 'function jumpTo(id,picked){ QuizScreen.jumpTo(id,QUIZ_WAY_ENV,picked); }', 'function retrySession(){ QuizScreen.retrySession(QUIZ_WAY_ENV); }',
     'function restoreQuizState(){ QuizScreen.restoreQuizState(QUIZ_WAY_ENV); }', 'function clearAnnounce(){ QuizScreen.clearAnnounce(); }',
     'function markShown(){ QuizScreen.markShown(QUIZ_WAY_ENV); }', 'function restartQuiz(){ QuizScreen.restartQuiz(QUIZ_WAY_ENV); }'];
-  ok('the page keeps the six as one line each into QuizScreen', LINES.every(l => page.split(l).length === 2), LINES.filter(l => page.split(l).length !== 2).join(' | '));
+  ok('the page keeps the seven as one line each into QuizScreen', LINES.every(l => page.split(l).length === 2), LINES.filter(l => page.split(l).length !== 2).join(' | '));
   const MOD = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'quiz.js'), 'utf8'));
   const part = MOD.slice(MOD.indexOf('function startAdhocQuiz('), MOD.indexOf('root.QuizScreen ='));
   const asked = [...new Set([...part.matchAll(/\benv\.(\w+)/g)].map(m => m[1]))].sort();
   const ENV = "const QUIZ_WAY_ENV={S:()=>S,ALL_Q:()=>ALL_Q,render:()=>render(),toTop:()=>toTop(),markShown:()=>markShown(),startAdhocQuiz:(qs,ch,picked)=>startAdhocQuiz(qs,ch,picked),\n  get closePeek(){ return typeof closePeek==='function'?closePeek:undefined; },clearResume:(ch,mode)=>clearResume(ch,mode),startQuiz:(ch,mode)=>startQuiz(ch,mode)};";
-  ok('QUIZ_WAY_ENV lends the page\'s own names, and only what the six ask', page.split(ENV).length === 2
+  ok('QUIZ_WAY_ENV lends the page\'s own names, and only what the seven ask', page.split(ENV).length === 2
      && J(asked) === J(['ALL_Q', 'S', 'clearResume', 'closePeek', 'markShown', 'render', 'startAdhocQuiz', 'startQuiz', 'toTop']) && !page.includes("mode:'pick',quizCorrect:0"), J(asked));
 }
 

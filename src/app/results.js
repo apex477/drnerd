@@ -11,7 +11,8 @@
                    sessionCorrect, chStats ({ [chapter]: { correct, total } }), missed (a Set), mode, chapter
        CHAPTERS    the bank's chapter names, in the order the rows are shown
        CH_COLORS   a chapter's accent, by name; a chapter with none takes the teal
-       kit         the page's helpers the markup uses: { e, icon, chIcon, semText }
+       kit         the page's helpers the markup uses: { e, icon, chIcon, semText, sessionName, sessionMisses }, the last
+                   the questions this session missed (src/app/quiz.js)
 
    The parameters carry the names the page uses for the same things, so the body below moved as it
    stood. tests/verify-results-pure.js holds what follows, and the page's line that hands these over.
@@ -29,14 +30,15 @@
         var(--green), the figures on the card are var(--green-ink).
      5. "session total a/b" is added only when the session's total is not the number already shown.
      6. "Retry Missed" and "Explain my misses" are offered only when something is missed, the first with
-        the count: the whole missed list, which is what it deals. After a session with a miss in it "Retry Missed"
-        comes first and is the filled button, and Home follows the misses' two (the owner's choice, December 2026);
-        after one with none, Home leads, however long the list is. The last button restarts what was being done: due cards again, the flagged again, the
+        the count: the whole missed list, which is what it deals. After a session with a miss in it "Retry This
+        Session's Misses" comes first and is the filled button, and deals those alone; the list follows it as "Retry
+        All Missed" when it holds anything else, then the other two (the owner's choices, December 2026). After one
+        with none, Home leads, however long the list is. The last button restarts what was being done: due cards again, the flagged again, the
         chapter again, or the whole quiz. Home's goes Home, where the next step is, and says so: it said "Back
         to Chapters" long after the chapters had left Home.
 
-   The buttons carry no inline handler (docs/ROADMAP.md, E2): each names an action, goHome, retryMissed,
-   askApexMisses or restartQuiz, which the page's one delegated listener (src/core/actions.js) finds in its
+   The buttons carry no inline handler (docs/ROADMAP.md, E2): each names an action, goHome, retrySession,
+   retryMissed, askApexMisses or restartQuiz, which the page's one delegated listener (src/core/actions.js) finds in its
    ACTIONS table and calls. Restart says only whether to use the chapter (data-scope: none for a review of
    what is due) and the mode (data-mode); the page's action reads S.chapter when it is tapped, as the handler
    it replaces did. goHome(), startQuiz() and askApexMisses() stay the page's.
@@ -45,7 +47,7 @@
 'use strict';
 
 function screenHtml(S, CHAPTERS, CH_COLORS, kit){
-  const {chIcon,e,icon,semText,sessionName}=kit;
+  const {chIcon,e,icon,semText,sessionName,sessionMisses}=kit;
   const sc=S.quizTotal?S.quizCorrect:S.sessionCorrect, st=S.quizTotal||S.sessionTotal;
   const p=st>0?Math.round(sc/st*100):0;
   const col=p>=80?'var(--green)':p>=60?'var(--amber)':'var(--red)';
@@ -72,10 +74,12 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
 
   const restartLabel=(S.mode==='due'?'Continue Reviewing':S.mode==='flagged'?'Flagged Again':S.mode==='certain'?'Certain and Wrong Again':S.chapter?'Restart Chapter':'Restart Quiz');
   const restartMode=S.mode==='due'?'due':S.mode==='missed'?'missed':S.mode==='flagged'?'flagged':S.mode==='certain'?'certain':'all';
-  const lead=st>sc&&S.missed.size>0;   // this session had a miss, not only the list
+  const mine=sessionMisses(), lead=mine.length>0;   // this session's own, not only the list
+  const others=S.missed.size>mine.length||mine.some(q=>!S.missed.has(q.id));
   const plain='background:var(--card);border:1.5px solid var(--border);color:var(--muted)';
   const homeBtn=`<button class="btn${lead?'':' btn-next'}" data-action="goHome" type="button"${lead?` style="${plain}"`:''}>${icon('arrow-left','icon-sm')} Back to Home</button>`;
-  const retryBtn=S.missed.size>0?`<button class="btn${lead?' btn-next':''}" type="button"${lead?'':' style="background:var(--red-bg);color:var(--red-ink);border:1.5px solid var(--red-b)"'} data-action="retryMissed">${icon('repeat','icon-sm')} Retry Missed (${S.missed.size})</button>`:'';
+  const mineBtn=lead?`<button class="btn btn-next" type="button" data-action="retrySession">${icon('repeat','icon-sm')} Retry This Session’s Misses (${mine.length})</button>`:'';
+  const retryBtn=S.missed.size>0&&(!lead||others)?`<button class="btn" type="button" style="background:var(--red-bg);color:var(--red-ink);border:1.5px solid var(--red-b)" data-action="retryMissed">${icon('repeat','icon-sm')} Retry ${lead?'All ':''}Missed (${S.missed.size})</button>`:'';
   const explainBtn=S.missed.size>0?`<button class="btn" type="button" style="background:var(--card);border:1.5px solid var(--accent);color:var(--teal-ink)" data-action="askApexMisses">${icon('zap','icon-sm')} Explain my misses</button>`:'';
   return `<div class="results-wrap anim-fade">
     <header class="page-head"><span class="page-eyebrow">${icon('check-circle','icon-sm')} Results</span><h1 class="page-title">${e(sessionName())}</h1>
@@ -90,7 +94,7 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
     </div>
     ${rows?`<div class="section-label">Cumulative Chapter Performance</div><div class="ch-perf">${rows}</div>`:''}
     <div class="results-btns">
-      ${lead?retryBtn+explainBtn+homeBtn:homeBtn+retryBtn+explainBtn}
+      ${lead?mineBtn+retryBtn+explainBtn+homeBtn:homeBtn+retryBtn+explainBtn}
       <button class="btn" type="button" style="${plain}"
         data-action="restartQuiz" data-scope="${S.mode==='due'?'none':'chapter'}" data-mode="${restartMode}">${restartLabel}</button>
     </div>

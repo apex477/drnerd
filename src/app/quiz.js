@@ -186,6 +186,12 @@ function sessionName(S){
   if(S.chapter) return S.chapter;
   return ({due:'Review session',missed:'Missed questions',flagged:'Flagged questions',certain:'Certain, and wrong',pick:'Picked questions'})[S.mode]||'All chapters';
 }
+/* The questions this session missed, in the order it asked them, each once: by its first answer, which is the one scored,
+   so a miss put right when it came back is still one. A question left unanswered is not. Read from S alone. */
+function sessionMisses(S){
+  const qs=S.questions||[], as=S.answers||{};
+  return qs.filter((q,i)=>{ const a=as[i]; return !!q&&!!a&&a.selected!=null&&a.selected!==q.ci&&!isRetry(qs,i); });
+}
 function screenHtml(S, LOG, CH_COLORS, kit){
   const {BANK,RATINGS,IMGS,hasPeers,hasMarkup,fmtInterval,fsrsPreview,chInk,e,icon,window}=kit;
   /* The two rows, under the names the body below calls them by. */
@@ -598,6 +604,9 @@ function startAdhocQuiz(qs,ch,env,picked){
   env.render(); env.toTop(); env.markShown();
 }
 
+/* The session's misses, asked again as a deck of their own, in the order they came. */
+function retrySession(env){ const qs=sessionMisses(env.S()); if(qs.length) env.startAdhocQuiz(qs,null); }
+
 function jumpTo(id,env,picked){
   const q=env.ALL_Q().find(x=>x.id===id); if(!q||q.bad)return;
   env.closePeek();
@@ -625,6 +634,6 @@ function restartQuiz(env){
   env.startQuiz(ch,mode);
 }
 
-root.QuizScreen = { screenHtml, sessionName, cfRowHtml: cfRow, missRowHtml: missRow, figLabel, figuresHtml, start, select, next, prev, goTo,
+root.QuizScreen = { screenHtml, sessionName, sessionMisses, retrySession, cfRowHtml: cfRow, missRowHtml: missRow, figLabel, figuresHtml, start, select, next, prev, goTo,
   confidence, missReason, flag, paintFlag, rate, zoom, installKeys, startAdhocQuiz, jumpTo, restoreQuizState, clearAnnounce, markShown, restartQuiz, hapticAnswer, recordAnswer, seedFirstCard, announceResult };
 })(typeof window !== 'undefined' ? window : this);

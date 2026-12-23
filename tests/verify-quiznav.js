@@ -299,6 +299,26 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     await page.evaluate(() => { if (document.getElementById('shell').classList.contains('ai-open')) toggleAI(); });
   }
 
+  /* Played through by keys: five questions, two missed, with older misses on the list. The first button deals the two alone. */
+  head('retrying this session\'s misses, from the results');
+  {
+    const deck = await page.evaluate(() => { const qs = POOL.filter(q => !q.bad && !q.imgopt).slice(0, 5); POOL.filter(q => !q.bad).slice(20, 24).forEach(q => S.missed.add(q.id)); startAdhocQuiz(qs, null); return qs.map(q => q.id); });
+    for (let i = 0; i < 8; i++) {
+      await afterRender(page, () => S.screen === 'results' || (S.screen === 'quiz' && !S.answered && !!document.querySelector('.btn-skip')), { label: 'a question to answer, or the results' });
+      if (await page.evaluate(() => S.screen === 'results')) break;
+      await page.evaluate(() => { const q = S.questions[S.qIdx], miss = [1, 3].includes(S.qIdx); selectOpt(miss ? (q.ci + 1) % q.o.length : q.ci); });
+      await afterRender(page, () => S.answered && !!document.querySelector('.btn-next'), { label: 'the answer' });
+      await page.evaluate(() => nextQ());
+    }
+    await afterRender(page, () => S.screen === 'results' && !!document.querySelector('.results-btns'), { label: 'the results' });
+    const said = await page.evaluate(() => [...document.querySelectorAll('.results-btns .btn')].slice(0, 2).map(b => b.textContent.trim()));
+    ok('the results offer the two this session missed, though both came back and were put right, then the whole list', said[0] === 'Retry This Session\u2019s Misses (2)' && /^Retry All Missed \((\d+)\)$/.test(said[1]) && +said[1].match(/\d+/)[0] >= 6, JSON.stringify(said));
+    await page.locator('.results-btns [data-action="retrySession"]').click({ timeout: 5000 }).catch(() => {});
+    const went = await page.waitForFunction(() => S.screen === 'quiz' && S.qIdx === 0 && !S.answered && !!document.querySelector('.opt'), null, { timeout: 8000 }).then(() => true, () => false);
+    const now = await page.evaluate(() => ({ ids: S.questions.map(q => q.id), total: S.quizTotal }));
+    ok('tapped, it deals those two and no other, scored from nothing', went && now.ids.join() === [deck[1], deck[3]].join() && now.total === 0, JSON.stringify({ deck, now }));
+  }
+
   head('the master Apex Brain, the keys and the pencil');
   {
     /* A context of its own, so nothing a section above pressed or saved is carried in, at an iPad's size, where the
