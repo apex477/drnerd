@@ -565,6 +565,35 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
        r.afterPlain === true, String(r.afterPlain));
   }
 
+  head('with motion reduced, the button\'s badge is a still picture and not an empty ring');
+  {
+    /* A page of its own: the avatar reads the setting once, when it is made, which is on Home with the button hidden. */
+    const still = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, reducedMotion: 'reduce' });   // a retina screen's: 26 px is too few to tell a beat by
+    await watchTransitions(still);
+    still.on('pageerror', e => errors.push(e.message));
+    await still.goto(URL, { waitUntil: 'load', timeout: 200000 });
+    await booted(still); await quiet(still);
+    /* Read off the canvas: how much of it is painted, and how far its white trace rises and falls. */
+    const read = () => still.evaluate(() => {
+      const c = document.getElementById('apexFabAvatar'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, y0 = Math.floor(c.height * .3), y1 = Math.ceil(c.height * .75);
+      let on = 0, top = c.height, low = 0;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (d[i + 3] > 8) on++;
+        if (y >= y0 && y <= y1 && x > c.width * .2 && x < c.width * .65 && d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225) { top = Math.min(top, y); low = Math.max(low, y); } }
+      return { shown: document.getElementById('aiFab').getClientRects().length > 0, painted: Math.round(100 * on / (c.width * c.height)), w: c.width, trace: +((low - top) / c.height).toFixed(2) };
+    });
+    await still.evaluate(() => startQuiz(null, 'all'));
+    await settled(still, () => S.screen === 'quiz' && !!document.querySelector('#aiFab.has-brain'), { label: 'a question, with the button up' });
+    await transitionDone(still); await quiet(still);
+    const quiz = await read();
+    await still.evaluate(() => goStudy());
+    await settled(still, () => S.screen === 'study' && !!document.querySelector('#aiFab:not(.has-brain)'), { label: 'Study, with the button up' });
+    await transitionDone(still); await quiet(still);
+    const study = await read();
+    ok('it is painted on a question and on Study, at the size it is shown at largest (26 px, 2.5 to one)', [quiz, study].every(r => r.shown && r.painted > 40 && r.w === 65), JSON.stringify([quiz, study]));
+    ok('and its trace is a beat, not a flat line', quiz.trace > .12, JSON.stringify(quiz));
+    await still.close();
+  }
+
   ok('no console/page errors across the whole run', errors.length === 0, errors.slice(0, 3).join(' | '));
 
   await browser.close();
