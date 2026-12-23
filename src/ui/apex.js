@@ -63,9 +63,14 @@ function avatar(canvas, opts) {
     trail: [],
   };
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* Without motion it is one still picture, of the beat's tallest wave and not the flat line before it. */
+  if (reduced) S.t = 212;
 
   function fit() {
-    const r = canvas.getBoundingClientRect();
+    const box = canvas.getBoundingClientRect();
+    /* A still is drawn at its layout size, not the size a transform shows it at: the button shrinks its badge on a
+       question and does not draw it again on the way back. */
+    const r = reduced && box.width ? { width: canvas.offsetWidth, height: canvas.offsetHeight } : box;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     /* BOTH dimensions, and enough of each to draw. draw() takes
        R = Math.min(w,h)/2 - 2, so under 4px R goes negative and
@@ -200,12 +205,18 @@ function avatar(canvas, opts) {
     label() { return (STATES[S.state] || STATES.idle).label; },
     start() {
       if (S.raf || S.dead) return api;
-      if (reduced) { fit(); draw(16); return api; }
+      if (reduced) {
+        draw(16);
+        /* Drawn again when it gains a size. The button's badge is made on Home, where the button is hidden: the one still
+           was drawn at no size, so nothing was, and every other screen showed an empty ring. */
+        if (window.ResizeObserver && !S.seen) { S.seen = new window.ResizeObserver(() => { if (!S.dead) draw(16); }); S.seen.observe(canvas); }
+        return api;
+      }
       S.raf = requestAnimationFrame(loop);
       return api;
     },
     stop() { if (S.raf) cancelAnimationFrame(S.raf); S.raf = null; S.last = null; return api; },
-    destroy() { api.stop(); S.dead = true; },
+    destroy() { api.stop(); S.dead = true; if (S.seen) S.seen.disconnect(); },
   };
   api.start();
   return api;
