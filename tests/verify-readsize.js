@@ -389,6 +389,11 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
   /* Counted, not read from the CSS: a ch is the figure 0, much wider than a letter, and "80ch" was over 100 letters. The
      prose is invented and ordinary, since the bank's filler repeats itself. The last line, which stops short, is left out. */
   {
+    const lettersIn = (page, sels) => page.evaluate(sels => sels.map(sel => {
+      const walk = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT), lines = {};
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (n.parentElement.closest('.q-tag')) continue;
+        for (let c = 0; c < n.length; c++) { const g = document.createRange(); g.setStart(n, c); g.setEnd(n, c + 1); const r = g.getBoundingClientRect(); if (r.width) { const k = Math.round(r.top); lines[k] = (lines[k] || 0) + 1; } } }
+      const full = Object.values(lines).slice(0, -1); return full.length < 3 ? 0 : Math.round(full.reduce((a, b) => a + b, 0) / full.length); }), sels);
     const PROSE = 'A 64-year-old patient with ischaemic cardiomyopathy and an ejection fraction of 28 percent returns to clinic three months after revascularisation. Despite treatment with a beta blocker and an angiotensin receptor blocker, breathlessness still limits walking to one flight of stairs. The examination shows a displaced apex and a soft systolic murmur. ';
     for (const [w, h] of [[834, 1194], [1194, 834]]) {
       const page = await open({ width: w, height: h });
@@ -403,15 +408,25 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
         await quiet(page);
         rows.push(await page.evaluate(() => [document.querySelector('.q-card'), document.querySelector('.actions')].map(e => e.getBoundingClientRect()))
           .then(([q, a]) => [q.left, a.left, q.right, a.right].map(Math.round)));   // the row: Next is scaled as it arrives
-        got.push(await page.evaluate(() => ['.q-card', '.exp-text'].map(sel => {
-          const walk = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT), lines = {};
-          for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (n.parentElement.closest('.q-tag')) continue;
-            for (let c = 0; c < n.length; c++) { const g = document.createRange(); g.setStart(n, c); g.setEnd(n, c + 1); const r = g.getBoundingClientRect(); if (r.width) { const k = Math.round(r.top); lines[k] = (lines[k] || 0) + 1; } } }
-          const full = Object.values(lines).slice(0, -1); return full.length < 3 ? 0 : Math.round(full.reduce((a, b) => a + b, 0) / full.length); })));
+        got.push(await lettersIn(page, ['.q-card', '.exp-text']));
       }
       ok(w + ' px, Wide (the default): the question and the explanation hold 60 to 80 letters a line', got[2].every(n => n >= 60 && n <= 80), JSON.stringify(got[2]));
       ok(w + ' px: at each width the row of buttons starts and ends where the question does', rows.every(([ql, al, qr, ar]) => Math.abs(ql - al) <= 1 && Math.abs(qr - ar) <= 1), JSON.stringify(rows));
       ok(w + ' px: Narrow, Medium, Wide and Full each hold more than the one before', [0, 1].every(k => got.every((g, i) => g[k] > 0 && (i === 0 || g[k] > got[i - 1][k]))), JSON.stringify(got));
+      /* A mock block, whose screen is its own: every part of it, from the clock to the question list, in one column. */
+      const block = async fig => {
+        await page.evaluate(([t, fig]) => { setReadWidth(2); const q = POOL.find(x => !x.bad && !x.imgopt && !!x.img === fig); if (!fig) q.s = t + t;
+          const real = MockExam.build; MockExam.build = () => [q.id]; _mockCfg.sec = 0; _mockCfg.n = 20; _mockCfg.ch = ''; S.mock = null; try { startMock(); } finally { MockExam.build = real; } mockStopTicker(); }, [PROSE, fig]);
+        await page.waitForFunction(fig => S.screen === 'mock' && !!document.querySelector('.mock-navcard') && !!document.querySelector('.fig-img') === fig, fig, { timeout: 8000 }).catch(() => {});
+        await quiet(page);
+        return page.evaluate(() => ({ split: document.getElementById('app').classList.contains('fig-split'),
+          parts: [...document.querySelector('.mock-wrap').children].map(e => e.getBoundingClientRect()).map(r => [Math.round(r.left), Math.round(r.right)]) }));
+      };
+      const plain = await block(false), held = await lettersIn(page, ['.q-card']);
+      ok(w + ' px, a mock block: its question holds 60 to 80 letters a line', held[0] >= 60 && held[0] <= 80, JSON.stringify(held));
+      ok(w + ' px, a mock block: the clock, the question, the buttons and the question list are one column', plain.parts.length === 4 && new Set(plain.parts.map(String)).size === 1, JSON.stringify(plain.parts));
+      if (w > h) { const wide = await block(true);
+        ok(w + ' px, a mock block with a figure: the figure stands beside the question, and the parts keep the full width', wide.split && wide.parts.every(([l, r]) => r - l > 1000), JSON.stringify(wide)); }
       await page.context().close();
     }
   }
