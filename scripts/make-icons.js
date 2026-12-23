@@ -52,12 +52,7 @@ function svg(size, scale, rounded) {
 </svg>`;
 }
 
-const JOBS = [
-  { file: 'icon-192.png', size: 192, scale: 0.62, rounded: true },
-  { file: 'icon-512.png', size: 512, scale: 0.62, rounded: true },
-  /* maskable: smaller artwork, square bleed — the launcher supplies the shape */
-  { file: 'icon-maskable-512.png', size: 512, scale: 0.50, rounded: false },
-];
+const { JOBS } = require('./icons.js');
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });

@@ -52,7 +52,7 @@ function run(vars) {
   const result = spawnSync(process.execPath, ['-e',
     "require('./scripts/build-public').buildPublic(" + JSON.stringify(tmp) + ", [])"],
     {cwd: root, env: {...env, SYSTOLE_HERO_GLB: notAModel, ...vars}, encoding: 'utf8'});
-  if (result.status !== 0) throw new Error('public build failed: ' + result.stderr.slice(-400));
+  if (result.status !== 0) throw new Error('public build failed: ' + ((result.stderr.match(/^\w*Error: .*$/m) || [])[0] || result.stderr.slice(-400)));   // the reason: the tail is only the stack
   return result.stdout;
 }
 try {
