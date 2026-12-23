@@ -29,8 +29,10 @@
         var(--green), the figures on the card are var(--green-ink).
      5. "session total a/b" is added only when the session's total is not the number already shown.
      6. "Retry Missed" and "Explain my misses" are offered only when something is missed, the first with
-        the count. The last button restarts what was being done: due cards again, the flagged again, the
-        chapter again, or the whole quiz. The first goes Home, where the next step is, and says so: it said "Back
+        the count: the whole missed list, which is what it deals. After a session with a miss in it "Retry Missed"
+        comes first and is the filled button, and Home follows the misses' two (the owner's choice, December 2026);
+        after one with none, Home leads, however long the list is. The last button restarts what was being done: due cards again, the flagged again, the
+        chapter again, or the whole quiz. Home's goes Home, where the next step is, and says so: it said "Back
         to Chapters" long after the chapters had left Home.
 
    The buttons carry no inline handler (docs/ROADMAP.md, E2): each names an action, goHome, retryMissed,
@@ -70,6 +72,11 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
 
   const restartLabel=(S.mode==='due'?'Continue Reviewing':S.mode==='flagged'?'Flagged Again':S.mode==='certain'?'Certain and Wrong Again':S.chapter?'Restart Chapter':'Restart Quiz');
   const restartMode=S.mode==='due'?'due':S.mode==='missed'?'missed':S.mode==='flagged'?'flagged':S.mode==='certain'?'certain':'all';
+  const lead=st>sc&&S.missed.size>0;   // this session had a miss, not only the list
+  const plain='background:var(--card);border:1.5px solid var(--border);color:var(--muted)';
+  const homeBtn=`<button class="btn${lead?'':' btn-next'}" data-action="goHome" type="button"${lead?` style="${plain}"`:''}>${icon('arrow-left','icon-sm')} Back to Home</button>`;
+  const retryBtn=S.missed.size>0?`<button class="btn${lead?' btn-next':''}" type="button"${lead?'':' style="background:var(--red-bg);color:var(--red-ink);border:1.5px solid var(--red-b)"'} data-action="retryMissed">${icon('repeat','icon-sm')} Retry Missed (${S.missed.size})</button>`:'';
+  const explainBtn=S.missed.size>0?`<button class="btn" type="button" style="background:var(--card);border:1.5px solid var(--accent);color:var(--teal-ink)" data-action="askApexMisses">${icon('zap','icon-sm')} Explain my misses</button>`:'';
   return `<div class="results-wrap anim-fade">
     <header class="page-head"><span class="page-eyebrow">${icon('check-circle','icon-sm')} Results</span><h1 class="page-title">${e(sessionName())}</h1>
       <p class="page-sub">What you scored, chapter by chapter, and what to do next.</p></header>
@@ -83,10 +90,8 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
     </div>
     ${rows?`<div class="section-label">Cumulative Chapter Performance</div><div class="ch-perf">${rows}</div>`:''}
     <div class="results-btns">
-      <button class="btn btn-next" data-action="goHome" type="button">${icon('arrow-left','icon-sm')} Back to Home</button>
-      ${S.missed.size>0?`<button class="btn" type="button" style="background:var(--red-bg);color:var(--red-ink);border:1.5px solid var(--red-b)" data-action="retryMissed">${icon('repeat','icon-sm')} Retry Missed (${S.missed.size})</button>`:''}
-      ${S.missed.size>0?`<button class="btn" type="button" style="background:var(--card);border:1.5px solid var(--accent);color:var(--teal-ink)" data-action="askApexMisses">${icon('zap','icon-sm')} Explain my misses</button>`:''}
-      <button class="btn" type="button" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)"
+      ${lead?retryBtn+explainBtn+homeBtn:homeBtn+retryBtn+explainBtn}
+      <button class="btn" type="button" style="${plain}"
         data-action="restartQuiz" data-scope="${S.mode==='due'?'none':'chapter'}" data-mode="${restartMode}">${restartLabel}</button>
     </div>
   </div>`;

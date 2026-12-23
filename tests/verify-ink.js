@@ -13,7 +13,7 @@
  *     on the page, a card, the raised surface and its own tint; the green ink stays clear of every theme's accent;
  *   · real text the shell colours itself clears 4.5:1 against what is under it in every one of those, and is written in
  *     its ink: an option's peer figure, right and wrong, the Flag button on, and on a quiz's results the score, a
- *     chapter's figure and Retry Missed. The mock report writes its score and chapter figures through the same semText,
+ *     chapter's figure and Retry Missed, filled after a miss and red after none. The mock report writes its score and chapter figures through the same semText,
  *     and is not opened here;
  *   · the correct option's letter badge is still white on the deep green;
  *   · the accent as text takes --teal-ink, the same way: no rule or inline style is written color:var(--teal),
@@ -176,7 +176,7 @@ const TOOLS = () => {
   const measure = probes => page.evaluate(probes => { const T = window.__ink;
     return probes.map(([name, sel, k]) => { const el = document.querySelector(sel); if (!el) return { name, missing: sel };
       const c = T.parse(getComputedStyle(el).color), g = T.ground(el);
-      return { name, ratio: Math.round(T.contrast(c, g) * 100) / 100, inked: T.same(c, T.token('--' + k + '-ink')) }; }); }, probes);
+      return { name, ratio: Math.round(T.contrast(c, g) * 100) / 100, inked: T.same(c, T.token(k.startsWith('--') ? k : '--' + k + '-ink')) }; }); }, probes);   // k: an ink, or a token by name
   const sweep = async (probes, where) => {
     const per = {};
     // A system change can start a second redraw after setTheme. Wait for the
@@ -216,7 +216,12 @@ const TOOLS = () => {
   const res = await page.waitForFunction(() => S.screen === 'results' && !!document.querySelector('.score-pct'), null, { timeout: 8000 }).then(() => true, () => false);
   await quiet(page);
   ok('the results are up (precondition)', res);
-  await sweep([['the score', '.score-pct', 'red'], ['a chapter\'s figure', '.chp-pct', 'red'], ['Retry Missed', 'button[data-action="retryMissed"]', 'red']], 'results');
+  await sweep([['the score', '.score-pct', 'red'], ['a chapter\'s figure', '.chp-pct', 'red'], ['Retry Missed, filled after a miss', 'button.btn-next[data-action="retryMissed"]', '--on-primary']], 'results');
+  /* After a session with no miss the button is not the filled one, and is written in the red ink. */
+  await page.evaluate(() => { S.quizCorrect = S.quizTotal; render(); });
+  await page.waitForFunction(() => S.screen === 'results' && !!document.querySelector('.btn-next[data-action="goHome"]'), null, { timeout: 8000 }).catch(() => {});
+  await quiet(page);
+  await sweep([['Retry Missed', 'button[data-action="retryMissed"]:not(.btn-next)', 'red']], 'results, no miss');
 
   head('real accent and chapter text');
   {
