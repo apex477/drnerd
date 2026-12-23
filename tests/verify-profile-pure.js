@@ -41,23 +41,24 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'profile.j
 /* profile.js reads its globals by bare name, so they are passed as parameters
    of the wrapper — the same trick verify-fsrs uses, and it means each case
    gets its own world with no leakage between them. */
-function withWorld({ S, QBYID, FSRS, todayISO, dueQuestions }) {
+function withWorld({ S, QBYID, FSRS, todayISO, dueQuestions, firstTries }) {
   const root = {};
-  new Function('S', 'QBYID', 'FSRS', 'todayISO', 'dueQuestions', SRC)
-    .call(root, S, QBYID, FSRS, todayISO, dueQuestions);
+  new Function('S', 'QBYID', 'FSRS', 'todayISO', 'dueQuestions', 'firstTries', SRC)
+    .call(root, S, QBYID, FSRS, todayISO, dueQuestions, firstTries);
   return root.Profile;
 }
 const FSRS_STUB = { retrievability: () => 0.9, daysBetween: () => 3 };
 const healthy = (over) => Object.assign({
   S: {
     sessionTotal: 40, sessionCorrect: 30,
-    chStats: { 'Valvular Disease': { total: 20, correct: 8 }, 'Coronary Disease': { total: 12, correct: 11 } },
+    chStats: { 'Valvular Disease': { total: 60, correct: 48 }, 'Coronary Disease': { total: 30, correct: 20 } },   // every answer, repeats too: not what weak is read from
     missed: new Set(['VAL_1', 'VAL_2']),
     practice: { VAL_1: { t: 2 }, VAL_2: { t: 1 } },
     srs: { VAL_1: { stability: 4, last: '2026-01-01' } },
   },
   QBYID: { VAL_1: { id: 'VAL_1', ch: 'Valvular Disease', n: 7 }, VAL_2: { id: 'VAL_2', ch: 'Valvular Disease', n: 9 } },
   FSRS: FSRS_STUB, todayISO: () => '2026-01-04', dueQuestions: () => [1, 2],
+  firstTries: () => ({ 'Valvular Disease': { total: 20, correct: 8 }, 'Coronary Disease': { total: 12, correct: 11 } }),
 }, over || {});
 
 head('with a healthy store it says the useful things');
@@ -65,7 +66,7 @@ head('with a healthy store it says the useful things');
   const P = withWorld(healthy());
   const b = P.build();
   ok('it reports the overall score', /Answered 30\/40 overall \(75%\)/.test(b), b.split('\n')[2] || '');
-  ok('weakest chapter first', /Valvular Disease 40%/.test(b) && b.indexOf('Valvular') < b.indexOf('Coronary'));
+  ok('weakest chapter at first try first, and said to be at first try, whatever every answer comes to', /Weakest chapters at first try, with a meaningful sample: Valvular Disease 40% \(8\/20\); Coronary Disease 92%/.test(b), (b.match(/Weakest.*/) || [''])[0]);
   ok('retention is summarised', /Predicted retention 90% across 1 scheduled card\b/.test(b));
   ok('due load is stated', /2 cards due for review right now/.test(b));
   ok('recent misses are named, newest first', /Recently missed: VAL_1 \(Valvular Disease, item 7\), VAL_2/.test(b));
@@ -75,7 +76,7 @@ head('with a healthy store it says the useful things');
 head('a fresh install is told nothing rather than told zeroes');
 {
   const P = withWorld({ S: { chStats: {}, missed: new Set(), practice: {}, srs: {} },
-                        QBYID: {}, FSRS: FSRS_STUB, todayISO: () => '2026-01-04', dueQuestions: () => [] });
+                        QBYID: {}, FSRS: FSRS_STUB, todayISO: () => '2026-01-04', dueQuestions: () => [], firstTries: () => ({}) });
   ok('an empty store produces an empty block', P.build() === '', JSON.stringify(P.build()).slice(0, 60));
   /* Below the threshold there is no score worth reporting — four answers is
      not an accuracy, and telling the model it is teaches it something false. */
@@ -91,11 +92,9 @@ head('a torn store costs the line, never the turn');
   const shapes = {
     'no missed set':       { missed: undefined },
     'no practice map':     { practice: undefined },
-    'no chapter stats':    { chStats: undefined },
     'no srs map':          { srs: undefined },
     'missed as an array':  { missed: ['VAL_1'] },
-    'chStats not an object': { chStats: 'nonsense' },
-    'everything missing':  { missed: undefined, practice: undefined, chStats: undefined, srs: undefined },
+    'everything missing':  { missed: undefined, practice: undefined, srs: undefined },
   };
   for (const [label, over] of Object.entries(shapes)) {
     const P = withWorld(healthy({ S: Object.assign({}, healthy().S, over) }));
@@ -103,11 +102,17 @@ head('a torn store costs the line, never the turn');
     try { P.build(); } catch (e) { threw = e; }
     ok(`${label}: build() does not throw`, threw === null, threw && threw.message);
   }
+  /* The first tries are the page's to work out, from the log: absent, thrown over a torn one, or not a record of chapters, they cost
+     the line that names weak chapters and leave the rest. */
+  for (const [label, firstTries] of [['no first tries at all', undefined], ['first tries that throw', () => { throw new Error('torn log'); }], ['first tries that are not an object', () => 'nonsense']]) {
+    const b = withWorld(healthy({ firstTries })).build();
+    ok(`${label}: no chapter is called weak, and the rest is still said`, !/Weakest/.test(b) && /Answered 30\/40 overall/.test(b) && /Recently missed/.test(b), b.split('\n')[2] || '');
+  }
 
   /* And the globals themselves can be absent — an old build, a module that
      loaded before the bank did. */
   const bare = withWorld({ S: undefined, QBYID: undefined, FSRS: undefined,
-                           todayISO: undefined, dueQuestions: undefined });
+                           todayISO: undefined, dueQuestions: undefined, firstTries: undefined });
   let threw = null;
   try { threw = bare.build() === '' ? null : new Error('expected empty'); } catch (e) { threw = e; }
   ok('no S at all: build() returns empty rather than throwing', threw === null, threw && threw.message);
@@ -118,8 +123,7 @@ head('a number nobody has is not reported as a number');
   /* A chapter with attempts but no correct count yields NaN. It does not
      throw — it reaches the model as "Cardiomyopathy NaN%", which is a
      confident statement about nothing. */
-  const P = withWorld(healthy({ S: Object.assign({}, healthy().S, {
-    chStats: { Cardiomyopathy: { total: 9 }, 'Coronary Disease': { total: 12, correct: 11 } } }) }));
+  const P = withWorld(healthy({ firstTries: () => ({ Cardiomyopathy: { total: 9 }, 'Coronary Disease': { total: 12, correct: 11 } }) }));
   const b = P.build();
   ok('a chapter with no correct count is dropped, not rendered as NaN',
      !/NaN/.test(b), (b.match(/.*NaN.*/) || [''])[0]);

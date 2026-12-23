@@ -15,7 +15,7 @@
    env, the page's parts: away() (a mock block is open), state() (S), grounded(), bank() (ALL_Q), byId() (QBYID), pool(),
    chapters(), total() (TOTAL_Q), log() (LOG), refs() (REF), turn() (APEX_TURN: groundedLeft, nav and trace are written
    here), ctxBudget() (CTX_BUDGET), groundedContext(), search(), fence() (refBlock, or null), refSafe(), clip(),
-   due() (dueQuestions()), standing() (apexStandingLines()), recentPerDay(), plan(), reviewQueue(), flagged() (flaggedQs()),
+   due() (dueQuestions()), standing() (apexStandingLines()), recentPerDay(), firstTries(), plan(), reviewQueue(), flagged() (flaggedQs()),
    refAdd(), signals() (ApexSignals), studyPlan() (StudyPlan), memory() (Memory, or undefined) and now().
 
    Pure: no DOM, no storage of its own; what it changes, it changes through env. ES2015; Safari 13.4 is the floor (README).
@@ -111,19 +111,18 @@ function run(name, input, env) {
       return {result,cite,ranges};
     }
     if(name==='get_performance'){
-      const st=S.chStats||{};
-      const rows=Object.entries(st).map(([ch,s])=>
-        `${ch}: ${s.correct}/${s.total} (${s.total?Math.round(s.correct/s.total*100):0}%)`);
+      const st=S.chStats||{}, firsts=env.firstTries(), of=s=>`${s.correct}/${s.total} (${s.total?Math.round(s.correct/s.total*100):0}%)`;
+      const rows=Object.entries(st).map(([ch,s])=>`${ch}: ${firsts[ch]?`first tries ${of(firsts[ch])}; `:''}every answer ${of(s)}`);
       const missed=[...S.missed].slice(0,40);
       const byId=Object.fromEntries(ALL_Q.map(x=>[x.id,x]));
       const mlist=missed.map(id=>byId[id]?`${id} — ${byId[id].ch} item ${byId[id].n}`:'').filter(Boolean);
       const dueN=env.due().length;
       const how=env.standing();
-      let ready=''; try{ ready=env.studyPlan().readiness({pool:env.pool(),srs:S.srs,chStats:S.chStats,recentPerDay:env.recentPerDay(),examDate:S.examDate}).text; }catch(_){}
+      let ready=''; try{ ready=env.studyPlan().readiness({pool:env.pool(),srs:S.srs,firsts,recentPerDay:env.recentPerDay(),examDate:S.examDate}).text; }catch(_){}
       return {result:
         `Answered overall: ${S.sessionCorrect}/${S.sessionTotal}\n`+
         `Spaced-repetition: ${dueN} due right now, ${Object.keys(S.srs).length}/${env.total()} cards ever reviewed, review streak ${S.reviewStreak||0} day(s).\n`+
-        (rows.length?`Per chapter:\n${rows.join('\n')}`:'No chapter attempts recorded yet.')+
+        (rows.length?`Per chapter (the exam is all first tries; every answer counts repeats too):\n${rows.join('\n')}`:'No chapter attempts recorded yet.')+
         (mlist.length?`\n\nMissed questions (${S.missed.size} total, first ${mlist.length}):\n${mlist.join('\n')}`
                      :'\n\nNo missed questions recorded.')+
         (how.length?`\n\nHow they answer:\n${how.join('\n')}`:'')+

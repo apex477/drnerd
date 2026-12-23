@@ -2,15 +2,18 @@
    studyplan.js — what to study in the time you have, and whether you are on track.
 
    Two questions a tired fellow actually asks, answered from data the app already
-   keeps (one spaced-repetition card per question, per-chapter right/total counts,
-   the set of missed questions), with no screen of its own yet:
+   keeps (one spaced-repetition card per question, the first try at each question by
+   chapter, the set of missed questions), with no screen of its own:
 
-     plan({ minutes, pool, srs, chStats, missed })
+     plan({ minutes, pool, srs, firsts, missed })
         "I have 20 minutes."  → which questions, in what order, and why each one.
-     readiness({ pool, srs, chStats, examDate, recentPerDay })
+     readiness({ pool, srs, firsts, examDate, recentPerDay })
         "Am I on track?"      → coverage, retention, what is weakest, and a plain verdict; each chapter's
                                  accuracy as an interval, and, once the owner gives the exam blueprint
                                  (src/core/blueprint.js), a likely score across the exam as one.
+
+     firsts   { [chapter]: { correct, total } }, right and total of the FIRST TRIES (src/core/calib.js, firstTries),
+              never of every answer: see "how sure", below.
 
    THE RULES, because a planner that cannot say why it chose something is a
    shuffle with a nice name:
@@ -56,9 +59,9 @@ function retrievability(card, today) {
   } catch (_) { return 0; }
 }
 
-function chapterRows(chStats, minAttempts) {
+function chapterRows(firsts, minAttempts) {
   const rows = [];
-  const st = obj(chStats);
+  const st = obj(firsts);
   let correct = 0, total = 0;
   for (const ch of Object.keys(st)) {
     const s = obj(st[ch]);
@@ -79,8 +82,11 @@ function chapterRows(chStats, minAttempts) {
    LEVEL of that posterior. The prior is Beta(1 + (PRIOR_N - 2)m, 1 + (PRIOR_N - 2)(1 - m)), m the pooled
    accuracy, which stays a proper Beta at m = 0 and m = 1; with nothing answered anywhere it is Beta(1, 1).
 
-   The answers counted are chStats', every graded answer in practice, as readiness has always read them; a
-   question answered again after a miss counts again. */
+   ONLY FIRST TRIES ARE COUNTED (docs/ROADMAP-NOTES.md, S12), because every question on the exam is met for the first
+   time. Until December 2026 every graded answer was, so a question right for the fourth time counted as much as a new
+   one, and each repeat narrowed the interval round recall of the bank: it read high, and surer every week. The suite
+   holds the interval to its LEVEL over learners whose chance on a new question is known. A learner who gets better reads low, as a
+   chapter all seen has no new first tries to say so: the words say "at first try", not "now". */
 const PRIOR_N = 4;
 const LEVEL = 0.8;
 
@@ -137,8 +143,8 @@ function betaOf(a, b) {
   return { a, b, mean, sd: Math.sqrt(a * b / ((a + b) * (a + b) * (a + b + 1))),
            lo: betaQuantile((1 - LEVEL) / 2, a, b), hi: betaQuantile((1 + LEVEL) / 2, a, b) };
 }
-function prior(chStats) {
-  const { rows } = chapterRows(chStats, 1);
+function prior(firsts) {
+  const { rows } = chapterRows(firsts, 1);
   let c = 0, n = 0;
   for (const r of rows) { c += r.correct; n += r.total; }
   const m = n ? c / n : 0.5;
@@ -155,7 +161,7 @@ function posterior(pr, correct, total) {
    are taken as independent, so the weighted sum has mean Σ w·mean and variance Σ w²·sd²; its interval is
    read from the Beta with that mean and variance. A blueprint that names a chapter the bank does not have is
    refused, with the names, rather than scaled over the rest. */
-function examScore(pool, chStats, weights) {
+function examScore(pool, firsts, weights) {
   const w = obj(weights);
   const names = Object.keys(w).filter(k => Number.isFinite(w[k]) && w[k] > 0);
   if (!names.length) return { state: 'none' };
@@ -163,7 +169,7 @@ function examScore(pool, chStats, weights) {
   const unknown = names.filter(n => !bank.has(n)).sort();
   if (unknown.length) return { state: 'refused', unknown };
   const sum = names.reduce((t, n) => t + w[n], 0);
-  const pr = prior(chStats), st = obj(chStats);
+  const pr = prior(firsts), st = obj(firsts);
   let mean = 0, v = 0;
   for (const n of names) {
     const s = obj(st[n]), p = posterior(pr, s.correct, s.total), k = w[n] / sum;
@@ -175,11 +181,11 @@ function examScore(pool, chStats, weights) {
 }
 
 /* Chapters below the fellow's own pooled accuracy, weakest first. */
-function weakChapters(chStats, limit) {
-  const { rows, mean } = chapterRows(chStats, 5);
+function weakChapters(firsts, limit) {
+  const { rows, mean } = chapterRows(firsts, 5);
   if (mean === null) return [];
   // Compare the measured ratio; pct is rounded only for display.
-  const pr = prior(chStats);
+  const pr = prior(firsts);
   return rows.filter(r => r.correct / r.total * 100 < mean).sort((a, b) => a.correct / a.total - b.correct / b.total || (a.ch < b.ch ? -1 : 1)).slice(0, limit || 3)
     .map(r => { const p = posterior(pr, r.correct, r.total); return Object.assign(r, { lo: Math.round(p.lo * 100), hi: Math.round(p.hi * 100) }); });
 }
@@ -237,7 +243,7 @@ function plan(o) {
   const dueItems = due.slice(0, dueQuota).map(q => take(q, 'due'));
 
   /* 2. weak chapters: missed first, then never seen */
-  const weak = weakChapters(o.chStats, 3);
+  const weak = weakChapters(o.firsts, 3);
   const weakNames = weak.map(w => w.ch);
   const byWeak = Object.create(null);
   for (const q of pool) {
@@ -285,7 +291,7 @@ function plan(o) {
   for (const it of items) counts[it.reason]++;
   const parts = [];
   if (counts.due) parts.push(`${counts.due} due for review`);
-  if (counts.weak) parts.push(`${counts.weak} from your weaker chapters (${weak.map(w => `${w.ch} ${w.pct}%`).join(', ')})`);
+  if (counts.weak) parts.push(`${counts.weak} from your weaker chapters (at first try: ${weak.map(w => `${w.ch} ${w.pct}%`).join(', ')})`);
   if (counts.new) parts.push(`${counts.new} new`);
   const text = items.length
     ? `${Math.round(minutes)} min · ${items.length} question${items.length === 1 ? '' : 's'}: ${parts.join(', ')}.`
@@ -308,13 +314,13 @@ function readiness(o) {
   const retention = seen ? seenCards.reduce((s, q) => s + retrievability(srs[q.id], today), 0) / seen : null;
   const exam = FSRS.examWindow(today, o.examDate);
   const dueNow = seenCards.filter(q => FSRS.isDue(srs[q.id], today, exam)).length;
-  const { rows, mean } = chapterRows(o.chStats, 1);
-  const weak = weakChapters(o.chStats, 3);
-  const pr = prior(o.chStats);
+  const { rows, mean } = chapterRows(o.firsts, 1);
+  const weak = weakChapters(o.firsts, 3);
+  const pr = prior(o.firsts);
   rows.forEach(r => { const p = posterior(pr, r.correct, r.total); r.lo = Math.round(p.lo * 100); r.hi = Math.round(p.hi * 100); });
   /* The blueprint handed in, or else the page's (src/core/blueprint.js); null leaves the score unsaid. */
   const bp = 'blueprint' in o ? o.blueprint : (root.Blueprint ? root.Blueprint.weights : null);
-  const score = examScore(pool, o.chStats, bp);
+  const score = examScore(pool, o.firsts, bp);
 
   let daysLeft = null;
   if (typeof o.examDate === 'string') {
@@ -353,7 +359,7 @@ function readiness(o) {
     if (score.state === 'ok') lines.push(`Across the exam's blueprint, a score of ${pct(score.lo)} to ${pct(score.hi)}% is likely (${Math.round(LEVEL * 100)}% interval).`);
     else if (score.state === 'refused') lines.push(`The exam blueprint names chapters this bank does not have (${score.unknown.join(', ')}), so no exam score is given.`);
     else lines.push('A likely exam score waits for the exam blueprint.');
-    if (weak.length) lines.push(`Weakest: ${weak.map(w => `${w.ch} (likely ${w.lo} to ${w.hi}%)`).join(', ')}.`);
+    if (weak.length) lines.push(`Weakest at first try: ${weak.map(w => `${w.ch} (likely ${w.lo} to ${w.hi}%)`).join(', ')}.`);
   }
   return {
     status, total, seen, unseen, coverage: total ? seen / total : 0,

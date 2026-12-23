@@ -94,7 +94,7 @@ const SUITES = [
   ['store',        'the big stores live in a database, and nothing is ever in neither place'],
   ['quiznav',      'going back never re-grades a question or re-schedules a card, and Skip, Home and start over do what they say when clicked'],
   ['quietquiz',    'answering a question does not replay what was already on the screen, while the verdict and the right and wrong options still arrive, and the next question arrives as before, and the annotation pencil does not pop in again, and a screen redrawn in place starts no entrance again while the cards below the fold of a long list start nothing until they are scrolled to'],
-  ['planscreen',   'the "I have N minutes" card plans a review session of that size, in order, and rating in it moves the schedule'],
+  ['planscreen',   'the "I have N minutes" card plans a review session of that size, in order, and rating in it moves the schedule; and a chapter is judged by its first tries, on the card and on its tile, a repeat not counted and Reset starting again'],
   ['mockscreen',   'a mock exam is a timed block with no verdict until it is handed in, which counts the answers once as practice would, and survives a reload, the Sessions screen\'s way back reaches the Labs page when tapped, and the block\'s Pause, Resume, Previous, End block and Back to the block do what they say when clicked'],
   ['flags',        'a question is flagged by button or F and kept; the Flagged deck, its Study card and the Annotations list hold what they say; a mock block\'s flags join the list when it is handed in'],
   ['reflist',      'the reference library is drawn a page at a time, newest first; the button adds the next page in place, reaching the end loads it, and a visit starts at the first page, and the library left by deleting the note being looked at still pages, and its other buttons reach their functions when tapped, and each figure is written with its own size and has its room while it loads'],
@@ -126,7 +126,7 @@ const SUITES = [
   ['physio-pure',  'valves open on real pressure crossings, and isovolumetric means isovolumetric'],
   ['leads-pure',   "Einthoven and Goldberger hold exactly — every lead is one dipole, projected"],
   ['zip',          'an imported archive cannot spend more memory than the device has'],
-  ['calib-pure',   'the calibration arithmetic says nothing rather than something wrong'],
+  ['calib-pure',   'the calibration arithmetic says nothing rather than something wrong; and each question\'s first try is counted once, whatever repeats, resets and dropped rows the log holds, and left out when it is not known'],
   ['calibrate',    'confidence is an option not a gate, and a tagged miss updates one row'],
   /* Written because docs/BUILD.md admitted the hole rather than closing it:
      the figure fade's error path was proven once in a scratch harness that was
@@ -260,7 +260,7 @@ const SUITES = [
      measuring the audio, not by reading the spec back. */
   ['lab-pure', 'each heart sound and murmur is on the valve events physio measures, with the shape and pitch of its lesion, and the heart map agrees with the audio on when it is heard'],
   /* The study planner and the readiness forecast, on real FSRS cards. */
-  ['plan-pure', 'the study plan fits the time, puts the most forgotten first and the weak chapters next, and never throws on damaged data; and the days left to the exam, moved from the page, counted on the calendar across both nights the clocks change, negative once passed and none without a date'],
+  ['plan-pure', 'the study plan fits the time, puts the most forgotten first and the weak chapters next, and never throws on damaged data; a chapter\'s 80% interval holds an invented learner\'s true chance on a new question about eight times in ten, because it counts first tries; and the days left to the exam, moved from the page, counted on the calendar across both nights the clocks change, negative once passed and none without a date'],
   ['mockexam-pure', 'a timed block is the size asked, counts only the time the app is on screen, scores a blank as wrong once, and is read back from storage whole or not at all'],
   /* Flags and annotations: the questions marked to come back to, and the ones with a sticky note or a mark on them. */
   ['flagset-pure', 'a flag is an id kept once and in order, read back from storage or a backup only if it is nothing but ids; the flagged deck holds the questions the bank has; a note or a mark lists a question, newest first, found by every word typed'],

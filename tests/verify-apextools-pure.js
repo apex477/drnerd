@@ -51,7 +51,7 @@ function page(over = {}) {
     groundedContext: rec('groundedContext', (q, x, n, budget) => ({ hits: [{ id: 'r1' }], text: 'NOTES', used: 40, full: false })),
     search: rec('search', () => [{ meta: { kind: 'q', id: 'qa' } }, { meta: { kind: 'r', id: 'r1' } }]),
     fence: () => (tag, label, body) => `<<${tag}|${label}|${body.length}>>`, refSafe: t => 'safe:' + t, clip: (t, n) => String(t).slice(0, n),
-    due: () => [QA], standing: () => ['answers fast'], recentPerDay: () => 10, plan: rec('plan', m => ({ items: [1], text: `Plan of ${m} minutes.` })),
+    due: () => [QA], standing: () => ['answers fast'], recentPerDay: () => 10, firstTries: () => ({ 'Valvular Disease': { correct: 1, total: 2 } }), plan: rec('plan', m => ({ items: [1], text: `Plan of ${m} minutes.` })),
     reviewQueue: n => [QA, QB, QBAD], flagged: () => [QB], refAdd: rec('refAdd', (t, b, tags) => ({ title: t })),
     signals: () => ({ digest: rec('digest', o => ({ text: 'DIGEST' })) }), studyPlan: () => ({ readiness: () => ({ text: 'On track.' }) }),
     current: () => true, review: rec('review', true),
@@ -160,10 +160,13 @@ head('a real grounded miss followed by repeated hits');
 head('performance and misses');
 {
   const r = page().run('get_performance').result;
-  ok('performance: the session, the cards, each chapter as a percentage, the misses the bank still has, how they answer, and the plan\'s verdict',
+  ok('performance: the session, the cards, each chapter at first try and over every answer, which is which, the misses the bank still has, how they answer, and the plan\'s verdict',
      r.startsWith('Answered overall: 5/8\nSpaced-repetition: 1 due right now, 2/2 cards ever reviewed, review streak 2 day(s).\n')
-     && r.includes('Valvular Disease: 3/4 (75%)') && r.includes('Missed questions (2 total, first 1):\nqa — Valvular Disease item 3')
+     && r.includes('Per chapter (the exam is all first tries; every answer counts repeats too):\nValvular Disease: first tries 1/2 (50%); every answer 3/4 (75%)\n') && r.includes('Missed questions (2 total, first 1):\nqa — Valvular Disease item 3')
      && r.includes('How they answer:\nanswers fast') && r.includes('On track for the exam? On track.'));
+  const handed = []; page({ studyPlan: () => ({ readiness: o => { handed.push(o); return { text: '' }; } }) }).run('get_performance');
+  ok('the plan\'s verdict is asked of the first tries, as the Study screen asks it, and not of every answer', handed.length === 1 && JSON.stringify(handed[0].firsts) === '{"Valvular Disease":{"correct":1,"total":2}}' && !('chStats' in handed[0]), JSON.stringify(Object.keys(handed[0] || {})));
+  ok('a chapter whose first tries are not known says only every answer', page({ firstTries: () => ({}) }).run('get_performance').result.includes('\nValvular Disease: every answer 3/4 (75%)\n'));
   const noPlan = page({ studyPlan: () => { throw new Error('no plan'); } }).run('get_performance').result;
   ok('a plan that cannot say leaves its line out, not the answer', noPlan.startsWith('Answered overall') && !noPlan.includes('On track'));
   const p = page({ grounded: () => true });

@@ -16,7 +16,9 @@
  *   - a fresh start spreads across chapters;
  *   - damaged data (a backup with fields missing) gives a plan or an honest
  *     "nothing to plan", never a throw and never NaN;
- *   - the readiness verdict follows the numbers it is given.
+ *   - the readiness verdict follows the numbers it is given;
+ *   - a chapter's 80% interval holds an invented learner's true chance on a new question about eight times in ten,
+ *     because it is given first tries, and does not when it is given every answer.
  */
 'use strict';
 const FSRS = require('../src/core/fsrs.js').FSRS;
@@ -46,15 +48,15 @@ head('the plan fits the time and repeats nothing');
 {
   const srs = {};
   byCh('Alpha').slice(0, 20).forEach((q, i) => { srs[q.id] = card(30 + i, 3); });   // long overdue
-  const p20 = SP.plan({ minutes: 20, pool, srs, chStats: {}, today: TODAY });
-  const p45 = SP.plan({ minutes: 45, pool, srs, chStats: {}, today: TODAY });
+  const p20 = SP.plan({ minutes: 20, pool, srs, firsts: {}, today: TODAY });
+  const p45 = SP.plan({ minutes: 45, pool, srs, firsts: {}, today: TODAY });
   ok('20 minutes at 75 s a question is 16 questions', p20.budget === 16 && p20.items.length === 16, `${p20.items.length} of ${p20.budget}`);
   ok('45 minutes is a longer plan', p45.items.length === 36 && p45.items.length > p20.items.length, String(p45.items.length));
   ok('no question appears twice', new Set(ids(p45)).size === ids(p45).length);
   ok('every question is in the pool', ids(p45).every(id => pool.some(q => q.id === id)));
-  const fast = SP.plan({ minutes: 20, secPerQuestion: 40, pool, srs, chStats: {}, today: TODAY });
+  const fast = SP.plan({ minutes: 20, secPerQuestion: 40, pool, srs, firsts: {}, today: TODAY });
   ok('a faster reader gets more questions in the same time', fast.items.length === 30, String(fast.items.length));
-  ok('the same input gives the same plan', JSON.stringify(SP.plan({ minutes: 20, pool, srs, chStats: {}, today: TODAY })) === JSON.stringify(p20));
+  ok('the same input gives the same plan', JSON.stringify(SP.plan({ minutes: 20, pool, srs, firsts: {}, today: TODAY })) === JSON.stringify(p20));
 }
 
 head('due cards come first, most forgotten first');
@@ -66,7 +68,7 @@ head('due cards come first, most forgotten first');
   srs[b.id].due = day(-1);
   srs[a.id].due = day(-30);               // due much longer ago, but remembered better
   srs[c.id] = card(5, 3); srs[c.id].due = day(2);   // not due yet
-  const p = SP.plan({ minutes: 20, pool, srs, chStats: {}, today: TODAY });
+  const p = SP.plan({ minutes: 20, pool, srs, firsts: {}, today: TODAY });
   const dueIds = p.items.filter(i => i.reason === 'due').map(i => i.id);
   ok('the least-remembered card is first, though it was due more recently', dueIds[0] === b.id && dueIds.includes(a.id), dueIds.join(', '));
   ok('a card that is not due yet is not in the due part', !dueIds.includes(c.id));
@@ -76,16 +78,16 @@ head('due cards come first, most forgotten first');
 
 head('the weak-chapter share goes to chapters below your own average');
 {
-  const chStats = { Alpha: { correct: 28, total: 30 }, Beta: { correct: 8, total: 30 }, Gamma: { correct: 24, total: 30 }, Delta: { correct: 25, total: 30 }, Epsilon: { correct: 26, total: 30 } };
+  const firsts = { Alpha: { correct: 28, total: 30 }, Beta: { correct: 8, total: 30 }, Gamma: { correct: 24, total: 30 }, Delta: { correct: 25, total: 30 }, Epsilon: { correct: 26, total: 30 } };
   const missed = new Set(byCh('Beta').slice(0, 4).map(q => q.id));
   const srs = {}; byCh('Beta').slice(0, 6).forEach(q => { srs[q.id] = card(1, 3); srs[q.id].due = day(3); });   // seen, not due
-  const p = SP.plan({ minutes: 20, pool, srs, chStats, missed, today: TODAY });
+  const p = SP.plan({ minutes: 20, pool, srs, firsts, missed, today: TODAY });
   const weak = p.items.filter(i => i.reason === 'weak');
   ok('the weakest chapter is named', p.weakChapters[0] && p.weakChapters[0].ch === 'Beta' && p.weakChapters[0].pct === 27, JSON.stringify(p.weakChapters[0]));
   ok('weak questions come only from chapters below the average', weak.length > 0 && weak.every(i => i.ch === 'Beta'), `${weak.length} from ${[...new Set(weak.map(i => i.ch))]}`);
   ok('and missed questions come before ones never seen', weak.slice(0, 4).every(i => missed.has(i.id)), weak.slice(0, 4).map(i => i.id).join(', '));
   ok('questions seen and answered well are not drawn as "weak"', weak.every(i => missed.has(i.id) || !srs[i.id]));
-  ok('the explanation names the chapter and its score', /Beta 27%/.test(p.text), p.text);
+  ok('the explanation names the chapter and how it went at first try', /weaker chapters \(at first try: Beta 27%\)/.test(p.text), p.text);
   /* The weak part and the new part can both want the same never-seen question in a weak
      chapter; a repeat there is the one place the no-repeat rule is really under test. So
      first check the overlap exists: the weak part took a never-seen question, which is also
@@ -97,9 +99,9 @@ head('the weak-chapter share goes to chapters below your own average');
      exercised. Here two are below it. */
   const two2 = SP.weakChapters({ Alpha: { correct: 28, total: 30 }, Beta: { correct: 8, total: 30 }, Gamma: { correct: 15, total: 30 }, Delta: { correct: 27, total: 30 }, Epsilon: { correct: 26, total: 30 } }, 3);
   ok('with two chapters below average the weakest is first', two2.length === 2 && two2[0].ch === 'Beta' && two2[1].ch === 'Gamma', JSON.stringify(two2.map(w => w.ch + w.pct)));
-  const two = SP.plan({ minutes: 20, pool, srs: {}, chStats: { Alpha: { correct: 28, total: 30 }, Beta: { correct: 4, total: 30 } }, today: TODAY });
+  const two = SP.plan({ minutes: 20, pool, srs: {}, firsts: { Alpha: { correct: 28, total: 30 }, Beta: { correct: 4, total: 30 } }, today: TODAY });
   ok('with two chapters attempted only the one below average is weak', two.weakChapters.length === 1 && two.weakChapters[0].ch === 'Beta', JSON.stringify(two.weakChapters.map(w => w.ch)));
-  const even = SP.plan({ minutes: 20, pool, srs: {}, chStats: { Alpha: { correct: 20, total: 30 }, Beta: { correct: 20, total: 30 } }, today: TODAY });
+  const even = SP.plan({ minutes: 20, pool, srs: {}, firsts: { Alpha: { correct: 20, total: 30 }, Beta: { correct: 20, total: 30 } }, today: TODAY });
   ok('and when every chapter is equal none is called weak', even.weakChapters.length === 0 && even.counts.weak === 0);
 }
 
@@ -120,16 +122,16 @@ head('chapter names are data, including inherited object names');
   const sample = special.map((ch, i) => ({ id: 'special-' + i, ch }));
   let fresh, weak, freshError, weakError;
   try { fresh = SP.plan({ pool: sample, today: TODAY }); } catch (e) { freshError = e.message; }
-  const chStats = Object.fromEntries(special.map(ch => [ch, { correct: 1, total: 10 }]));
-  chStats.Strong = { correct: 90, total: 100 };
-  try { weak = SP.plan({ pool: sample, chStats, today: TODAY }); } catch (e) { weakError = e.message; }
+  const firsts = Object.fromEntries(special.map(ch => [ch, { correct: 1, total: 10 }]));
+  firsts.Strong = { correct: 90, total: 100 };
+  try { weak = SP.plan({ pool: sample, firsts, today: TODAY }); } catch (e) { weakError = e.message; }
   ok('new-question planning accepts chapter names that exist on Object.prototype', !freshError && fresh.items.length === 3 && new Set(ids(fresh)).size === 3, freshError || '');
   ok('weak-chapter planning accepts those chapter names too', !weakError && weak.items.some(i => i.reason === 'weak'), weakError || '');
 }
 
 head('a fresh start spreads across chapters');
 {
-  const p = SP.plan({ minutes: 20, pool, srs: {}, chStats: {}, today: TODAY });
+  const p = SP.plan({ minutes: 20, pool, srs: {}, firsts: {}, today: TODAY });
   const chs = new Set(p.items.map(i => i.ch));
   ok('a first plan is all new questions', p.items.length === 16 && p.items.every(i => i.reason === 'new'));
   ok('drawn from every chapter, not the first one alphabetically', chs.size === CH.length, [...chs].join(', '));
@@ -141,13 +143,13 @@ head('a heavy review load fills the time');
 {
   const srs = {};
   pool.forEach((q, i) => { srs[q.id] = card(10 + (i % 5), 3); srs[q.id].due = day(-1); });
-  const p = SP.plan({ minutes: 20, pool, srs, chStats: {}, today: TODAY });
+  const p = SP.plan({ minutes: 20, pool, srs, firsts: {}, today: TODAY });
   ok('with more due than time, the plan is all due and nothing is new', p.counts.due === 16 && p.counts.new === 0, JSON.stringify(p.counts));
 }
 
 head('damaged data never throws and never reports NaN');
 {
-  const bad = [undefined, null, 5, 'x', [], {}, { pool: 7 }, { pool: [null, 3, { id: 9 }, { id: 'A', ch: 'Z' }], srs: { A: { stability: NaN, due: 5 } }, chStats: { Z: { correct: 'x', total: 3 } }, missed: 3 }];
+  const bad = [undefined, null, 5, 'x', [], {}, { pool: 7 }, { pool: [null, 3, { id: 9 }, { id: 'A', ch: 'Z' }], srs: { A: { stability: NaN, due: 5 } }, firsts: { Z: { correct: 'x', total: 3 } }, missed: 3 }];
   let threw = null, nan = false;
   for (const b of bad) {
     try {
@@ -168,8 +170,8 @@ head('readiness follows the numbers');
 {
   const srs = {};
   pool.slice(0, 60).forEach(q => { srs[q.id] = card(3, 3); srs[q.id].due = day(4); });
-  const chStats = { Alpha: { correct: 28, total: 30 }, Beta: { correct: 10, total: 30 }, Gamma: { correct: 24, total: 30 } };
-  const base = { pool, srs, chStats, today: TODAY };
+  const firsts = { Alpha: { correct: 28, total: 30 }, Beta: { correct: 10, total: 30 }, Gamma: { correct: 24, total: 30 } };
+  const base = { pool, srs, firsts, today: TODAY };
   const r0 = SP.readiness(Object.assign({}, base, { examDate: day(60), recentPerDay: 30 }));
   ok('coverage counts what has been seen', r0.seen === 60 && r0.unseen === 60 && Math.abs(r0.coverage - 0.5) < 1e-9, `${r0.seen} of ${r0.total}`);
   ok('retention is a probability', r0.retention > 0 && r0.retention <= 1, r0.retention.toFixed(2));
@@ -190,7 +192,7 @@ head('readiness follows the numbers');
   }));
   ok('a valid leap day remains usable', SP.readiness(Object.assign({}, base, { examDate: '2028-02-29' })).daysLeft > 0);
 
-  ok('too little data gives no forecast at all', SP.readiness({ pool, srs: {}, chStats: {}, today: TODAY }).status === 'no-data');
+  ok('too little data gives no forecast at all', SP.readiness({ pool, srs: {}, firsts: {}, today: TODAY }).status === 'no-data');
   ok('an exam date in the past says so', SP.readiness(Object.assign({}, base, { examDate: day(-2) })).status === 'exam-day');
   ok('the verdict reads as a sentence with the real numbers', /60 of 120/.test(r0.text) && /60 days left/.test(r0.text), r0.text);
 }
@@ -226,7 +228,7 @@ head('S7: each chapter, and the exam, as an interval');
   const stats = { Alpha: { correct: 28, total: 30 }, Beta: { correct: 10, total: 30 }, Gamma: { correct: 24, total: 30 }, Delta: { correct: 3, total: 5 } };
   const srs = {};
   pool.slice(0, 60).forEach(q => { srs[q.id] = card(3, 3); srs[q.id].due = day(4); });
-  const base = { pool, srs, chStats: stats, today: TODAY, examDate: day(60), recentPerDay: 30 };
+  const base = { pool, srs, firsts: stats, today: TODAY, examDate: day(60), recentPerDay: 30 };
   const r = SP.readiness(Object.assign({}, base, { blueprint: null }));
   const row = ch => r.chapters.find(x => x.ch === ch);
   ok('every chapter row has an interval around what was measured', r.chapters.length === 4 && r.chapters.every(x => x.lo <= x.pct && x.pct <= x.hi && x.lo < x.hi),
@@ -238,7 +240,7 @@ head('S7: each chapter, and the exam, as an interval');
   ok('a chapter with few answers leans toward the fellow\'s own accuracy, not toward 50%: one of five, among ninety of a hundred, has the middle of its interval above where a flat prior puts it, and still below a half',
      thin.ch === 'Beta' && thin.pct === 20 && (thin.lo + thin.hi) / 2 > flat && (thin.lo + thin.hi) / 2 < 50, JSON.stringify(thin) + ' · with a flat prior the middle is ' + flat.toFixed(1));
   ok('the weakest chapters carry their interval', r.weakChapters.length && r.weakChapters.every(w => Number.isInteger(w.lo) && Number.isInteger(w.hi) && w.lo <= w.pct && w.pct <= w.hi), JSON.stringify(r.weakChapters));
-  ok('and the sentence says them as intervals, not one number', /Weakest: Beta \(likely \d+ to \d+%\)/.test(r.text) && !/Beta \(\d+%\)/.test(r.text), r.text);
+  ok('and the sentence says them as intervals, not one number', /Weakest at first try: Beta \(likely \d+ to \d+%\)/.test(r.text) && !/Beta \(\d+%\)/.test(r.text), r.text);
 
   ok('with no blueprint there is no exam score, and the sentence says it waits for one', r.score.state === 'none' && /A likely exam score waits for the exam blueprint\./.test(r.text) && !/Across the exam/.test(r.text), r.text);
   const bad = SP.readiness(Object.assign({}, base, { blueprint: { Alpha: 30, Omega: 20, Zeta: 5 } }));
@@ -286,6 +288,43 @@ head('S7: each chapter, and the exam, as an interval');
   ok('with nothing answered at all, the interval is wide and centred at a half', near(none.mean, 0.5) && none.hi - none.lo > 0.2, JSON.stringify(none));
 }
 
+head('S12: the interval holds the truth as often as it says, because it counts first tries');
+{
+  /* Twenty invented learners whose chance on a question they have never seen is known, chapter by chapter, and does not
+     change. Each studies this bank for forty-five days as the app has it: what is due, most forgotten first, then new questions,
+     each answer written by the page's own recordAnswer() and seedFirstCard(). The interval is then asked for from the first tries,
+     and from every answer, which is what it was given until December 2026. */
+  const { ReviewLog } = require('../src/core/reviewlog.js'), { Calib } = require('../src/core/calib.js'), { WeakList } = require('../src/core/weaklist.js'), { QuizScreen } = require('../src/app/quiz.js');
+  const CH = Array.from({ length: 11 }, (_, i) => 'C' + i), bank = Array.from({ length: 638 }, (_, i) => ({ id: 'q' + i, ch: CH[i % 11] }));
+  const held = { firsts: 0, every: 0 }, off = { firsts: 0, every: 0 }; let asked = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    let x = seed * 6151; const rnd = () => ((x = Math.imul(x ^ (x >>> 15), 2246822507) ^ (x + 0x6D2B79F5)) >>> 0) / 4294967296;
+    const knows = Object.fromEntries(CH.map(c => [c, 0.45 + 0.35 * rnd()])), fresh = bank.slice(), log = [];
+    for (let i = fresh.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [fresh[i], fresh[j]] = [fresh[j], fresh[i]]; }
+    const S = { chStats: {}, sessionTotal: 0, sessionCorrect: 0, missed: new Set(), missedRight: {}, practice: {}, srs: {} };
+    let on = '2026-06-01', now = 1;
+    const write = (q, g, right, m) => ReviewLog.append(log, ReviewLog.row(q, g, right, m, {}, { card: S.srs[q.id], now: now++, today: on, ms: null, cf: null }), 20000);
+    const env = { S: () => S, WeakList: () => WeakList, todayISO: () => on, logReview: write, logAnswer: () => {}, FSRS: () => FSRS, fsrsPreview: (c, g, id) => FSRS.update(c, g, on, id) };
+    for (let d = 0; d < 45; d++, on = FSRS.addDays(on, 1)) {
+      let left = 24;
+      for (const q of bank) { if (!left) break; const c = S.srs[q.id]; if (!c || !FSRS.isDue(c, on, null)) continue; left--;
+        const right = rnd() < SP.retrievability(c, on), g = right ? 3 : 1; QuizScreen.recordAnswer(q, right, 'due', {}, env); write(q, g, right, 'review'); S.srs[q.id] = FSRS.update(c, g, on, q.id); }
+      for (let n = 0; n < 8 && left > 0 && fresh.length; n++, left--) { const q = fresh.pop(), right = rnd() < knows[q.ch]; QuizScreen.recordAnswer(q, right, 'all', {}, env); QuizScreen.seedFirstCard(q, right, null, 'all', env); }
+    }
+    const say = firsts => Object.fromEntries(SP.readiness({ pool: bank, srs: S.srs, firsts, today: on }).chapters.map(c => [c.ch, c]));
+    const by = { firsts: say(Calib.firstTries(log, bank, S.srs, S.practice)), every: say(S.chStats) };
+    CH.forEach(c => { asked++; const p = knows[c] * 100; for (const k in by) { const r = by[k][c]; if (r.lo <= p && p <= r.hi) held[k]++; off[k] += (r.lo + r.hi) / 2 - p; } });
+  }
+  const pc = k => Math.round(held[k] / asked * 100);
+  ok('an 80% interval over first tries holds the learner\'s true chance on a new question about eight times in ten, and is centred on it',
+     asked === 220 && Math.abs(pc('firsts') - SP.LEVEL * 100) <= 8 && Math.abs(off.firsts / asked) < 2, `${pc('firsts')}% of ${asked}, off by ${(off.firsts / asked).toFixed(1)} points`);
+  ok('and the same interval over every answer does not: repeats read high, and it is surer of them (what this suite would say if it were given them again)',
+     pc('every') < 40 && off.every / asked > 8, `${pc('every')}% of ${asked}, off by ${(off.every / asked).toFixed(1)} points`);
+  const page = require('./_source.js').blankComments(require('fs').readFileSync(require('path').join(__dirname, '..', 'app', 'systole.html'), 'utf8')), once = t => page.split(t).length === 2;
+  ok('the page counts first tries in one line, over its log, its bank, the cards and the practice counts, and its plan is made of them',
+     once('function firstTries(){ return Calib.firstTries(LOG,POOL,S.srs,S.practice); }') && once('return StudyPlan.plan({minutes,pool:POOL,srs:S.srs,firsts:firstTries(),missed:S.missed,examDate:S.examDate});'));
+}
+
 head('S7: the page\'s blueprint is the owner\'s, and empty until filled in');
 {
   const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -295,7 +334,7 @@ head('S7: the page\'s blueprint is the owner\'s, and empty until filled in');
   ok('src/core/blueprint.js holds no weights and no source: none are estimated', ctx.Blueprint && ctx.Blueprint.weights === null && ctx.Blueprint.source === null, JSON.stringify(ctx.Blueprint));
   vm.runInContext(read('src/core/fsrs.js') + read('src/core/studyplan.js'), ctx);
   ctx.Blueprint.weights = { Alpha: 1 };
-  const said = vm.runInContext('StudyPlan.readiness(' + JSON.stringify({ pool, srs: {}, chStats: { Alpha: { correct: 15, total: 20 } }, today: TODAY }) + ')', ctx);
+  const said = vm.runInContext('StudyPlan.readiness(' + JSON.stringify({ pool, srs: {}, firsts: { Alpha: { correct: 15, total: 20 } }, today: TODAY }) + ')', ctx);
   ok('readiness() asked with no blueprint reads the page\'s', said.score.state === 'ok', JSON.stringify(said.score));
   const page = require('./_source.js').blankComments(read('app/systole.html'));   // not a comment's copy of the slot (finding 15)
   const at = s2 => page.indexOf(s2);

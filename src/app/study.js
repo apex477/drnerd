@@ -19,7 +19,7 @@
                      _flagArm                                 whether "Clear all flags" is waiting for its second tap
                      _runsShown                               the topic runs, as the page has just worked them out
                      dueQuestions, startedCount, masteryFor, planNow, recentPerDay, examDaysLeft, flaggedQs,
-                     todayISO                                 the page's functions, asked as the screen is drawn
+                     firstTries, todayISO                                 the page's functions, asked as the screen is drawn
                      StudyPlan, FlagSet, FSRS                 src/core modules
                      chIcon, chInk, e, icon                   the page's helpers
 
@@ -36,7 +36,8 @@
         exam date, a plan for 10, 20 or 40 minutes, and the exam date, with the days left.
      4. Topic runs, when there are any; what was missed, flagged and written on, when there is any.
      5. Shuffle the whole bank, and a tile for each chapter: how many questions and figures, how many
-        right, and how much is mastered.
+        were right at first try (the plan's ranges are of the same) or, where no first try is known, of all
+        answers, and how much is mastered.
 
    The controls name actions, not inline handlers (docs/ROADMAP.md, E2), which the page's tables call
    (src/core/actions.js): a chapter's story and tile startChapter, with the chapter in data-ch through e();
@@ -96,7 +97,7 @@ function examLeft(S,kit){
 
 function screenHtml(S, CHAPTERS, CH_COLORS, kit){
   const {CH_SHORT,CH_ICONS,POOL,TOTAL_Q,NOTES,INK,QBYID,_flagArm,_runsShown,dueQuestions,startedCount,masteryFor,planNow,recentPerDay,
-    examDaysLeft,flaggedQs,StudyPlan,FlagSet,chIcon,chInk,e,icon}=kit;
+    examDaysLeft,flaggedQs,firstTries,StudyPlan,FlagSet,chIcon,chInk,e,icon}=kit;
   /* The tile's words, under the name the body below calls them by. */
   const examLeftText=()=>examLeft(S,kit);
   const dueN=dueQuestions().length, seenN=startedCount();
@@ -133,7 +134,7 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
     <div class="fc-cta">${dueN?'Review now':'Begin'} ${icon('arrow-right','icon-sm')}</div>
   </button>`;
 
-  const planPreview=planNow(20), ready=StudyPlan.readiness({pool:POOL,srs:S.srs,chStats:S.chStats,recentPerDay:recentPerDay(),examDate:S.examDate});
+  const firsts=firstTries(), planPreview=planNow(20), ready=StudyPlan.readiness({pool:POOL,srs:S.srs,firsts,recentPerDay:recentPerDay(),examDate:S.examDate});
   const readyLine=ready.status==='no-data'?'':ready.text;
   /* Two rings: the outer is how much of the bank has been seen, the inner how much of that is remembered today. */
   const seenF=ready.total?ready.seen/ready.total:0, recallF=ready.retention==null?0:ready.retention;
@@ -214,8 +215,7 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
   const chCards=CHAPTERS.map(ch=>{
     const cnt=POOL.filter(q=>q.ch===ch).length;
     const fig=POOL.filter(q=>q.ch===ch&&q.img).length;
-    const st=S.chStats[ch]||{correct:0,total:0};
-    const cp=st.total>0?Math.round(st.correct/st.total*100):-1;
+    const f=firsts[ch], st=S.chStats[ch], pct=x=>Math.round(x.correct/x.total*100);
     const m=masteryFor(ch);
     const col=CH_COLORS[ch]||'var(--chapter-default)';
     return `<button class="ch-tile" data-action="startChapter" data-ch="${e(ch)}"
@@ -224,7 +224,7 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
       <span class="ct-name">${e(ch)}</span>
       <span class="ct-meta">${cnt} Q${fig?` · ${fig} figures`:''}</span>
       <span class="ct-bar"><i style="width:0" data-w="${Math.round(m*100)}"></i></span>
-      <span class="ct-foot">${cp>=0?`${cp}% correct`:m>0?'in progress':'not started'}<b>${Math.round(m*100)}%</b></span>
+      <span class="ct-foot">${f?`${pct(f)}% at first try`:st&&st.total>0?`${pct(st)}% of all answers`:m>0?'in progress':'not started'}<b>${Math.round(m*100)}%</b></span>
     </button>`;
   }).join('');
 

@@ -97,7 +97,7 @@ jobs:
         run: node tests/verify-leads-pure.js
       - name: the ZIP reader's memory ceiling (23 checks)
         run: node tests/verify-zip.js
-      - name: the calibration arithmetic (31 checks)
+      - name: the calibration arithmetic, and first tries counted once (31 checks)
         run: node tests/verify-calib-pure.js
       - name: the palette patches' quoted contrast figures are real (16 checks)
         run: node tests/verify-palette-pure.js
@@ -135,7 +135,7 @@ jobs:
         run: node tests/verify-synthetic-pure.js
       - name: each heart sound and murmur is on the valve events physio measures, with the shape and pitch of its lesion (58 checks)
         run: node tests/verify-lab-pure.js
-      - name: the study plan fits the time, puts the most forgotten first and the weak chapters next, and never throws on damaged data (47 checks)
+      - name: the study plan fits the time, puts the most forgotten first and the weak chapters next, and never throws on damaged data, and its intervals hold the truth as often as they say (47 checks)
         run: node tests/verify-plan-pure.js
       - name: a timed block is the size asked, counts only the time the app is on screen, scores a blank as wrong once, and is read back from storage whole or not at all (156 checks)
         run: node tests/verify-mockexam-pure.js
@@ -251,7 +251,7 @@ jobs:
         run: node tests/verify-notesbatch-pure.js
       - name: the search index and its ranking, held rule by rule - rarer words, the notes' boost, the phrase credit, kind, exclusion, the weak tail and stubs (32 checks)
         run: node tests/verify-ranker-pure.js
-      - name: each of Apex's tools as the model calls it - refused in a mock block, grounded search within the reply's budget, no withdrawn question opened, the quiz's filters (41 checks)
+      - name: each of Apex's tools as the model calls it - refused in a mock block, grounded search within the reply's budget, no withdrawn question opened, the quiz's filters (66 checks)
         run: node tests/verify-apextools-pure.js
       - name: what Apex is handed from the library - grounded, the notes alone in the fence and the budget, or a refusal; open, the fellow's words and notes first, and the system prompt is the prompt then the grounding rule, the strings the page gave; what Apex is told of the fellow and the question, and a turn's instruction (37 checks)
         run: node tests/verify-apexcontext-pure.js
@@ -319,7 +319,7 @@ jobs:
         run: node tests/verify-mockreport-pure.js
       - name: the topic search marks the words typed in escaped text, lists each match with its chapter, flags, stem and answer, the page's line draws a search over its own helpers, its controls name actions where they had inline handlers, and its wiring searches, waits for typing, keeps the caret, opens and quizzes as the page did (83 checks)
         run: node tests/verify-search-pure.js
-      - name: the Study screen draws the chapters, the review queue, the study plan and the exam date, and its cards only when there is something, the page works out the topic runs first, its controls name actions where they had inline handlers, and its wiring opens, plans, runs, dates and clears the flags in two taps as the page did, and its topic runs are worked out once for each count and drawn first, the page's old names views of their state (105 checks)
+      - name: the Study screen draws the chapters, the review queue, the study plan and the exam date, and its cards only when there is something, the page works out the topic runs first, its controls name actions where they had inline handlers, and its wiring opens, plans, runs, dates and clears the flags in two taps as the page did, and its topic runs are worked out once for each count and drawn first, the page's old names views of their state (107 checks)
         run: node tests/verify-study-pure.js
       - name: the reference library shows a page of notes and a pager, one note on its own, and the form as editing needs it, the page's line draws it through its own refCard(), its buttons name actions where they had inline handlers, and its wiring pages, saves, edits, deletes, exports and opens as the page did, and one note's card escapes what it is given, shows eight tags and counts the rest, and nests an excerpt's headings under its title, and the library reads its notes newest first and the note looked at (98 checks)
         run: node tests/verify-refs-pure.js
