@@ -165,7 +165,8 @@ A question card carries its chapter's hue on its leading edge.
 ## Components
 
 ### Buttons
-Firm and plain. One primary per screen, filled in action blue; the rest are card-coloured with a border. A press scales down
+Firm and plain. One primary per screen, filled in action blue; the rest are card-coloured with a border. Results leads with Retry Missed
+after a session with a miss, and with Home after one without. A press scales down
 slightly. Keyboard focus draws one accent ring.
 
 ### The next step

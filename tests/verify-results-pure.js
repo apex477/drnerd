@@ -17,7 +17,8 @@
  *     the same percent;
  *   - a row for every chapter answered at all, in the bank's order, changing colour at 70 and 50, with
  *     the chapter's accent, its name escaped and its percent in ink;
- *   - "Retry Missed" and "Explain my misses" only when something is missed; what the last button says and
+ *   - "Retry Missed" and "Explain my misses" only when something is missed, first and filled only when this session
+ *     had a miss; what the last button says and
  *     restarts, by mode; and that the chapter's name is never written into a button, which names actions and carries
  *     no inline handler (docs/ROADMAP.md, E2);
  *   - the eight names of the state it reads, and that it changes nothing it is given;
@@ -168,9 +169,17 @@ head('what the buttons offer');
   ok('"Back to Home" is first, and goes home', J(clean[0]) === J(['goHome', '[icon arrow-left icon-sm] Back to Home']), J(clean[0]));
   ok('with nothing missed there is that and the restart, and no more', clean.length === 2 && !clean.some(b => /Missed|misses/.test(b[1])), clean.map(b => b[1]).join(' | '));
   const three = buttonsOf(draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a', 'b', 'c']) })));
-  ok('with three missed, "Retry Missed (3)" names the retryMissed action', J(three[1]) === J(['retryMissed', '[icon repeat icon-sm] Retry Missed (3)']), J(three[1]));
-  ok('and "Explain my misses" names askApexMisses', J(three[2]) === J(['askApexMisses', '[icon zap icon-sm] Explain my misses']), J(three[2]));
-  ok('four buttons then, the restart last', three.length === 4 && /^restartQuiz /.test((three[3] || [''])[0]) && three[0][0] === 'goHome', three.map(b => b[0]).join(' | '));
+  ok('with three missed, "Retry Missed (3)" is first, and names the retryMissed action', J(three[0]) === J(['retryMissed', '[icon repeat icon-sm] Retry Missed (3)']), J(three[0]));
+  ok('and "Explain my misses" names askApexMisses', J(three[1]) === J(['askApexMisses', '[icon zap icon-sm] Explain my misses']), J(three[1]));
+  ok('four buttons then, Home third and the restart last', three.length === 4 && /^restartQuiz /.test((three[3] || [''])[0]) && three[2][0] === 'goHome', three.map(b => b[0]).join(' | '));
+  /* The list holds every miss not yet graduated, so it alone does not say that this session had one. */
+  const old = { missed: new Set(['a', 'b', 'c']) };
+  const order = o => buttonsOf(draw(state(Object.assign({}, old, o)))).map(b => b[0].split(' ')[0]).join(' ');
+  ok('a session with no miss leads with Home, though the missed list is not empty; so does one of nothing answered',
+     order({ quizTotal: 4, quizCorrect: 4 }) === 'goHome retryMissed askApexMisses restartQuiz' && order({}) === 'goHome retryMissed askApexMisses restartQuiz', order({ quizTotal: 4, quizCorrect: 4 }));
+  ok('with no quiz answered, the session\'s own misses decide it, as they do the score', order({ sessionTotal: 8, sessionCorrect: 6 }).startsWith('retryMissed ') && order({ sessionTotal: 8, sessionCorrect: 8 }).startsWith('goHome '), order({ sessionTotal: 8, sessionCorrect: 6 }));
+  const filled = o => [...draw(state(Object.assign({}, old, o))).matchAll(/<button class="btn btn-next"([^>]*)>/g)].map(m => (/ style=/.test(m[1]) ? 'styled ' : '') + attrOf(m[1], 'data-action')).join(' ');
+  ok('the first button is the one filled button, either way', filled({ quizTotal: 4, quizCorrect: 1 }) === 'retryMissed' && filled({ quizTotal: 4, quizCorrect: 4 }) === 'goHome', filled({ quizTotal: 4, quizCorrect: 1 }) + ' / ' + filled({ quizTotal: 4, quizCorrect: 4 }));
 
   /* [mode, chapter, what the button says, the action, whether it uses the chapter, and its mode] */
   const RESTART = [
@@ -267,8 +276,8 @@ head('the page hands over its own state and helpers');
     const el = { nodeType: 1, getAttribute: k => (k in at ? at[k] : null), dataset: { scope: at['data-scope'], mode: at['data-mode'] }, closest: sel => (sel === '[data-action]' ? el : null) };
     tctx.listeners.filter(l => l[0] === 'click').forEach(l => l[1]({ target: el })); } return calls.slice(); };
   const missedTaps = tap(draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a']), mode: 'all', chapter: 'Alpha' })));
-  ok('tapped through the real Actions and the page\'s table: Back goes home, Retry Missed starts the missed, Explain asks Apex, and Restart starts the chapter as it stands when tapped',
-     J(missedTaps) === J(['goHome', 'startQuiz null missed', 'askApexMisses', 'startQuiz "Beta" all']), J(missedTaps));
+  ok('tapped through the real Actions and the page\'s table: Retry Missed starts the missed, Explain asks Apex, Back goes home, and Restart starts the chapter as it stands when tapped',
+     J(missedTaps) === J(['startQuiz null missed', 'askApexMisses', 'goHome', 'startQuiz "Beta" all']), J(missedTaps));
   const dueTaps = tap(draw(state({ quizTotal: 4, quizCorrect: 4, mode: 'due', chapter: 'Alpha' })));
   ok('and a review of what is due starts again with no chapter', J(dueTaps) === J(['goHome', 'startQuiz null due']), J(dueTaps));
 
