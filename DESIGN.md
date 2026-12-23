@@ -173,7 +173,7 @@ Home's one filled button, under the greeting: what to do now, in words, with wha
 line. It keeps its place whatever changes below it, and stands clear of the heart. On a phone it takes the width.
 
 ### Options
-Full-width rows with a letter badge. After answering, the right one and the chosen one say so in words as well as colour.
+Full-width rows with a letter badge, in the stem's size at every width. After answering, the right one and the chosen one say so in words as well as colour.
 
 ### Chips
 Quiet pills for asides: how sure, and why it was missed. Smaller type than an option, the same press area.
