@@ -1979,15 +1979,14 @@ console.log(`\n  written to           ${DIST}`);
    remembers — and whose absence used to break offline entirely. */
 try {
   const globalRoot = require('child_process').execSync('npm root -g', { encoding: 'utf8' }).trim();
-  const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'make-icons.js')], {
+  const icons = require('./icons.js').ensure(path.join(DIST, 'icons'), () => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'make-icons.js')], {
     encoding: 'utf8',
     env: { ...process.env, SYSTOLE_ICONS_OUT: path.join(DIST, 'icons'), NODE_PATH: [process.env.NODE_PATH, globalRoot].filter(Boolean).join(path.delimiter) },
-  });
-  const made = fs.existsSync(path.join(DIST, 'icons', 'icon-192.png'));
-  console.log(made ? '\n  icons                generated'
-                   : '\n  icons                NOT generated — run: node scripts/make-icons.js\n' +
+  }));
+  console.log(!icons.missing.length ? '\n  icons                generated'
+                   : '\n  icons                NOT generated (' + icons.missing.join(', ') + ') — run: node scripts/make-icons.js\n' +
                      '                       (the app still works offline; the install icon will be missing)');
-  if (!made && r.stderr) console.log('    ' + r.stderr.split('\n')[0]);
+  for (const why of icons.errors) console.log('    a drawing failed: ' + why);
 } catch (err) {
   console.log('\n  icons                skipped (' + err.message.split('\n')[0] + ')');
 }

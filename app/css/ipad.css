@@ -4,13 +4,12 @@
 /* Reading size (Text size, in the theme menu; readSize() in the shell). Only the reading: the stem, the options, the
    explanation and Apex's thread with its headings, tables and code. The chrome, the labels and the chips keep their
    size, so a larger question does not push the controls off the screen. Standard sets no attribute and nothing here
-   applies. Each rule scales the size the page had at that width: an option is 13 px below 768 px (home-quiz.css) and
-   16 px from there (tablet.css). A word too long for its line at the larger sizes breaks rather than being cut off by
+   applies. Each rule scales the size the page has: the stem, an option and the explanation are the same 16 px at every
+   width. A word too long for its line at the larger sizes breaks rather than being cut off by
    the card's overflow:hidden. --read, the factor each size sets, is in tokens.css. */
 html[data-read] .q-card,
+html[data-read] .opt,
 html[data-read] .exp-text{font-size:calc(var(--t-body) * var(--read))}
-html[data-read] .opt{font-size:calc(16px * var(--read))}
-@media(max-width:767px){html[data-read] .opt{font-size:calc(13px * var(--read))}}
 html[data-read] .msg{font-size:calc(16px * var(--read))}
 html[data-read] .msg.bot h3{font-size:calc(var(--t-lead) * var(--read))}
 html[data-read] .msg.bot h4{font-size:calc(var(--t-body) * var(--read))}

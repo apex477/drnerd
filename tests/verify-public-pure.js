@@ -254,6 +254,23 @@ head('release inventory, checked independently of the upload tree');
      existing.status === 1 && /already exists/.test(existing.stderr) && fs.readFileSync(output, 'utf8') === 'keep');
 }
 
+/* The icons: a browser that dies part way (scripts/icons.js, ensure()). */
+{
+  const { ensure, JOBS } = require('../scripts/icons.js'), ICONS = JOBS.map(j => j.file);
+  const icons = fs.mkdtempSync(path.join(os.tmpdir(), 'icons-'));
+  const put = names => names.forEach(n => fs.writeFileSync(path.join(icons, n), 'png'));
+  const died = { status: 1, stderr: '/x/make-icons.js:1\n  throw e;\n\nError: Target page, context or browser has been closed\n    at x' };
+  let runs = 0;
+  const once = ensure(icons, () => { runs++; if (runs === 1) { put(ICONS.slice(0, 1)); return died; } put(ICONS); return { status: 0, stderr: '' }; });
+  ok('a browser that dies after the first icon is run once more, and why it died is kept',
+     runs === 2 && !once.missing.length && JSON.stringify(once.errors) === JSON.stringify(['Error: Target page, context or browser has been closed']), JSON.stringify([runs, once]));
+  ICONS.forEach(n => fs.rmSync(path.join(icons, n), { force: true })); runs = 0;
+  const twice = ensure(icons, () => { runs++; put(ICONS.slice(0, 1)); return died; });
+  ok('one that dies both times leaves the icons it did not draw named as missing, after two runs',
+     runs === 2 && twice.errors.length === 2 && JSON.stringify(twice.missing) === JSON.stringify(ICONS.slice(1)), JSON.stringify([runs, twice]));
+  fs.rmSync(icons, { recursive: true, force: true });
+}
+
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

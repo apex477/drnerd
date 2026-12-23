@@ -17,7 +17,7 @@
   .ch-name{font-size:13px}
   .ch-count{font-size:13px}
   .q-card{font-size:16px;padding:24px 28px}
-  .opt{font-size:16px;padding:15px 18px;gap:14px}
+  .opt{padding:15px 18px;gap:14px}
   .opt-letter{min-width:30px;height:30px;font-size:13px;border-radius:9px}
   .reveal-body{padding:20px 24px}
   .exp-text{font-size:16px}
@@ -103,7 +103,6 @@
   #app{max-width:960px}
   .hero-title{font-size:33px}
   .q-card{font-size:16px}
-  .opt{font-size:16px}
 }
 
 /* Mobile small */
@@ -114,7 +113,7 @@
   .hero-title{font-size:19px}
   .ch-grid{grid-template-columns:1fr 1fr}
   .q-card{font-size:13px;padding:16px}
-  .opt{font-size:13px;padding:11px 12px}
+  .opt{padding:11px 12px}
 }
 
 /* Safe area insets for iPad notch/home bar. The bar handles its own — see

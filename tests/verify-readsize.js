@@ -8,7 +8,7 @@
  *   · Standard is the page as it was: no attribute, and the stem, options, explanation and Apex's thread at their old
  *     sizes (worked out here, not read back from the page);
  *   · each of Large, Larger and Largest draws those four at 1.125, 1.25 and 1.4 times, in a quiz and in a mock block,
- *     on phones of 360 and 390 px (whose options start at 13 px) and an iPad, Apex's headings, tables and code with them, and leaves the chrome alone: the question's tag, the reason
+ *     on phones of 360 and 390 px and an iPad (the options start at the stem's 16 px on each), Apex's headings, tables and code with them, and leaves the chrome alone: the question's tag, the reason
  *     chips, the top bar's buttons;
  *   · the control is four items in the theme menu that say which is chosen, choosing one keeps the menu open and is
  *     announced, and the size is kept on the device across a reload, never in the saved record or a backup; a stored
@@ -96,10 +96,13 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
   }
 
   head('each step scales the reading and only the reading');
-  for (const [w, h, optBase] of [[820, 1180, 16], [390, 844, 13], [360, 780, 13]]) {
+  /* An option was 13 px on a phone, under a stem of 16: the owner had it made the stem's size (December 2026). */
+  const optBase = 16;
+  for (const [w, h] of [[820, 1180], [390, 844], [360, 780]]) {
     const page = await open({ width: w, height: h });
     await quiz(page);
     const base = await sizes(page);
+    ok(w + ' px, Standard: an option is the size of the stem, 16 px', base.stem === 16 && base.opt === optBase, JSON.stringify(base));
     for (const n of [1, 2, 3]) {
       await setSize(page, n);
       const s = await sizes(page);

@@ -124,7 +124,7 @@ html [data-home="focus"] .story-rail{display:none}
 .opt{background:var(--card);border:1.5px solid var(--border);border-radius:var(--r2);
   padding:13px 16px;cursor:pointer;display:flex;align-items:flex-start;gap:12px;
   text-align:left;width:100%;transition:all .15s var(--ease);
-  line-height:1.55;font-size:13px;color:var(--text);font-family:var(--font-sans)}
+  line-height:1.55;font-size:var(--t-body);color:var(--text);font-family:var(--font-sans)}   /* the stem's size, at every width */
 @media (hover:hover){.opt:hover:not(:disabled){border-color:var(--teal);background:var(--teal4);box-shadow:var(--shadow-glow)}}
 .opt:active:not(:disabled){transform:scale(.99)}
 .opt:disabled{cursor:default}
