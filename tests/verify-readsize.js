@@ -20,6 +20,7 @@
  *     split in portrait, a column in landscape), standing just above a sheet or a split and never under the top bar; on
  *     a phone on its side the sheet leaves room for it; with Apex full screen it is put away; and open, with Apex
  *     shut, it fits the screen on a phone, on an iPad on its side and in a short window, every tool reachable;
+ *   · on an iPad either way up, the default width holds 60 to 80 letters a line, and each of the four widths more than the last;
  *   · at Largest a word longer than its line breaks inside the stem, an option and the explanation;
  *   · a figure question on an iPad on its side, in a quiz or a mock block, draws the figure beside the stem, the first
  *     option on the screen, answered or not; upright, on a phone, with Apex's column open or at Largest the figure stays above, and with the split
@@ -32,7 +33,7 @@
 const path = require('path');
 const { launch, isEngineNoise } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
-const { booted, quiet, onScreen } = require('./_render.js');
+const { booted, quiet, onScreen, afterRender } = require('./_render.js');
 
 const target = process.argv[2];
 if (!target) { console.error('usage: node tests/verify-readsize.js <build.html>'); process.exit(1); }
@@ -382,6 +383,34 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
        fewer would mean the rail measured is not the one drawn. */
     ok(w + 'x' + h + ': the open rail is inside the screen, and every one of its tools can be reached and tapped', m.inView && m.tools >= 6 && m.reach === m.tools, JSON.stringify(m));
     await page.context().close();
+  }
+
+  head('how many letters a line holds');
+  /* Counted, not read from the CSS: a ch is the figure 0, much wider than a letter, and "80ch" was over 100 letters. The
+     prose is invented and ordinary, since the bank's filler repeats itself. The last line, which stops short, is left out. */
+  {
+    const PROSE = 'A 64-year-old patient with ischaemic cardiomyopathy and an ejection fraction of 28 percent returns to clinic three months after revascularisation. Despite treatment with a beta blocker and an angiotensin receptor blocker, breathlessness still limits walking to one flight of stairs. The examination shows a displaced apex and a soft systolic murmur. ';
+    for (const [w, h] of [[834, 1194], [1194, 834]]) {
+      const page = await open({ width: w, height: h });
+      await quiz(page);
+      await page.evaluate(t => { const q = POOL.find(x => !x.bad && !x.img && !x.imgopt); q.s = t + t; q.ex = t + t + t; startAdhocQuiz([q], null); }, PROSE);
+      await onScreen(page, 'quiz', { marker: '.opt' });
+      await page.evaluate(() => selectOpt(S.questions[0].ci));
+      await afterRender(page, () => S.answered === true && !!document.querySelector('.exp-text'), { label: 'the explanation' });
+      const got = [];
+      for (const i of [0, 1, 2, 3]) {
+        await page.evaluate(n => setReadWidth(n), i);
+        await quiet(page);
+        got.push(await page.evaluate(() => ['.q-card', '.exp-text'].map(sel => {
+          const walk = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT), lines = {};
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (n.parentElement.closest('.q-tag')) continue;
+            for (let c = 0; c < n.length; c++) { const g = document.createRange(); g.setStart(n, c); g.setEnd(n, c + 1); const r = g.getBoundingClientRect(); if (r.width) { const k = Math.round(r.top); lines[k] = (lines[k] || 0) + 1; } } }
+          const full = Object.values(lines).slice(0, -1); return full.length < 3 ? 0 : Math.round(full.reduce((a, b) => a + b, 0) / full.length); })));
+      }
+      ok(w + ' px, Wide (the default): the question and the explanation hold 60 to 80 letters a line', got[2].every(n => n >= 60 && n <= 80), JSON.stringify(got[2]));
+      ok(w + ' px: Narrow, Medium, Wide and Full each hold more than the one before', [0, 1].every(k => got.every((g, i) => g[k] > 0 && (i === 0 || g[k] > got[i - 1][k]))), JSON.stringify(got));
+      await page.context().close();
+    }
   }
 
   head('reading width');

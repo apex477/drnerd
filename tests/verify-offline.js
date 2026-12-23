@@ -42,11 +42,12 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 /* The deploy, served from loopback. rules: a path → 'hold' (answered when released), a status, or a body to serve in
    the file's place. down() stops listening and drops every open connection, which is what offline is to a page. */
 function host(dist) {
-  const rules = new Map(), held = [], sockets = new Set();
+  const rules = new Map(), held = [], asked = [], sockets = new Set();
   let port = 0;
   const srv = http.createServer((req, res) => {
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (p.endsWith('/')) p += 'index.html';
+    asked.push(p);
     const rule = rules.get(p);
     if (rule === 'hold') { held.push({ p, res }); return; }
     if (typeof rule === 'number') { res.writeHead(rule); return res.end(); }
@@ -57,11 +58,23 @@ function host(dist) {
   });
   srv.on('connection', s => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
   return {
-    rules, held,
+    rules, held, asked,
     up: () => new Promise(r => srv.listen(port, '127.0.0.1', () => { port = srv.address().port; r('http://127.0.0.1:' + port + '/'); })),
     down: () => new Promise(r => { srv.close(() => r()); for (const s of sockets) s.destroy(); }),
     release: status => { for (const h of held.splice(0)) { h.res.writeHead(status); h.res.end(); } },
   };
+}
+
+/* booted(), and when the page never starts, what it was instead. CI's WebKit stopped here once after an update with no
+   more than "Timeout 120000ms exceeded" (December 2026), which says nothing of why. The wait and its limit are booted()'s. */
+async function bootedOr(pg, server) {
+  try { return await booted(pg); }
+  catch (e) {
+    const now = await Promise.race([pg.evaluate(() => ({ url: location.pathname, ready: document.readyState, script: typeof S !== 'undefined', screen: typeof S !== 'undefined' ? S.screen : null,
+      build: typeof SHELL_BUILD_ID !== 'undefined' ? SHELL_BUILD_ID : null, controlled: !!navigator.serviceWorker.controller, text: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 160) })),
+      new Promise(r => setTimeout(r, 5000, 'the page answers nothing'))]).catch(x => String(x.message).split('\n')[0]);
+    throw new Error('the page did not start: ' + JSON.stringify(now) + '; last requests ' + server.asked.slice(-8).join(' ') + '; ' + String(e.message).split('\n')[0]);
+  }
 }
 
 /* Settings' rows, once the offline row has its verdict. The wait is a precondition: what is there is reported. */
@@ -192,7 +205,7 @@ async function untilWorker(pg, b) {
     await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
     const took = await untilWorker(pg, other);
     await pg.waitForLoadState('load').catch(() => null);
-    await booted(pg);
+    await bootedOr(pg, server);
     const stale = await offlineRow(pg);
     ok('the worker took the update', took);
     ok('its caches do not make this page ready: Settings says an update is being saved', stale.state === 'stale' && stale.action === 'Reopen Systole', JSON.stringify(stale));
@@ -204,7 +217,7 @@ async function untilWorker(pg, b) {
     await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
     ok('the build\'s own worker comes back', await untilWorker(pg, build));
     await pg.waitForLoadState('load').catch(() => null);
-    await booted(pg);
+    await bootedOr(pg, server);
     const back = await offlineRow(pg);
     ok('ready again, online, with the artwork now saved', back.state === 'ready' && back.connection === 'Online' && !/artwork/i.test(back.text), JSON.stringify(back));
 

@@ -146,7 +146,8 @@ Cool paper and navy ink, one blue for action, and three signal colours that neve
 
 ## Layout
 
-One centred column, `--measure` wide; reading text is held to `--reading-measure`, which the reader sets. On an iPad on its
+One centred column, `--measure` wide; reading text is held to `--reading-measure`, which the reader sets: about 70
+letters a line on an iPad unless they choose otherwise. On an iPad on its
 side a figure stands beside its question. Spacing comes from the four-point scale (`--s1` up). Phones stack the same parts
 in the same order. Every header control stays inside the bar at every width.
 
