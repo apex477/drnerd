@@ -397,10 +397,12 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
       await onScreen(page, 'quiz', { marker: '.opt' });
       await page.evaluate(() => selectOpt(S.questions[0].ci));
       await afterRender(page, () => S.answered === true && !!document.querySelector('.exp-text'), { label: 'the explanation' });
-      const got = [];
+      const got = [], rows = [];
       for (const i of [0, 1, 2, 3]) {
         await page.evaluate(n => setReadWidth(n), i);
         await quiet(page);
+        rows.push(await page.evaluate(() => [document.querySelector('.q-card'), document.querySelector('.actions')].map(e => e.getBoundingClientRect()))
+          .then(([q, a]) => [q.left, a.left, q.right, a.right].map(Math.round)));   // the row: Next is scaled as it arrives
         got.push(await page.evaluate(() => ['.q-card', '.exp-text'].map(sel => {
           const walk = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT), lines = {};
           for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (n.parentElement.closest('.q-tag')) continue;
@@ -408,6 +410,7 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
           const full = Object.values(lines).slice(0, -1); return full.length < 3 ? 0 : Math.round(full.reduce((a, b) => a + b, 0) / full.length); })));
       }
       ok(w + ' px, Wide (the default): the question and the explanation hold 60 to 80 letters a line', got[2].every(n => n >= 60 && n <= 80), JSON.stringify(got[2]));
+      ok(w + ' px: at each width the row of buttons starts and ends where the question does', rows.every(([ql, al, qr, ar]) => Math.abs(ql - al) <= 1 && Math.abs(qr - ar) <= 1), JSON.stringify(rows));
       ok(w + ' px: Narrow, Medium, Wide and Full each hold more than the one before', [0, 1].every(k => got.every((g, i) => g[k] > 0 && (i === 0 || g[k] > got[i - 1][k]))), JSON.stringify(got));
       await page.context().close();
     }
