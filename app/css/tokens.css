@@ -33,9 +33,11 @@ html[data-read="3"]{--read:1.4}
   html[data-width="2"]{--measure:1200px}
   html[data-width="3"]{--measure:100vw}
 }
-html{--reading-measure:65ch}
-html[data-reading-width="narrow"]{--reading-measure:55ch}
-html[data-reading-width="wide"]{--reading-measure:80ch}
+/* The column's width with its card's padding. A ch is the figure 0, which in DM Sans is about 1.4 letters of prose, so
+   these are not letters: on an iPad they come to about 55, 65 and 71 to 75 letters a line. At 80ch the default, Wide, was 94 to 108 (verify-readsize). */
+html{--reading-measure:51ch}
+html[data-reading-width="narrow"]{--reading-measure:45ch}
+html[data-reading-width="wide"]{--reading-measure:57ch}
 html[data-reading-width="full"]{--reading-measure:100%}
 html[data-focus="1"]{--navh:0px}
 /* AND env() CANNOT TELL US ABOUT AN IPAD. iPadOS reports
