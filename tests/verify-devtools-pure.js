@@ -370,6 +370,16 @@ const node = (args, env) => spawnSync(process.execPath, args, { cwd: ROOT, encod
     if (process.platform === 'win32') { try { require('child_process').execFileSync('icacls', [bad, '/remove:d', process.env.USERNAME], { stdio: 'ignore' }); } catch (_) {} }
   }
 
+  head('the browser-compat server is started by a Node that can read it');
+  {
+    const { nodeFolder } = require('../scripts/browser-compat-mcp.js');
+    const opt = ['node-tools', 'node22', 'node24', 'node9', 'node26', 'node22-stock'];
+    const got = [nodeFolder('22.23.5', '/a/bin/node', opt), nodeFolder('22.23.5', '/a/bin/node', ['node22', 'node-tools']), nodeFolder('24.1.0', '/a/bin/node', opt), nodeFolder('26.0.0', '/b/bin/node', [])];
+    ok('on Node 22 the newest of 24 or later in /opt, or none; on 24 or later its own', JSON.stringify(got) === JSON.stringify(['/opt/node26/bin', null, '/a/bin', '/b/bin']), JSON.stringify(got));
+    const mcp = JSON.parse(fs.readFileSync(path.join(ROOT, '.mcp.json'), 'utf8')).mcpServers['browser-compat'];
+    ok('.mcp.json starts it through that launcher, which is there', mcp.command === 'node' && mcp.args.join() === 'scripts/browser-compat-mcp.js' && fs.existsSync(path.join(ROOT, mcp.args[0])), JSON.stringify(mcp));
+  }
+
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

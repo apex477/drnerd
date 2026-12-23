@@ -7,11 +7,9 @@
       ]
     },
     "browser-compat": {
-      "command": "npx",
+      "command": "node",
       "args": [
-        "--yes",
-        "--ignore-scripts",
-        "@cyanheads/browser-compat-mcp-server@0.3.2"
+        "scripts/browser-compat-mcp.js"
       ]
     },
     "context7": {
