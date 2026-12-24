@@ -182,8 +182,19 @@ const HELPERS = () => {
 
   head('the calculator\'s scale');
   {
-    const slid = await page.evaluate(async () => { const f = document.querySelector('[data-echo-field="avVmax"]'), set = v => { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); }, pin = () => document.querySelector('[data-echo-res="avGrad"] .echo-pin'), x = p => p.getBoundingClientRect().left; set('2'); await __echo.wait(700); const a = x(pin()); set('4.7'); const b = x(pin()), way = []; for (const t0 = performance.now(); performance.now() - t0 < 1500;) { await new Promise(next => requestAnimationFrame(next)); way.push(x(pin())); } const c = x(pin()); return { a, b, c, between: way.filter(v => v > a + 5 && v < c - 5).length, grade: document.querySelector('[data-echo-res="avGrad"] .echo-grade').textContent }; });
-    ok('a value typed over another slides its pin from the old place to the new one, and names the new grade', Math.abs(slid.b - slid.a) < 3 && slid.between > 0 && slid.c > slid.a + 50 && slid.grade === 'severe', J(slid));
+    /* Judged by the pictures drawn, each read once it is on the screen. Asked in the instant the value is typed, before any is,
+       WebKit answers with the scale's left end and then draws the pin where it was: a film of its screen had it nowhere else. Never
+       behind the old place nor past the new one, so a pin that set out from nought each time is caught; and since the first picture
+       may come late, the way back is held at its start, which has to be the place it was left. */
+    const slid = await page.evaluate(async () => {
+      const f = document.querySelector('[data-echo-field="avVmax"]'), set = v => { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); }, pin = () => document.querySelector('[data-echo-res="avGrad"] .echo-pin'), x = () => pin().getBoundingClientRect().left;
+      const drawn = () => new Promise(next => requestAnimationFrame(() => { const after = new MessageChannel(); after.port1.onmessage = next; after.port2.postMessage(0); }));
+      set('2'); await __echo.wait(700); const from = x(), way = [];
+      set('4.7'); for (const t0 = performance.now(); performance.now() - t0 < 1500;) { await drawn(); way.push(x()); }
+      const to = x(), grade = document.querySelector('[data-echo-res="avGrad"] .echo-grade').textContent; let back = null;
+      set('2'); await drawn(); const slide = pin().getAnimations()[0]; if (slide) { slide.pause(); slide.currentTime = 0; await drawn(); back = x(); slide.finish(); }
+      return { from, least: Math.min(...way), between: way.filter(v => v > from + 5 && v < to - 5).length, most: Math.max(...way), to, back, grade }; });
+    ok('a value typed over another slides its pin from the old place to the new one, and names the new grade', slid.to > slid.from + 50 && slid.least > slid.from - 3 && slid.between > 0 && slid.most < slid.to + 3 && slid.back !== null && Math.abs(slid.back - slid.to) < 3 && slid.grade === 'severe', J(slid));
   }
 
   head('nobody looking');
