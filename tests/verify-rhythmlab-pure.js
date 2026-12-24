@@ -493,7 +493,7 @@ head('the mounts: the monitor, the 12-lead and the cycle, drawn into their canva
       applyLesion: () => log.push('applyLesion'), paintNote: () => log.push('paintNote "' + st.notePhase + '"'),
       dark: () => !!o.dark, libs: () => libs, frame: f => frames.push(f), screen: () => (o.screen || 'lab'),
       lead12: k => ({ sinus: 'sinus', afib: 'afib' })[k], leadCardHtml: id => 'card ' + id,
-      loadWiggers: () => ({ then: f => { log.push('load Wiggers'); if (o.arrives) libs = Object.assign({}, libs, { Wiggers }); if (o.canvasReplaced) els.physioCanvas = canvas('physioCanvas'); f(!!o.arrives); } }),
+      loadWiggers: () => ({ then: f => { log.push('load Wiggers'); if (o.arrives) libs = Object.assign({}, libs, { Wiggers, ECG12 }); if (o.canvasReplaced) { els.physioCanvas = canvas('physioCanvas'); els.twelveCanvas = canvas('twelveCanvas'); } f(!!o.arrives); } }),
     };
     const runFrames = () => { frames.splice(0).forEach(f => f()); };
     /* Anything the mount did not bind, tapped, says so in the log, so the check that asked fails and the run goes on. */
@@ -569,7 +569,13 @@ head('the mounts: the monitor, the 12-lead and the cycle, drawn into their canva
     const b = rig({ kind: 'vt' }), c = rig({ twelve: 'old' }, { noECG12: true }), d = rig({ twelve: 'old' }, { noTwelveCanvas: true });
     run(() => L.mountTwelve(b.st, b.env)); run(() => L.mountTwelve(c.st, c.env)); run(() => L.mountTwelve(d.st, d.env));
     ok('a rhythm with no 12-lead of its own is drawn as sinus at its own rate; with no ECG12 or no canvas there is no 12-lead',
-       b.log[0] === 'ECG12 twelveCanvas {"kind":"sinus","hr":180,"dark":false}' && c.st.twelve === null && d.st.twelve === null && c.log.length + d.log.length === 0, J([b.log[0], c.log, d.log]));
+       b.log[0] === 'ECG12 twelveCanvas {"kind":"sinus","hr":180,"dark":false}' && c.st.twelve === null && d.st.twelve === null && J(c.log) === J(['load Wiggers']) && d.log.length === 0, J([b.log[0], c.log, d.log]));
+    /* The split build ships the 12-lead in the diagrams' file: here it comes with the load, late, or to a canvas since replaced. */
+    const late = rig({ kind: 'afib', lead: 'V1' }, { noECG12: true, arrives: true }), gone = rig({ kind: 'afib', lead: 'V1' }, { noECG12: true, arrives: true, canvasReplaced: true });
+    run(() => L.mountTwelve(late.st, late.env)); run(() => L.mountTwelve(gone.st, gone.env));
+    ok('where the 12-lead is not there yet it is loaded, then drawn with its lead\'s card, unless the canvas is no longer the panel\'s',
+       J(late.log) === J(['load Wiggers', 'ECG12 twelveCanvas {"kind":"afib","hr":110,"dark":false}', 'select V1']) && late.els.leadCard.innerHTML === 'card V1'
+       && J(gone.log) === J(['load Wiggers']) && gone.els.leadCard.innerHTML === '-', J([late.log, late.els.leadCard.innerHTML, gone.log, gone.els.leadCard.innerHTML]));
   }
   {
     const a = rig({ kind: 'vt' }), r = run(() => L.mountLab(a.st, a.env));
