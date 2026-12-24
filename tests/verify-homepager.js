@@ -704,6 +704,9 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     for (const [what, open] of Object.entries(OPENS)) {
       await page.evaluate(() => { homePage = 2; goHome(); }); await settled(page, () => !window.__vtLive && S.screen === 'home', { label: 'Labs before ' + what });
       await page.evaluate(open); await settled(page, () => !window.__vtLive && S.screen !== 'home', { label: what }); await quiet(page);
+      /* Chapters' button rises into its place, and where a screen changes with no transition (WebKit) it was measured a pixel
+         short of it. Its place is where it comes to rest: nothing it is in, nor itself, still on the way. */
+      await settled(page, () => { for (let e = document.querySelector('#app .sb-back,#app .plab-back,#app .study-back'); e; e = e.parentElement) if (e.getAnimations().some(m => m.playState === 'running' && m.effect.getComputedTiming().iterations !== Infinity)) return false; return true; }, { label: what + ': its way back at rest' });
       seen.push(Object.assign({ what }, await page.evaluate(() => { const app = document.getElementById('app'), b = app.querySelector('.sb-back,.plab-back,.study-back'), t = app.querySelector('h1'), r = b && b.getBoundingClientRect(), h1 = t && t.getBoundingClientRect(); return b ? { says: b.textContent.trim(), icon: !!b.querySelector('use[href="#i-arrow-left"]'), x: Math.round(r.left), y: Math.round(r.top), h: Math.round(r.height), over: !!h1 && r.bottom <= h1.top, up: document.body.classList.contains('has-gnav') } : {}; })));
     }
     const one = seen[0], odd = seen.filter(s => !(s.up && s.says === 'Labs' && s.icon && s.h >= 44 && s.over && s.x === one.x && s.y === one.y));
