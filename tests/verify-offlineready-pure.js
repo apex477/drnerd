@@ -48,7 +48,7 @@ const swFor = noContent => template(() => '0123456789abcdef', path, '/dist', {},
 
 /* CacheStorage in memory, keyed by path; match() hands back headers and never needs a body read. */
 function storage() {
-  const buckets = new Map(), opened = [];
+  const buckets = new Map(), opened = [], faulty = { over: new Set(), always: new Set(), stuck: new Set(), deleted: [] };
   const bucket = n => { if (!buckets.has(n)) buckets.set(n, new Map()); return buckets.get(n); };
   const key = r => new URL(typeof r === 'string' ? r : r.url, ORIGIN + '/').pathname;
   const cache = n => ({
@@ -56,14 +56,21 @@ function storage() {
       const e = bucket(n).get(key(req));
       return e ? Object.assign(new Response(e.body, { status: 200, headers: { 'content-type': e.type } }), {}) : undefined;
     },
-    async put(req, res) { bucket(n).set(key(req), { body: await res.text(), type: res.headers.get('content-type') }); },
+    /* A path named in faulty.over is lost when it is written over, as WebKit lost app.js: put() says nothing, the entry is
+       gone, and it cannot be written again until it is deleted (or, in faulty.always, at all). */
+    async put(req, res) {
+      const k = key(req), e = { body: await res.text(), type: res.headers.get('content-type') };
+      if (faulty.always.has(k) || faulty.stuck.has(k) || (faulty.over.has(k) && bucket(n).has(k))) { bucket(n).delete(k); faulty.stuck.add(k); return; }
+      bucket(n).set(k, e);
+    },
+    async delete(req) { const k = key(req); faulty.deleted.push(k); faulty.stuck.delete(k); return bucket(n).delete(k); },
     async keys() { return [...bucket(n).keys()].map(p => new Request(ORIGIN + p)); },
   });
   return {
     caches: { open: async n => { opened.push(n); return cache(n); }, keys: async () => [...buckets.keys()], delete: async n => buckets.delete(n), has: async n => buckets.has(n) },
     put: (n, p, body, type) => bucket(n).set(new URL(p, ORIGIN + '/').pathname, { body, type }),
     drop: (n, p) => bucket(n).delete(new URL(p, ORIGIN + '/').pathname),
-    opened,
+    opened, faulty,
   };
 }
 
@@ -234,6 +241,26 @@ const state = f => {
     w.net.fetched.length = 0;
     const whole = await w.ask({ type: 'systole-offline-repair' });
     ok('a whole install fetches nothing on repair', !!whole.reply && whole.reply.missing === 0 && w.net.fetched.length === 0, J(w.net.fetched));
+  }
+
+  head('a file is stored once it is seen to be (WebKit can lose one written over)');
+  {
+    const w = worker(false); w.net.code = 'code';
+    await w.install();
+    const before = w.st.faulty.deleted.length;
+    w.net.code = 'code of the next commit';
+    const plain = await w.install();
+    ok('an update over a stored build deletes nothing when every file is there after it', plain === 'installed' && before === 0 && w.st.faulty.deleted.length === 0, J(w.st.faulty.deleted));
+    w.st.faulty.over.add('/app.js'); w.net.code = 'and the next';
+    const over = await w.install(), held = await w.ask();
+    ok('one that loses app.js as it is written over writes it again, and nothing is missing', over === 'installed' && held.reply.missing === 0 && held.reply.paired === true && w.st.faulty.deleted.join() === '/app.js', J([over, held.reply, w.st.faulty.deleted]));
+    /* A device that lost it under the last worker, with the entry past writing until it is deleted. */
+    w.st.faulty.over.clear(); w.st.drop(w.bucketOf('app.js'), 'app.js'); w.st.faulty.stuck.add('/app.js');
+    const mend = await w.ask({ type: 'systole-offline-repair' });
+    ok('"Save for offline again" brings back one lost that way', !!mend.reply && mend.reply.missing === 0 && mend.reply.paired === true, J(mend.reply));
+    w.st.faulty.always.add('/app.js');
+    const never = await w.install();
+    ok('one that cannot be stored at all refuses the install, by name', /not stored: .*app\.js/.test(never), never);
   }
 
   head('Settings tells each state apart, and a controller alone is not "ready"');
