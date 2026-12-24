@@ -82,7 +82,7 @@ async function bootedOr(pg, server) {
    With the old hash the browser refuses the loader, and a page that reloaded into this one stayed on its splash for good. */
 function pageOf(page, from, to) {
   const stamp = b => "var SHELL_BUILD_ID = '" + b + "'", hash = t => createHash('sha256').update(t).digest('base64');
-  const loader = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).filter(t => t.includes(stamp(from)));
+  const loader = page.split('<script>').slice(1).map(t => t.slice(0, t.indexOf('</script>'))).filter(t => t.includes(stamp(from)));
   if (loader.length !== 1 || !page.includes(hash(loader[0]))) throw new Error('the page has not one loader its policy names');
   const next = loader[0].replace(stamp(from), stamp(to));
   return page.replace(loader[0], () => next).split(hash(loader[0])).join(hash(next));
