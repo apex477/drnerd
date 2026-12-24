@@ -185,6 +185,11 @@ toolbar. So:
   the Practice lab's back within the lab, the note search's Results, and the question screens' Home. The keyboard that opens Brain or Labs lands on the
   capsule's Home, and the capsule's Home hands it back to the door that was used. `verify-gnav-pure` holds the list to the source's buttons; the browser
   suites that tapped a back button at tablet width now take the capsule's item, after measuring that the screen's own button is set aside.
+- **T3.6, undone for the screens (the owner asked for it back, December 2026).** Every screen a Labs tile opens, with Chapters, Progress and the notes search
+  (which had none), begins with one way back, the same button in the same place whether or not the capsule is up: an arrow and the name of the page it goes to. It says *Labs* where it
+  goes to Labs; where it goes Home it names the page of Home that opens; and Annotations goes back to Chapters or to Labs, whichever opened it. Only
+  Brain's and Labs' own Home stay set aside. `verify-gnav-pure` reads the tiles, so a new one fails until its screen has a way back, and
+  `verify-homepager` measures the eleven in place.
 
 ### D. Polish and motion
 `.lab-card:focus-visible` (CSS only; leave the card markup alone); shared rim/shadow tokens; per-palette lab hues including the Contrast palette; label the session pill

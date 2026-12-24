@@ -14,10 +14,16 @@
  * THE CLAIM UNDER TEST. The module says it restates no clinical number and
  * reads every cutoff from src/core/echo.js. That claim is checked rather
  * than believed — narrowly, and the narrowness is stated at the check itself.
+ *
+ * WHAT A TAP LEADS TO. step() changes the state and look() says what the live
+ * picture then shows, both plain functions: every diagnosis, view, mode and
+ * sign is walked here, and the picture is always asked for something it can
+ * draw. That the picture then shows it is tests/verify-echoview.js's.
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { blankComments } = require('./_source.js');
 
 let passed = 0, failed = 0;
@@ -28,15 +34,11 @@ const ok = (label, cond, detail = '') => {
 const head = t => console.log('\n── ' + t + ' ──');
 
 const ROOT = path.join(__dirname, '..');
-const load = (rel, shim) => {
-  new Function('root', fs.readFileSync(path.join(ROOT, rel), 'utf8')
-    .replace(/\}\)\(typeof window[\s\S]*$/, '})(root);'))(shim);
-  return shim;
-};
-const shim = {};
-load('src/core/echo.js', shim);
-load('src/ui/echo.js', shim);
-const E = shim.Echo, U = shim.EchoUI;
+const shim = {}; shim.window = shim; vm.createContext(shim);
+for (const rel of ['core/echo', 'core/echobeats', 'core/echoheart', 'core/echoscan', 'core/echosigns', 'ui/echo'])
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'src', rel + '.js'), 'utf8'), shim, { filename: rel });
+const E = shim.Echo, U = shim.EchoUI, H = shim.EchoHeart, G = shim.EchoSigns, J = JSON.stringify;
+const ref = id => U.referenceHtml({ disease: id });
 
 const near = (a, b, tol) => typeof a === 'number' && Math.abs(a - b) <= tol;
 
@@ -65,37 +67,71 @@ head('the tabs');
   ok('the screen renders the calculator when that tab is active',
      U.screenHtml({ tab: 'calculator' }).indexOf('echo-calc') !== -1);
   ok('and the reference when that one is', U.screenHtml({ tab: 'reference' }).indexOf('echo-ref-tab') !== -1);
-  /* Roadmap D1: Echo opens as every inner screen does, with the Home button and the page heading: eyebrow, serif title,
+  /* Roadmap D1: Echo opens as every inner screen does, with the way back to Labs and the page heading: eyebrow, serif title,
      one line. The icons are the page's icon(), handed in; with none, the same heading without them. */
   const IC = (n, c) => '[icon ' + n + ' ' + c + ']';
-  const HEAD = '<section class="echo-studio"><button class="btn sb-back" data-action="goHome">[icon arrow-left icon-sm] Home</button>'
+  const HEAD = '<section class="echo-studio"><button class="btn sb-back" type="button" data-action="goLabs">[icon arrow-left icon-sm] Labs</button>'
     + '<header class="page-head"><span class="page-eyebrow">[icon waveform icon-sm] Labs</span><h1 class="page-title">Echo Studio</h1>'
     + '<p class="page-sub">Acquire, measure, interpret: explore views, connect findings and practise the arithmetic.</p></header>';
-  ok('it opens with the Home button and the shared page heading, its icons the ones handed in', U.screenHtml({}, IC).indexOf(HEAD) === 0, U.screenHtml({}, IC).slice(0, 160));
+  ok('it opens with the way back to Labs and the shared page heading, its icons the ones handed in', U.screenHtml({}, IC).indexOf(HEAD) === 0, U.screenHtml({}, IC).slice(0, 160));
   ok('with no icon() handed in, the same heading without icons, and nothing undefined', U.screenHtml({}).indexOf(HEAD.replace(/\[icon [^\]]*\] /g, '')) === 0 && !/undefined/.test(U.screenHtml({})), U.screenHtml({}).slice(0, 160));
   ok('one h1 and no card header of its own', (U.screenHtml({}, IC).match(/<h1\b/g) || []).length === 1 && U.screenHtml({}, IC).indexOf('echo-header') === -1);
 }
 
 head('the reference tab');
 {
-  ok('with nothing picked it invites a pick rather than rendering blank',
-     U.referenceHtml({}).indexOf('echo-empty') !== -1);
-  ok('an unknown disease id does the same rather than throwing',
-     U.diseaseHtml('not-a-disease').indexOf('echo-empty') !== -1);
-  const as = U.diseaseHtml('as');
-  ok('a known disease renders its name', as.indexOf('Aortic stenosis') !== -1);
-  ok('and a view card for each view it names',
-     E.DISEASES.filter(d => d.id === 'as')[0].views
-       .every(v => as.indexOf(E.VIEWS.filter(x => x.id === v)[0].name) !== -1));
-  ok('and the window and index mark, which is what obtains the view',
-     as.indexOf('Left parasternal') !== -1 && as.indexOf('right shoulder') !== -1);
+  const none = U.referenceHtml({}), odd = ref('not-a-disease');
+  ok('with nothing picked it is the normal heart: named, chosen in the list, with what to look for in it and an invitation to pick',
+     none.includes('<h2>Normal heart</h2>') && none.includes('echo-empty') && /data-echo-disease="" aria-current="true"/.test(none) && G.SIGNS.normal.every(g => none.includes(U.esc(g.text))));
+  ok('and with every measurement there is, each with its normal range', E.MEASUREMENTS.every(m => none.includes('<td>' + U.esc(m.name))) && none.includes('Normal values'), E.MEASUREMENTS.length + ' measurements');
+  ok('an unknown disease id does the same rather than throwing', odd.replace(/not-a-disease/g, '') === none);
+  const d = E.DISEASES.filter(x => x.id === 'as')[0], as = ref('as');
+  ok('a known disease renders its name', as.indexOf('<h2>Aortic stenosis</h2>') !== -1);
+  ok('and a button for each view it names, the one on the picture pressed, and no other view',
+     J([...as.matchAll(/data-echo-do="view" data-value="([^"]*)" aria-pressed="([^"]*)"/g)].map(m => m[1] + ' ' + m[2])) === J(d.views.map((v, i) => v + ' ' + (i === 0))), [...as.matchAll(/data-echo-do="view" data-value="([^"]*)"/g)].map(m => m[1]).join(' '));
+  ok('and how that one is obtained: its window and index mark', as.indexOf('Left parasternal') !== -1 && as.indexOf('right shoulder') !== -1);
+  ok('each line of what to look for is a button that finds it, and each number that grades it is on the screen',
+     d.qualitative.every((t, i) => as.includes('data-echo-do="sign" data-value="' + i + '" aria-pressed="false"><span>' + U.esc(t) + '</span>')) && d.quantitative.every(t => as.includes('<li>' + U.txt(t) + '</li>')));
   ok('and a row for every measurement it names',
-     E.DISEASES.filter(d => d.id === 'as')[0].measures
-       .every(m => as.indexOf(E.MEASUREMENTS.filter(x => x.id === m)[0].name) !== -1));
-  ok('exactly one disease is marked current in the list',
-     (U.diseaseListHtml('as').match(/aria-current="true"/g) || []).length === 1);
-  ok('and none is when nothing is picked',
-     (U.diseaseListHtml(undefined).match(/aria-current="true"/g) || []).length === 0);
+     d.measures.every(m => as.indexOf('<td>' + U.esc(E.MEASUREMENTS.filter(x => x.id === m)[0].name)) !== -1));
+  ok('exactly one name is marked current in the list, the normal heart until a disease is picked',
+     (U.diseaseListHtml('as').match(/aria-current="true"/g) || []).length === 1 && /data-echo-disease="as" aria-current="true"/.test(U.diseaseListHtml('as'))
+     && (U.diseaseListHtml(undefined).match(/aria-current="true"/g) || []).length === 1);
+  ok('an area the core writes as cm2 is printed cm²', U.txt('0.6 cm2/m2 or less') === '0.6 cm²/m² or less' && as.includes('cm²') && !/cm2/.test(as));
+}
+
+head('what a tap leads to');
+{
+  const all = [null].concat(E.DISEASES.map(d => d.id)), at = o => { const s = Object.assign({ tab: 'reference', disease: null, fields: {} }, o); return s; };
+  /* From every heart: each view it offers, each mode, each sign, and each mode after each sign. What the picture is then
+     asked for is always a heart there is, in a view the diagnosis names (or its Doppler's own), and can be drawn. */
+  const bad = []; let asked = 0;
+  const see = (s, how) => { asked++; const o = U.look(s), own = U.viewsOf(o.id); if (!H.CASES[o.id] || !H.POSES.includes(o.view) || !G.TRACES[o.trace] || !(own.includes(o.view) || (o.mode === 'doppler' && o.view === G.TRACES[o.trace].view)) || !o.title || !o.place || !U.captionOf(s)) bad.push(how + ': ' + J([o.id, o.view, o.mode])); return o; };
+  for (const id of all) {
+    const start = () => U.step(at({}), 'disease', id);
+    see(start(), 'pick ' + id);
+    for (const v of U.viewsOf(start().disease || 'normal')) see(U.step(start(), 'view', v), id + ' ' + v);
+    for (const m of ['2d', 'colour', 'doppler']) see(U.step(start(), 'mode', m), id + ' ' + m);
+    G.SIGNS[id || 'normal'].forEach((g, i) => { const s = U.step(start(), 'sign', String(i)), o = see(s, id + ' sign ' + i); if (o.sign !== g || o.view !== g.view || o.mode !== (g.mode || '2d') || o.at !== g.at || J(o.set) !== J(g.set || null)) bad.push(id + ' sign ' + i + ' shows ' + J([o.view, o.mode, o.at]));
+      for (const m of ['2d', 'colour', 'doppler']) see(U.step(U.step(start(), 'sign', i), 'mode', m), id + ' sign ' + i + ' then ' + m); });
+  }
+  ok('from every heart, every view, mode and sign asks for a picture there is, and a sign for its own view, mode, moment and shape', bad.length === 0 && asked > 200, bad.slice(0, 3).join(' | ') || asked + ' states');
+  const s = U.step(at({ view: 'a4c' }), 'disease', 'mr'), t = U.step(at({ view: 'psax-av' }), 'disease', 'mr');
+  ok('a new diagnosis keeps the view where it can, so it is the heart that changes, and goes to its own first view where it cannot', s.view === 'a4c' && U.look(s).view === 'a4c' && t.view === 'plax', J([s.view, t.view]));
+  const on = U.step(at({ disease: 'as' }), 'sign', '1'), off = U.step(Object.assign({}, on), 'sign', '1'), moved = U.step(Object.assign({}, on), 'view', 'plax'), next = U.step(Object.assign({}, on), 'disease', 'ms');
+  ok('a sign tapped again is let go, and so it is by another view or another diagnosis', on.sign === 1 && off.sign === null && moved.sign === null && next.sign === null, J([on.sign, off.sign, moved.sign, next.sign]));
+  const g1 = U.step(at({ disease: 'as' }), 'ghost'), g2 = U.step(Object.assign({}, g1), 'ghost');
+  ok('the normal outline is put on and taken off, and offered on every heart but the normal one', U.look(g1).ghost === true && U.look(g2).ghost === false && ref('as').includes('data-echo-do="ghost"') && !ref(null).includes('data-echo-do="ghost"'));
+  const visual = U.look(at({ tab: 'visual', disease: 'hcm', view: 'a4c', sign: 0 }));
+  ok('the visual guide shows the normal heart with no sign on it, whatever is picked on the reference tab, in every view', visual.id === 'normal' && visual.sign === null && visual.view === 'a4c' && U.viewsOf('normal').length === H.POSES.length, visual.id);
+  const m = U.step(at({ disease: 'as', fields: { hr: 60 } }), 'measure', 'as'), c = U.step(Object.assign({}, m), 'clear');
+  ok('"Measure this heart" fills the calculator with that heart\'s own measurements and goes to it, and Clear empties it',
+     m.tab === 'calculator' && m.from === 'as' && J(m.fields) === J(G.measure('as', E)) && U.calculatorHtml(m.fields, m.from).includes('measurements for aortic stenosis') && J(c.fields) === '{}' && c.from === null && !U.calculatorHtml(c.fields, c.from).includes('data-echo-do="clear"'), J(m.fields));
+  const wrong = all.filter(Boolean).filter(id => !U.FIELDS.length || Object.keys(G.measure(id, E)).some(k => !U.FIELDS.some(f => f.id === k)));
+  ok('every measurement a heart gives is a field the calculator has', wrong.length === 0, wrong.join(' '));
+  const marks = E.VIEWS.map(v => [v.id, U.probeAt(v.id)]), turn = id => U.probeAt(id).turn;
+  ok('the probe is drawn where the table puts it, its mark toward what the table says: right shoulder, left shoulder, left side, head',
+     turn('plax') < 0 && turn('psax-av') > 0 && turn('psax-av') < 90 && turn('a4c') === 90 && turn('ivc') === 0 && U.probeAt('a4c').x > U.probeAt('plax').x && U.probeAt('ivc').y > U.probeAt('a4c').y && marks.every(([, p]) => [p.x, p.y, p.turn].every(isFinite)), J(marks.slice(0, 3)));
 }
 
 head('the calculator computes only what the inputs allow');
@@ -161,14 +197,26 @@ head('what is rendered is what was computed');
   const fields = { lvotD: 2.0, lvotVti: 20, avVti: 100 };
   const html = U.resultsHtml(fields);
   const r = U.compute(fields);
-  ok('every computed row appears in the table', r.rows.every(row => html.indexOf(row.label) !== -1));
+  /* Where a pin starts and ends, read from the markup. */
+  const pins = h => [...h.matchAll(/--from:([\d.]+)%;--to:([\d.]+)%/g)].map(m => [+m[1], +m[2]]), lit = h => (h.match(/class="here"/g) || []).length;
+  ok('every computed row appears in the list', r.rows.every(row => html.indexOf(row.label) !== -1));
   ok('and every grade it computed appears with it',
      r.rows.filter(x => x.grade).every(x => html.indexOf('>' + x.grade + '<') !== -1));
+  ok('each graded value is on its scale: one band lit, the pin within the scale, slid from nought the first time', pins(html).length === r.rows.filter(x => x.grade).length && pins(html).length > 0 && lit(html) === pins(html).length && pins(html).every(([a, b]) => a === 0 && b > 0 && b <= 100), J(pins(html)));
+  const later = U.resultsHtml(Object.assign({}, fields, { avVti: 80 }), fields), still = U.resultsHtml(fields, fields);
+  ok('and from where it stood after that; a value that has not changed does not move', pins(later).every(([a, b], i) => a === pins(html)[i][1] && b !== a) && pins(still).every(([a, b]) => a === b), J([pins(later), pins(still)]));
+  /* The bands are the core's: their edges are printed under them, and a value on either side of an edge lights another. */
+  const edges = E.LESIONS.map(L => { const h = U.scaleHtml(L.id, L.bands[0].upTo * 0.9), after = U.scaleHtml(L.id, L.bands[0].upTo * 1.05); return [L.id, J([...h.matchAll(/<em>([^<]*)<\/em>/g)].map(m => +m[1])) === J(L.bands.slice(0, -1).map(b => b.upTo)), h.indexOf('class="here"') !== after.indexOf('class="here"')]; });
+  ok('every scale prints the core\'s own edges, and lights another band past one', edges.every(x => x[1] && x[2]), edges.filter(x => !(x[1] && x[2])).map(x => x[0]).join(' ') || edges.length + ' scales');
+  const worst = L => [...U.scaleHtml(L.id, 0.01).matchAll(/--worse:([\d.]+)/g)].map(m => +m[1]);
+  ok('and is deepest at its worst end, whichever way that lies', E.LESIONS.every(L => { const w = worst(L); return L.dir === 'up' ? w[0] === 0 && w[w.length - 1] === 1 : w[0] === 1 && w[w.length - 1] === 0; }));
+  const radius = a => +(U.holeHtml(a).match(/echo-opening" r="([\d.]+)"/) || [])[1];
+  ok('an opening is drawn to scale: four times the area is twice the radius', Math.abs(radius(4) / radius(1) - 2) < 0.01, radius(1) + ' and ' + radius(4));
   ok('what could not be computed is listed as missing, by name',
      html.indexOf('not yet computable') !== -1 && html.indexOf('needs') !== -1);
   ok('nothing renders the string NaN', html.indexOf('NaN') === -1);
   ok('and nothing renders undefined', html.indexOf('undefined') === -1);
-  ok('an empty calculator says so rather than showing an empty table',
+  ok('an empty calculator says so rather than showing an empty list',
      U.resultsHtml({}).indexOf('echo-empty') !== -1);
   ok('a typed value is echoed back into its field',
      U.fieldsHtml({ lvotD: 2.1 }).indexOf('value="2.1"') !== -1);
@@ -219,7 +267,7 @@ head('what the core holds, the screen shows');
   /* Every note, on the screen of every disease that measures it. */
   const missing = [];
   for (const d of E.DISEASES) {
-    const html = U.diseaseHtml(d.id);
+    const html = ref(d.id);
     for (const id of d.measures) {
       const m = E.MEASUREMENTS.find(q => q.id === id);
       if (m && m.note && html.indexOf(U.esc(m.note)) === -1) missing.push(`${d.id}/${id}`);
@@ -234,12 +282,12 @@ head('what the core holds, the screen shows');
   /* Both ranges, labelled, where the core has both; one where it has one.
      Read through the disease screen rather than a helper, so this holds
      for what is rendered, not for a function nothing calls. */
-  const hcm = U.diseaseHtml('hcm');
+  const hcm = ref('hcm');
   const lvef = E.MEASUREMENTS.find(m => m.id === 'lvef');
   const both = !!lvef && !!lvef.normalF &&
     hcm.indexOf(lvef.normal[0] + '–' + lvef.normal[1]) !== -1 &&
     hcm.indexOf(lvef.normalF[0] + '–' + lvef.normalF[1]) !== -1 && /women/.test(hcm);
-  const as = U.diseaseHtml('as');
+  const as = ref('as');
   const lvot = E.MEASUREMENTS.find(m => m.id === 'lvot-d');
   const one = !!lvot && !lvot.normalF && as.indexOf(lvot.normal[0] + '–' + lvot.normal[1]) !== -1;
   ok('a sex-specific range shows both, labelled, and a single range shows one',

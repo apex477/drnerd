@@ -64,7 +64,7 @@ const hl = (t, q) => run(() => M.hl(PAGE_KIT, t, q));
 const snip = (q, w) => run(() => M.snippet(PAGE_KIT, q, w));
 
 /* Stand-ins that say what they were asked. None writes a tag, so the words between tags can be read whole. */
-const KIT = Object.freeze({
+const KIT = Object.freeze({ back: 'Labs',
   TOPIC_SUGGEST: Object.freeze(['aortic valve', 'long QT', 'it\'s "x"']), BANK_BY: 'ACC ', TOTAL_Q: 1200,
   chInk: c => 'INK(' + c + ')', clip: (s, n) => 'CLIP(' + s + ',' + n + ')', e: s => 'E(' + s + ')',
   icon: (name, cls) => '[icon ' + name + (cls ? ' ' + cls : '') + ']',
@@ -183,7 +183,7 @@ head('the controls, and every action on the screen');
   const box = g1(html, /(<input id="sQ"[^>]*>)/) || '';
   ok('the box holds what is typed, through e(), names searchInput, and corrects nothing',
      box.includes(' type="search"') && box.includes(' value="E(word)"') && box.includes(' data-action="searchInput"') && box.includes(' autocomplete="off"') && box.includes(' autocapitalize="off"') && box.includes(' spellcheck="false"'), box);
-  ok('Home goes home, by the goHome action', html.includes('<button class="btn sb-back" data-action="goHome">[icon arrow-left icon-sm] Home</button>'));
+  ok('it opens with the way back, before its heading: by the goHome action, named for the page of Home that opens', html.indexOf('<button class="btn sb-back" type="button" data-action="goHome">[icon arrow-left icon-sm] Labs</button>') > 0 && html.indexOf('sb-back') < html.indexOf('page-head'), html.slice(0, 160));
   const all = draw(sq('word', [question('a')], 'Valves')) + draw(sq('', []));
   ok('the screen, with something typed and with nothing, names seven actions and carries no inline handler',
      J([...new Set(actionsOf(all))].sort()) === J(ACTION_NAMES) && inlineOf(all).length === 0, [...new Set(actionsOf(all))].sort().join(' ') + ' · ' + (inlineOf(all).join(' ') || 'no on* attribute'));
@@ -206,7 +206,7 @@ const KIT_READS = new Set(), SQ_READS = new Set(), S_READS = new Set();
   const names = s => [...s].sort().join(' ');
   ok('of the search it reads what is typed, the chapter and the matches, and not whether it ran', !html.startsWith('THREW') && names(SQ_READS) === 'ch hits q', names(SQ_READS));
   ok('of the page\'s state, the flagged and the missed', names(S_READS) === 'flagged missed', names(S_READS));
-  ok('of the kit, seven names', names(KIT_READS) === 'BANK_BY TOPIC_SUGGEST TOTAL_Q chInk clip e icon', names(KIT_READS));
+  ok('of the kit, eight names', names(KIT_READS) === 'BANK_BY TOPIC_SUGGEST TOTAL_Q back chInk clip e icon', names(KIT_READS));
   ok('it sets, deletes and defines nothing on any of them', !html.startsWith('THREW') && wrote.length === 0, wrote.join(', ') || 'nothing');
   const deep = o => { if (o && typeof o === 'object' && !(o instanceof Set)) { Object.values(o).forEach(deep); Object.freeze(o); } return o; };
   const frozen = run(() => M.screenHtml(deep(state()), Object.freeze({ flagged: new Set(['a']), missed: new Set(['b']) }), CHAPTERS, COLORS, KIT));
@@ -217,11 +217,11 @@ const KIT_READS = new Set(), SQ_READS = new Set(), S_READS = new Set();
 head('the page hands the module what it has, and keeps what the markup names');
 {
   const SLOT = '@@SLOT[src:src/app/search.js]@@';
-  const LINE = 'function buildSearch(){ return SearchScreen.screenHtml(SQ,S,CHAPTERS,CH_COLORS,{TOPIC_SUGGEST,BANK_BY,TOTAL_Q,chInk,clip,e,icon}); }';
+  const LINE = 'function buildSearch(){ return SearchScreen.screenHtml(SQ,S,CHAPTERS,CH_COLORS,{TOPIC_SUGGEST,BANK_BY,TOTAL_Q,chInk,clip,e,icon,back:homeName()}); }';
   ok('buildSearch() is one line: the search, the page\'s state, the two tables of chapters and the kit', count(LINE) === 1 && count('function buildSearch(') === 1, `${count(LINE)} such line(s), ${count('function buildSearch(')} declaration(s)`);
   ok('the module is written into the page once, above that line', count(SLOT) === 1 && page.indexOf(LINE) > page.indexOf(SLOT), `${count(SLOT)} slot(s)`);
   const handed = String(g1(page, /function buildSearch\(\)\{ return SearchScreen\.screenHtml\(SQ,S,CHAPTERS,CH_COLORS,\{([^}]*)\}\); \}/));
-  ok('the kit is the seven names the module was seen to ask for, each the page\'s own under its own name', KIT_READS.size === 7 && handed.split(',').sort().join(' ') === [...KIT_READS].sort().join(' '), handed);
+  ok('the kit is the eight names the module was seen to ask for: seven the page\'s own under their own names, and back, the name of the page Home opens on', KIT_READS.size === 8 && handed.split(',').map(x => x.split(':')[0]).sort().join(' ') === [...KIT_READS].sort().join(' ') && handed.split(',').filter(x => x.includes(':')).join() === 'back:homeName()', handed);
   ok('hl() and snippet() are no longer the page\'s, and nothing in it calls them', count('function hl(') === 0 && count('function snippet(') === 0 && !/[^.\w$]hl\(/.test(page) && !/[^.\w$]snippet\(/.test(page), [count('function hl('), count('function snippet(')].join(' '));
   /* The mock block's set-up offers "All chapters" too, so the search's choice is known by its id. */
   const WORDS = ['Try a topic', 'Searches every stem', 'Try a broader term', 'Quiz these ', 'id="sCh"'];
@@ -254,7 +254,7 @@ head('the page hands the module what it has, and keeps what the markup names');
     S: { flagged: new Set(['v1']), missed: new Set() }, SQ: { q: '', ch: '', hits: [], ran: true } };
   ctx.window = ctx; vm.createContext(ctx);
   const ask = code => { try { return vm.runInContext(code, ctx); } catch (err) { return 'THREW ' + err.message; } };
-  const loaded = ask(helpers + '\n' + fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'search.js'), 'utf8') + '\n' + LINE + '\n"loaded"');
+  const loaded = ask(helpers + '\nfunction homeName(){ return "Labs"; }\n' + fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'search.js'), 'utf8') + '\n' + LINE + '\n"loaded"');
   const empty = String(ask('buildSearch()'));
   ok('with nothing typed, the page\'s own line offers the topics and says what is searched, of how many',
      loaded === 'loaded' && empty.includes('>aortic valve</button>') && empty.includes('the full ACC commentary across all 3 questions'), String(loaded).slice(0, 80));
@@ -293,8 +293,8 @@ head('the page hands the module what it has, and keeps what the markup names');
     return el; });
   const fire = (type, html) => { tcalls.length = 0; controls(html).forEach(el => tctx.listeners.filter(l => l[0] === type).forEach(l => l[1]({ type, target: el }))); return tcalls.slice(); };
   const tapsTyped = fire('click', typed), tapsNone = fire('click', none);
-  ok('tapped, with something typed: Clear searches for nothing, Quiz these quizzes, Home goes home, and each row goes to its own question by its id as it is; a tap on the box or the choice calls nothing',
-     J(tapsTyped) === J(['searchGo [""]', 'quizFromSearch', 'goHome', 'jumpTo ["v1"]', 'jumpTo [' + J(ID) + ']']), J(tapsTyped));
+  ok('tapped, with something typed: the way back goes home, Clear searches for nothing, Quiz these quizzes, and each row goes to its own question by its id as it is; a tap on the box or the choice calls nothing',
+     J(tapsTyped) === J(['goHome', 'searchGo [""]', 'quizFromSearch', 'jumpTo ["v1"]', 'jumpTo [' + J(ID) + ']']), J(tapsTyped));
   ok('tapped, with nothing typed: Home goes home, and each topic searches for itself as it is',
      J(tapsNone) === J(['goHome', 'searchGo ["aortic valve"]', 'searchGo [' + J(TOPIC) + ']']), J(tapsNone));
   const keys = fire('input', typed).concat(fire('input', none));

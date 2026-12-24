@@ -21,12 +21,11 @@
    WHICH ITEM IS LIT. Home's pages light Brain or Labs. The screens reached from the Labs page (its labs and its study
    tools) light Labs. Chapters and the two searches light nothing: search is the header's own button.
 
-   THE BACK BUTTONS IT TAKES OVER (T3.6). While the capsule is up, each screen's own back button whose destination is a
-   capsule item (Brain's and Labs' Home, the Labs screens' Home or Labs, Notes' and Memory's Back) is set
-   aside by app/css/gnav.css,
-   under body.has-gnav, which the page's gnavSync sets only when the capsule is drawn and fits. So a phone, focus mode, the
-   question screens and a header with no room keep their back buttons; the lit item goes back to its section's root, as a
-   tab bar's selected tab does. tests/verify-gnav-pure.js holds the list to the buttons in the source.
+   THE BACK BUTTONS IT TAKES OVER (T3.6). While the capsule is up, Brain's and Labs' own Home button is set aside by
+   app/css/gnav.css, under body.has-gnav, which the page's gnavSync sets only when the capsule is drawn and fits; so a phone,
+   focus mode and a header with no room keep it. The screens a Labs tile opens keep their way back beside their heading,
+   capsule or none (the owner's choice, December 2026), and the lit item goes back to its section's root, as a tab bar's
+   selected tab does. tests/verify-gnav-pure.js holds the list to the buttons in the source.
 
    The buttons name one action, gnavGo, with the destination as data; the page's ACTIONS table holds what it does. No
    role="tab" and no .home-tabs: the owner's "no tab bar" stands for Home (verify-homepager), and this is a labelled group
@@ -166,5 +165,8 @@ function paintBar(env){
   bar.innerHTML=buildNav(env); gnavSync(env);
 }
 
-root.GNav = { ITEMS, gnavActive, gnavShown, gnavHtml, gnavSync, gnavGo, buildNav, paintBar };
+/* Home's page by its number, as its capsule item names it: what a button that goes back to Home says it goes to. */
+function pageName(page){ return (ITEMS[page]||ITEMS[0]).label; }
+
+root.GNav = { ITEMS, pageName, gnavActive, gnavShown, gnavHtml, gnavSync, gnavGo, buildNav, paintBar };
 })(typeof window !== 'undefined' ? window : this);

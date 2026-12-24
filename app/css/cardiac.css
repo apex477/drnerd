@@ -424,7 +424,7 @@
    that says what the page is — it is entered deliberately now, so it may as
    well introduce itself. */
 .study-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
-  margin-bottom:var(--s4,16px)}
+  margin-bottom:var(--s2)}
 .study-back{display:flex;align-items:center;gap:6px;padding:8px 13px;border-radius:11px;
   background:color-mix(in srgb, var(--white) 74%, transparent);
   backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);

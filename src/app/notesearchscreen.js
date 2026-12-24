@@ -21,8 +21,9 @@
        state       the page's NOTESEARCH. Read, never changed: q, what is typed; open, the id of the note open (null
                    for none)
        notes       the notes there are to search (the page's nsShelf())
-       kit         what the markup uses of the page: { ns, search, e, md, icon }: NoteSearch, which ranks, quotes
-                   and marks; the page's search(), handed to it as an arrow; the page's escape, md() and icon()
+       kit         what the markup uses of the page: { ns, search, e, md, icon, back }: NoteSearch, which ranks,
+                   quotes and marks; the page's search(), handed to it as an arrow; the page's escape, md() and icon();
+                   and the page of Home that goHome opens, by name, for the way back over the heading
                    (resultsHtml uses ns and e alone)
 
    Every word of a note, of its id and of the query reaches the page through e(), or through NoteSearch.highlight,
@@ -105,7 +106,8 @@ function screenHtml(state, notes, kit){
     for (var i = 0; i < shelf.length; i++) if (shelf[i] && String(shelf[i].id) === String(state.open)) { open = shelf[i]; break; }
   }
   var body = open ? noteHtml(kit, open)
-    : '<header class="page-head"><span class="page-eyebrow">' + kit.icon('note', 'icon-sm') + ' Reference library</span>' +
+    : '<button class="btn sb-back" type="button" data-action="goHome">' + kit.icon('arrow-left', 'icon-sm') + ' ' + (kit.back || 'Home') + '</button>' +
+      '<header class="page-head"><span class="page-eyebrow">' + kit.icon('note', 'icon-sm') + ' Reference library</span>' +
         '<h1 class="page-title">Search your notes</h1>' +
         '<p class="page-sub">Your reference notes, found by what they say.</p></header>' +
       '<div class="ns-bar"><input class="ns-q" data-ns-q="1" type="search" autocomplete="off" ' +

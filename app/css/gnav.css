@@ -55,19 +55,11 @@ body.has-gnav.on-home .nav{padding-left:max(20px,var(--sal))}
 html[data-palette="contrast"] .ai-fab{border:2px solid currentColor;background:var(--navy3);box-shadow:var(--e3)}
 
 /* ── The back buttons the capsule takes over (docs/UI-REVAMP.md, T3.6) ──
-   While the capsule is up (body.has-gnav, which gnavSync sets only when it is drawn and fits), most back buttons whose
-   destination is one of its items are set aside (Notes' and Memory's Back among them): the capsule names the same place, and tapping the lit item goes back to
-   that section's root, as a tab bar's selected tab does. Each is named by what it does, never by its class alone (.sb-back
-   is also the plain style of Progress's export and import buttons). Kept, because the capsule does not go where they go:
-   the Practice lab's "Practice Lab" (back within the lab), the note search's "Results", the Home buttons of the question
-   screens (no capsule there), and every back button on a phone and in focus mode (no capsule there either).
-   tests/verify-gnav-pure.js holds this list to the screens. */
-body.has-gnav .home-back,
-body.has-gnav .sb-back[data-action="goHome"],
-body.has-gnav .plab-back[data-act="leave"],
-body.has-gnav .ref-btns [data-action="goHome"]{display:none}
-/* Sessions keeps its local arrow to Labs even when that tab is selected. */
-body.has-gnav .sessions-page{padding-top:12px}
+   Two: Brain's and Labs' own Home, which stand under the capsule that names Home, while it is up (body.has-gnav, which
+   gnavSync sets only when it is drawn and fits). Every other screen keeps its way back beside its heading, capsule or none
+   (the owner's choice, December 2026: they were all set aside in T3.6, and missed). tests/verify-gnav-pure.js holds this
+   list to the screens. */
+body.has-gnav .home-back{display:none}
 
 /* ═══ THE MASTER APEX BRAIN (src/ui/sessionbrain.js) ═══
    Apex and the session in one control (the owner's choice, November 2026). On a question the Apex button wears the

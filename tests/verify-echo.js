@@ -27,9 +27,9 @@
  *
  * ── WHAT THE SCAFFOLD SUPPLIES, AND WHY THAT IS NOT CHEATING ─────────────
  *
- * Four things the rest of the page supplies: an `S` with a screen on it, a
- * `render()` that routes to Echo, an `icon()`, and a nav with a theme-wrap in
- * it. They are the
+ * Five things the rest of the page supplies: an `S` with a screen on it, a
+ * `render()` that routes to Echo, an `icon()`, a nav with a theme-wrap in
+ * it, and the column the screen stands in. They are the
  * environment, not the subject — each is the smallest thing that makes the
  * anchor real, and none of them is asserted about.
  *
@@ -43,6 +43,8 @@
  * behaviour: that the screen routes, that the tabs and the disease list work
  * through a listener nobody re-attaches, that typing does not move the caret,
  * and that a derived row appears only when the inputs it needs are there.
+ * The live picture is here because the screen is, and is held by verify-echoview,
+ * on the built app.
  *
  * THE CARET CHECK IS THE REASON THIS SUITE EXISTS. The page's Echo glue
  * repaints .echo-out alone on every keystroke instead of calling render(),
@@ -56,7 +58,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { cut, cutStylesheet } = require('./_appcut.js');
+const { cut } = require('./_appcut.js');
 const { launch, isEngineNoise } = require('./_engine');
 const { onDeath } = require('./_deathnote.js');
 
@@ -80,6 +82,8 @@ const SCAFFOLD = `<!doctype html>
 <html><head><meta charset="utf-8"><title>echo fixture</title><style>
 .nav{color:#fff;height:var(--navh);display:flex;align-items:center;
   justify-content:space-between}
+body{margin:0}
+#app{padding:0 16px}   /* the app's column (base.css), which Echo's sliding rows run to the edge of on a phone */
 </style></head><body>
 <div id="chrome"></div>
 <div id="app"></div>
@@ -105,6 +109,7 @@ function render(){
     S.screen==='echo'?buildEchoScreen()
     :S.screen==='memory'?buildMemory():S.screen==='study'?buildStudy()
     :'<p>other</p>';
+  mountEcho();   // as the app's draw does last (src/app/page.js), so the live picture goes where the screen was just drawn
 }
 /* ══════════════ Durable memory — see src/core/memory.js ══════════════ */
 </script>
@@ -130,14 +135,14 @@ try {
     /* The card names an action (docs/ROADMAP.md, E2), so the page's listener and its table come with it: the real
        src/core/actions.js, filled into its slot, and ACTIONS as the page writes it, installed on the document. */
     actions: cut('app/systole.html', '@@SLOT[src:src/core/actions.js]@@', 'Actions.install(document,ACTIONS);', { inclusive: true }),
-    css: cutStylesheet('.echo-studio{', '.ns-screen{'),
+    css: fs.readFileSync(path.join(ROOT, 'app', 'css', 'echo.css'), 'utf8'),
     palette: cut('app/css/tokens.css', ':root{\n  /* Core palette */', '  /* Type —') + '}',
   };
 } catch (e) { cutError = e.message; }
 
 head('Echo is read from the app that ships');
 ok('its glue, its way in, the page\'s listener and its css were each found once', !!pieces, cutError || 'four pieces');
-ok('and each is whole: both modules filled in, the button, its action in the page\'s table, the tabs',
+ok('and each is whole: its modules filled in, the button, its action in the page\'s table, the tabs',
    !!pieces && /var EchoUI\b|EchoUI\s*=/.test(pieces.glue) && /function buildEchoScreen\(\)/.test(pieces.glue) &&
    /data-action="goEcho"/.test(pieces.door) && /goEcho:\(\)=>goEcho\(\),/.test(pieces.actions) && /\.echo-tabs\{/.test(pieces.css),
    pieces ? `glue ${pieces.glue.length}, door ${pieces.door.length}, css ${pieces.css.length}` : 'nothing cut');
@@ -173,9 +178,10 @@ const MARK = 'echomark';
   ok('nothing threw on load', errors.length === 0, errors.slice(0, 2).join(' | ') || 'clean');
   ok('the Echo screen rendered', await $('section.echo-studio').count() === 1,
      `${await $('section.echo-studio').count()} .echo-studio`);
-  ok('both modules reached the page',
-     await page.evaluate(() => typeof window.Echo === 'object' && typeof window.EchoUI === 'object'),
-     await page.evaluate(() => [typeof window.Echo, typeof window.EchoUI].join('/')));
+  const MODULES = ['Echo', 'EchoBeats', 'EchoHeart', 'EchoScan', 'EchoSigns', 'EchoView', 'EchoUI', 'EchoControls', 'EchoScreen'];
+  ok('every module reached the page',
+     await page.evaluate(names => names.every(n => typeof window[n] === 'object'), MODULES),
+     await page.evaluate(names => names.map(n => n + ':' + typeof window[n]).join(' '), MODULES));
 
   head('the way in');
   ok('the Labs card that leads to Echo is there',
@@ -271,13 +277,13 @@ const MARK = 'echomark';
      typed.fieldsSurvived ? '.echo-fields untouched' : '.echo-fields was rebuilt');
 
   head('a row appears only when every input it needs is present');
-  /* The VALUE CELL, not the row. A first draft read the whole row's text and
-     rejected any em-dash in it — but the grade column is an em-dash by design
+  /* The VALUE, not the row. A first draft read the whole row's text and
+     rejected any em-dash in it — but the row's grade was an em-dash by design
      for stroke volume, which has no severity table, so the check failed on a
      correct row. It was scanning a field the data does not have, which is the
      shape AGENTS.md lists among its disguises. Narrowed to the cell it meant. */
   const svRow = () => page.evaluate(() => {
-    const tr = [...document.querySelectorAll('.echo-results tbody tr')]
+    const tr = [...document.querySelectorAll('.echo-res')]
       .find(r => /Stroke volume/.test(r.textContent));
     if (!tr) return null;
     const v = tr.querySelector('.echo-value');
@@ -321,7 +327,7 @@ const MARK = 'echomark';
      non-collapsing IVC and 15 mmHg, which is a confident wrong answer on a
      study screen and exactly what this screen is built not to do. */
   const rapRow = () => page.evaluate(() => {
-    const tr = [...document.querySelectorAll('.echo-results tbody tr')]
+    const tr = [...document.querySelectorAll('.echo-res')]
       .find(r => /RA pressure/.test(r.textContent));
     if (!tr) return null;
     const v = tr.querySelector('.echo-value');
@@ -375,8 +381,8 @@ const MARK = 'echomark';
   ok('grouped calculator fits a phone viewport', await page.evaluate(() =>
     document.querySelectorAll('.echo-group').length === 4 && document.documentElement.scrollWidth <= innerWidth));
   await page.click('[data-echo-tab="visual"]');
-  ok('the visual guide renders an accessible schematic and a branched study flow',
-    await $('.echo-cycle svg[role="img"][aria-label]').count() === 1 &&
+  ok('the visual guide has the live picture, named for a reader who does not see it, and a branched study flow',
+    await $('.echo-screen canvas[role="img"][aria-label]').count() === 1 &&
     await $('.echo-flow>li').count() === 5 && await $('.echo-flow-branches').count() === 2);
   for (const image of await $('.echo-teaching-image').all()) {
     await image.scrollIntoViewIfNeeded();
@@ -388,23 +394,6 @@ const MARK = 'echomark';
       document.querySelector('.echo-image-grid').textContent.includes('Kjetil Lenes') &&
       !!document.querySelector('a[href="https://creativecommons.org/licenses/by/2.5/"]');
   }));
-  const animation = () => page.evaluate(() => {
-    const v = document.querySelector('.echo-ventricle');
-    return v && {name: getComputedStyle(v).animationName, transform: getComputedStyle(v).transform,
-      running: v.getAnimations().some(a => a.playState === 'running')};
-  });
-  const playing = await animation();
-  ok('the schematic runs its contraction animation', !!playing && playing.name === 'echo-contract' && playing.running);
-  await page.click('[data-echo-phase="diastole"]');
-  const filling = await animation();
-  await page.click('[data-echo-phase="systole"]');
-  const contracting = await animation();
-  ok('freeze controls stop motion at different chamber sizes', !!filling && !!contracting &&
-    filling.name === 'none' && contracting.name === 'none' && filling.transform !== contracting.transform);
-  await page.emulateMedia({reducedMotion: 'reduce'});
-  await page.click('[data-echo-phase="auto"]');
-  const reduced = await animation();
-  ok('reduced motion stops the automatic animation', !!reduced && reduced.name === 'none' && !reduced.running);
   ok('the visual guide fits a phone viewport', await page.evaluate(() =>
     !!document.querySelector('.echo-visual') && document.documentElement.scrollWidth <= innerWidth));
   if (process.env.SYSTOLE_ECHO_SCREENSHOT) await page.screenshot({path: process.env.SYSTOLE_ECHO_SCREENSHOT, fullPage: true});

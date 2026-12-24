@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+/*
+ * Echo Studio's live picture, in the app: src/ui/echoview.js and src/ui/echocontrols.js, on the screen src/ui/echo.js writes.
+ *
+ *   node tests/verify-echoview.js build/synthetic/systole.html
+ *
+ * That the heart is right, and that a tap asks for the right picture, are held without a browser (verify-echoheart-pure,
+ * verify-echoui-pure). This is what needs one: that the picture is drawn where the screen is, keeps time, does what its
+ * buttons say, and stops when nobody can see it.
+ *
+ * What is measured, rather than assumed:
+ *   - the canvas is in its place, as sharp as the screen, with a heart on it and black round the fan;
+ *   - it moves while it plays, thirty times a second at the most, and the slider goes with it; paused, it asks for no
+ *     frame and its pixels do not change;
+ *   - a tap on it stops and starts it, a drag across runs the beat, a drag up or down is the page's; the slider does the
+ *     same for a finger or an arrow key; End-diastole and End-systole stop it at the R wave and at the smallest ventricle;
+ *   - a new diagnosis changes the heart on the same canvas, a part at a time; a sign is found in its own view, marked, said
+ *     in words, and lit in the list; its probe, its instructions and its line go with it, and nothing else is drawn again;
+ *   - the Doppler strip is on the picture in Doppler, and not otherwise;
+ *   - it asks for no frame off the screen, on the Calculator, or on another screen, and is there again on coming back;
+ *   - with Reduce Motion on it starts still, whole, and a new diagnosis is there at once; Play still plays it;
+ *   - on an iPad either way up and on a phone it fits, stays in sight while its signs are read, and every control is at
+ *     least 44 px.
+ * Pixels are read from the canvas itself, not from a photograph of the page, so nothing over it can stand in for it.
+ */
+'use strict';
+const path = require('path');
+const { launch, isEngineNoise } = require('./_engine');
+const { onDeath, watch } = require('./_deathnote.js');
+const { booted, onScreen, quiet, resolved, resized } = require('./_render.js');
+
+const target = process.argv[2];
+if (!target) { console.error('usage: node tests/verify-echoview.js <build.html>'); process.exit(1); }
+const URL = /^https?:\/\//.test(target) ? target : 'file://' + path.resolve(target);
+
+let passed = 0, failed = 0;
+const ok = (label, cond, detail = '') => {
+  cond ? passed++ : failed++;
+  console.log((cond ? '  PASS  ' : '  FAIL  ') + label + (detail ? '  → ' + detail : ''));
+};
+let section = '';
+const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
+const J = JSON.stringify;
+
+/* In the page: the picture's state, its pixels, and the frames it asks for. A sample is a coarse grid over the canvas, so two
+   are compared by how much of the picture differs. */
+const HELPERS = () => {
+  window.__echo = {
+    st: () => { const v = EchoControls.view(); return v ? v.state() : null; },
+    canvas: () => document.querySelector('.echo-screen canvas'),
+    grid(n = 64) { const c = this.canvas(); if (!c) return []; const o = document.createElement('canvas'); o.width = n; o.height = n; const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data, out = []; for (let i = 0; i < d.length; i += 4) out.push((d[i] + d[i + 1] + d[i + 2]) / 3); return out; },
+    /* The mean brightness of a part of the canvas, its corners as fractions of it. */
+    lit(x0, y0, x1, y1) { const n = 64, a = this.grid(n); let s = 0, k = 0; for (let y = Math.floor(y0 * n); y < y1 * n; y++) for (let x = Math.floor(x0 * n); x < x1 * n; x++) { s += a[y * n + x]; k++; } return s / k; },
+    differs(a, b) { let n = 0; a.forEach((v, i) => { if (Math.abs(v - b[i]) > 6) n++; }); return n / a.length; },
+    /* How many different moments it showed in that time: it draws one picture a moment. */
+    async frames(ms) { const seen = new Set(), t0 = performance.now(); while (performance.now() - t0 < ms) { seen.add(this.st().t); await new Promise(r => requestAnimationFrame(r)); } return { drawn: seen.size, ms: performance.now() - t0 }; },
+    async wait(ms) { await new Promise(r => setTimeout(r, ms)); },
+    async still() { for (let i = 0; i < 200; i++) { if (!this.st().drawing) return true; await this.wait(20); } return false; },
+  };
+};
+
+(async () => {
+  const browser = await launch();
+  const errors = [], events = [];
+  onDeath(() => ({ section, checks: passed + failed, errors: errors.concat(events), fixture: URL }));
+  const open = async opts => {
+    const context = await browser.newContext(Object.assign({ viewport: { width: 834, height: 1194 }, serviceWorkers: 'block' }, opts));
+    const page = watch(await context.newPage(), events);
+    page.on('pageerror', e => errors.push(String(e.message).slice(0, 160)));
+    page.on('console', m => { if (m.type() === 'error' && !isEngineNoise(m.text())) errors.push('console: ' + m.text().slice(0, 160)); });
+    await page.goto(URL, { waitUntil: 'domcontentloaded' }); await booted(page); await page.evaluate(HELPERS);
+    return { context, page };
+  };
+  const echo = async page => { await page.evaluate(() => goEcho()); await onScreen(page, 'echo', { marker: '.echo-screen canvas' }); await quiet(page); };
+  const press = (page, what, value) => page.evaluate(([w, v]) => { const b = [...document.querySelectorAll('.echo-studio [data-echo-do="' + w + '"]')].find(x => v === null || x.getAttribute('data-value') === v); b.click(); }, [what, value === undefined ? null : String(value)]);
+  const st = page => page.evaluate(() => __echo.st());
+  const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
+
+  const { context, page } = await open({ deviceScaleFactor: 2, hasTouch: true });
+
+  head('the picture is on the screen');
+  {
+    await page.evaluate(() => homeGo(2, false));
+    await page.evaluate(() => document.querySelector('#homePage2 [data-action="goEcho"]').click());
+    await onScreen(page, 'echo', { marker: '.echo-screen canvas' });
+    ok('opened from the Labs card, the first picture is swept in from its left', await page.evaluate(async () => { for (let i = 0; i < 120; i++) { const l = __echo.lit(0.2, 0.4, 0.4, 0.7), r = __echo.lit(0.6, 0.4, 0.8, 0.7); if (l > 25 && r < 12) return true; await new Promise(r2 => requestAnimationFrame(r2)); } return false; }));
+    await quiet(page); await page.evaluate(() => __echo.wait(500));
+    const box = await page.evaluate(() => { const c = __echo.canvas(), h = document.querySelector('.echo-screen'), r = h.getBoundingClientRect(); return { n: document.querySelectorAll('canvas.echo-canvas').length, w: c.width, h: c.height, cw: r.width, ch: r.height, dpr: Math.min(2, devicePixelRatio) }; });
+    ok('one canvas fills its place, as sharp as the screen', box.n === 1 && Math.abs(box.w - box.cw * box.dpr) <= 2 && Math.abs(box.h - box.ch * box.dpr) <= 2 && box.cw > 700, J(box));
+    const lit = await page.evaluate(() => ({ fan: __echo.lit(0.35, 0.3, 0.65, 0.8), corner: __echo.lit(0.02, 0.2, 0.12, 0.5) }));
+    ok('with a scan inside the fan and black outside it', lit.fan > 25 && lit.corner < 8, J(lit));
+    const s = await st(page);
+    ok('it is the normal heart, playing, in the first of its views', s.shown.id === 'normal' && s.shown.view === 'plax' && s.playing && s.shown.mode === '2d', J([s.shown.id, s.shown.view, s.playing]));
+    const name = await page.evaluate(() => { const c = __echo.canvas(); return c.getAttribute('role') + ' ' + c.getAttribute('aria-label'); });
+    ok('and has a name that says what it is', /^img Simulated echocardiogram\. .*Parasternal long axis.*Normal heart/.test(name), name);
+  }
+
+  head('it keeps time, and stops when it is told');
+  {
+    const run = await page.evaluate(async () => { const a = __echo.grid(), t0 = __echo.st().t, c0 = +document.querySelector('.echo-cine').value; const f = await __echo.frames(1000); return { f, t: __echo.st().t - t0, moved: __echo.differs(a, __echo.grid()), slider: document.querySelector('.echo-cine').value - c0 }; });
+    ok('playing, a second is a beat and a quarter and the picture changes with it', run.t > 0.6 && run.t < 1.6 && run.moved > 0.03, J({ beats: +run.t.toFixed(2), changed: +run.moved.toFixed(3) }));
+    ok('in thirty frames or fewer', run.f.drawn > 4 && run.f.drawn <= 34, run.f.drawn + ' in ' + Math.round(run.f.ms) + ' ms');
+    ok('and the slider goes with it', run.slider !== 0, String(run.slider));
+    await press(page, 'play');
+    const stopped = await page.evaluate(async () => { const s = await __echo.still(), a = __echo.grid(), t = __echo.st().t; await __echo.wait(350); return { s, same: __echo.differs(a, __echo.grid()) === 0 && __echo.st().t === t, drawing: __echo.st().drawing, word: document.querySelector('.echo-play').textContent.trim() }; });
+    ok('Pause stops it: it asks for no frame, no pixel changes, and the button now says Play', stopped.s && stopped.same && !stopped.drawing && stopped.word === 'Play', J(stopped));
+    const ends = await page.evaluate(async () => { const at = async w => { document.querySelector('[data-echo-do="stop"][data-value="' + w + '"]').click(); await __echo.still(); const s = __echo.st(); return { f: +(s.t % 1).toFixed(3), playing: s.playing, spoken: document.querySelector('.echo-cine').getAttribute('aria-valuetext') }; };
+      const full = await at('full'), empty = await at('empty'), vol = f => EchoHeart.read(EchoHeart.beat('normal'), 'vlv', f); return { full: [full.f, vol(full.f)], empty: [empty.f, vol(empty.f)], least: EchoHeart.beat('normal').ch.vlv.lo, still: !full.playing && !empty.playing, spoken: empty.spoken }; });
+    ok('End-diastole stops it at the R wave with the ventricle full, End-systole at its smallest', ends.still && Math.abs(ends.full[0] - 0.225) < 0.01 && ends.full[1] > ends.empty[1] * 2 && Math.abs(ends.empty[1] - ends.least) < 1.5, J(ends));
+    ok('and the slider says in words where it is', /beat \d of \d/.test(ends.spoken || ''), String(ends.spoken));
+    await press(page, 'play'); await press(page, 'speed', 0.25);
+    const slow = await page.evaluate(async () => { const a = __echo.st().t, t0 = performance.now(); await __echo.wait(1200); const beats = (__echo.st().t - a) / ((performance.now() - t0) / 800); return { beats, on: [...document.querySelectorAll('[data-echo-do="speed"][aria-pressed="true"]')].map(b => b.getAttribute('data-value')) }; });
+    ok('a quarter speed is a quarter of the beats, and the only speed lit', slow.beats > 0.12 && slow.beats < 0.32 && J(slow.on) === J(['0.25']), J(slow));
+    await press(page, 'speed', 1);
+  }
+
+  head('a finger on it');
+  {
+    const place = await page.evaluate(() => { const r = __echo.canvas().getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
+    await page.mouse.click(place.x, place.y); await until(page, () => !__echo.st().playing); const a = await st(page);
+    await page.mouse.click(place.x, place.y); await until(page, () => __echo.st().playing); const b = await st(page);
+    ok('a tap stops it and another starts it', !a.playing && b.playing, J([a.playing, b.playing]));
+    await press(page, 'play'); await page.evaluate(() => __echo.still()); const from = await st(page);
+    await page.mouse.move(place.x - 100, place.y); await page.mouse.down(); await page.mouse.move(place.x - 80, place.y, { steps: 2 }); await page.mouse.move(place.x - 80 + place.w / 3, place.y, { steps: 8 }); await page.mouse.up(); const to = await st(page);
+    ok('a drag across runs the beat with the finger: a third of the way is a beat, and it stays stopped', Math.abs(to.t - from.t - 1) < 0.15 && !to.playing, (to.t - from.t).toFixed(2) + ' beats');
+    await page.mouse.move(place.x, place.y - 60); await page.mouse.down(); await page.mouse.move(place.x + 6, place.y + 60, { steps: 6 }); await page.mouse.up(); const down = await st(page);
+    ok('a drag down is the page\'s: the beat stays where it was, and it is not a tap', down.t === to.t && !down.playing, J([to.t, down.t]));
+    ok('and the page may take it from the first touch', await page.evaluate(() => getComputedStyle(__echo.canvas()).touchAction) === 'pan-y');
+    await press(page, 'play');
+    const slid = await page.evaluate(async () => { const c = document.querySelector('.echo-cine'); c.value = 1.4; c.dispatchEvent(new Event('input', { bubbles: true })); await __echo.still(); return __echo.st(); });
+    ok('the slider moves the beat, and stops it', Math.abs(slid.t - 1.4) < 1e-6 && !slid.playing, J([slid.t, slid.playing]));
+    const end = await page.evaluate(async () => { const c = document.querySelector('.echo-cine'); c.value = 99; c.dispatchEvent(new Event('input', { bubbles: true })); await __echo.still(); const at = +c.value; c.value = 1.4; c.dispatchEvent(new Event('input', { bubbles: true })); await __echo.still(); return [at, +c.max]; });
+    ok('taken to its end, it stays there', end[0] === end[1] && end[0] > 2.9, J(end));
+    await page.focus('.echo-cine'); await page.keyboard.press('ArrowRight'); const key = await st(page);
+    ok('an arrow key on it is one step of the beat', Math.abs(key.t - 1.42) < 1e-6, String(key.t));
+  }
+
+  head('another heart, and what to look for in it');
+  {
+    await press(page, 'play');
+    const grew = await page.evaluate(async () => {
+      __echo.canvas().dataset.mark = 'same'; document.querySelector('[data-echo-disease="hcm"]').click(); await __echo.wait(400);
+      const s = __echo.st(); return { same: __echo.canvas().dataset.mark === 'same', id: s.shown.id, playing: s.playing, chosen: document.querySelector('.echo-pick.on').textContent, h2: document.querySelector('.echo-notes h2').textContent, focus: document.activeElement.getAttribute('data-echo-disease') }; });
+    ok('a diagnosis tapped is the heart shown, on the same canvas, still playing, and focus stays on its name', grew.same && grew.id === 'hcm' && grew.playing && grew.chosen === 'Hypertrophic cardiomyopathy' && grew.h2 === grew.chosen && grew.focus === 'hcm', J(grew));
+    /* Held still, so that what changes from frame to frame is the heart and not the beat. */
+    await page.evaluate(async () => { EchoControls.view().play(false); EchoControls.view().stop('full'); await __echo.still(); });
+    const steps = await page.evaluate(async () => { document.querySelector('[data-echo-disease=""]').click(); await __echo.wait(900); await __echo.still(); const a = __echo.grid(); document.querySelector('[data-echo-disease="hcm"]').click(); const mid = []; for (let i = 0; i < 60; i++) { mid.push(__echo.grid()); if (!__echo.st().drawing) break; await new Promise(r => requestAnimationFrame(r)); } await __echo.still(); const b = __echo.grid(), whole = __echo.differs(a, b);
+      return { whole, between: mid.filter(m => { const x = __echo.differs(a, m), y = __echo.differs(m, b); return x > whole * 0.15 && y > whole * 0.15; }).length }; });
+    ok('it grows out of the last one: pictures between the two are drawn on the way', steps.whole > 0.02 && steps.between >= 2, J(steps));
+    await page.evaluate(() => { document.querySelector('.echo-notes h2').dataset.kept = '1'; });
+    await press(page, 'sign', 2); await page.evaluate(() => __echo.still());
+    const sign = await page.evaluate(() => { const s = __echo.st(), on = a => [...document.querySelectorAll('[data-echo-do="' + a + '"][aria-pressed="true"]')].map(b => b.getAttribute('data-value')).join(); const t = EchoSigns.SIGNS.hcm[2];
+      return { want: [t.view, t.mode, t.at], got: [s.shown.view, s.shown.mode, s.t], lit: [on('sign'), on('view'), on('mode')], say: document.querySelector('.echo-say').textContent, card: document.querySelector('.echo-view b').textContent, view: Echo.VIEWS.find(v => v.id === t.view).name, probe: document.querySelector('.echo-probe').getAttribute('style'), kept: document.querySelector('.echo-notes h2').dataset.kept, label: __echo.canvas().getAttribute('aria-label') }; });
+    ok('a sign is found: its own view, its Doppler and its moment on the picture, and its row, its view and its mode lit', J(sign.want) === J(sign.got) && J(sign.lit) === J(['2', sign.want[0], sign.want[1]]), J([sign.want, sign.got, sign.lit]));
+    ok('the line under it reads the trace, and how the view is obtained has changed with it, card and probe', /m\/s, a gradient of \d+ mmHg/.test(sign.say) && sign.card === sign.view && /translate\(80px,78px\)/.test(sign.probe), J([sign.say, sign.card, sign.probe]));
+    ok('while the rest of the screen was not drawn again', sign.kept === '1');
+    ok('and the picture\'s name says it too', /LV outflow, Peak/.test(sign.label), sign.label);
+    /* Two places. Beside the middle, half way down: inside the fan in 2D, and above the strip and beside the smaller fan in
+       Doppler. And the foot of the strip, under its scale's highest speeds: lit by the trace, and black under the fan in 2D. */
+    const strip = await page.evaluate(async () => { const at = () => [__echo.lit(0.18, 0.46, 0.26, 0.51), Math.max(...[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8].map(x => __echo.lit(x, 0.66, x + 0.03, 0.72)))]; const dop = at(); document.querySelector('[data-echo-do="mode"][data-value="2d"]').click(); await __echo.wait(500); await __echo.still(); return { dop, flat: at(), mode: __echo.st().shown.mode, sign: __echo.st().shown.sign }; });
+    ok('in Doppler the picture has made room for the strip, and the trace is on it; in 2D the room is the scan\'s again, and the sign it showed is let go', strip.dop[0] < 9 && strip.dop[1] > 40 && strip.flat[0] > 20 && strip.mode === '2d' && strip.sign === null, J(strip));
+    const ring = await page.evaluate(async () => { document.querySelector('[data-echo-do="sign"][data-value="0"]').click(); await __echo.wait(500); await __echo.still(); const a = __echo.grid(); document.querySelector('[data-echo-do="sign"][data-value="0"]').click(); await __echo.wait(200); await __echo.still(); return { marked: __echo.differs(a, __echo.grid()), lit: document.querySelectorAll('[data-echo-do="sign"][aria-pressed="true"]').length }; });
+    ok('a sign in 2D is ringed and named on the picture, and tapped again the ring goes', ring.marked > 0.01 && ring.lit === 0, J(ring));
+    const ghost = await page.evaluate(async () => { const a = __echo.grid(), b = document.querySelector('[data-echo-do="ghost"]'); b.click(); await __echo.wait(150); await __echo.still(); const on = [__echo.differs(a, __echo.grid()), b.getAttribute('aria-pressed')]; b.click(); await __echo.wait(150); await __echo.still(); return { on, off: [__echo.differs(a, __echo.grid()), b.getAttribute('aria-pressed')] }; });
+    ok('the normal outline is laid over it and taken off again', ghost.on[0] > 0.004 && ghost.on[1] === 'true' && ghost.off[0] === 0 && ghost.off[1] === 'false', J(ghost));
+    /* From where the button is, down the page, so that "at the top" is somewhere it was taken. */
+    const low = await page.evaluate(() => { const a = document.getElementById('app'); a.style.scrollBehavior = 'auto'; a.scrollTop = 500; const was = a.scrollTop; document.querySelector('[data-echo-do="measure"]').click(); return was; }); await quiet(page);
+    const calc = await page.evaluate(() => ({ tab: document.querySelector('.echo-tab.on').getAttribute('data-echo-tab'), rows: document.querySelectorAll('.echo-res').length, ef: document.querySelector('[data-echo-field="edv"]').value, top: document.getElementById('app').scrollTop + scrollY, on: __echo.st().drawing, has: !!__echo.canvas() }));
+    ok('"Measure this heart" fills the calculator from it, at the top of the screen, and the picture there is none of', low > 100 && calc.tab === 'calculator' && calc.rows > 0 && +calc.ef > 0 && calc.top === 0 && !calc.on && !calc.has, J([low, calc]));
+  }
+
+  head('the calculator\'s scale');
+  {
+    const slid = await page.evaluate(async () => { const f = document.querySelector('[data-echo-field="avVmax"]'), set = v => { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); }, pin = () => document.querySelector('[data-echo-res="avGrad"] .echo-pin'), x = p => p.getBoundingClientRect().left; set('2'); await __echo.wait(700); const a = x(pin()); set('4.7'); const b = x(pin()); await __echo.wait(200); const mid = x(pin()); await __echo.wait(700); const c = x(pin()); return { a, b, mid, c, grade: document.querySelector('[data-echo-res="avGrad"] .echo-grade').textContent }; });
+    ok('a value typed over another slides its pin from the old place to the new one, and names the new grade', Math.abs(slid.b - slid.a) < 3 && slid.mid > slid.a + 5 && slid.c > slid.mid && slid.grade === 'severe', J(slid));
+  }
+
+  head('nobody looking');
+  {
+    await page.evaluate(() => { document.querySelector('[data-echo-tab="reference"]').click(); }); await quiet(page); await page.evaluate(() => EchoControls.view().play(true));
+    ok('back on Reference it is there and playing (precondition)', await until(page, () => __echo.canvas() && __echo.st().drawing));
+    await page.evaluate(() => { const a = document.getElementById('app'); a.scrollTop = a.scrollHeight; });
+    const away = await until(page, () => { const r = __echo.canvas().getBoundingClientRect(); return r.bottom < 0 || r.top > innerHeight ? !__echo.st().drawing : null; });
+    const gone = await page.evaluate(() => { const r = __echo.canvas().getBoundingClientRect(); return { bottom: r.bottom, drawing: __echo.st().drawing, playing: __echo.st().playing }; });
+    /* The picture is held in sight down to the end of its signs, so the foot of the screen may still show some of it; then the
+       page is made longer. */
+    if (gone.bottom > 0) await page.evaluate(() => { const d = document.createElement('div'); d.style.height = '2000px'; document.querySelector('.echo-studio').appendChild(d); const a = document.getElementById('app'); a.scrollTop = a.scrollHeight; });
+    ok('scrolled out of sight it asks for no frame, though it has not been stopped', (gone.bottom <= 0 ? away : await until(page, () => __echo.canvas().getBoundingClientRect().bottom < 0 && !__echo.st().drawing)) && (await st(page)).playing, J(gone));
+    await page.evaluate(() => { document.getElementById('app').scrollTop = 0; });
+    ok('and scrolled back it goes on', await until(page, () => __echo.st().drawing));
+    await page.evaluate(() => goLabs()); await onScreen(page, 'home', { marker: '#homePage2' }); await quiet(page);
+    const home = await page.evaluate(() => ({ drawing: __echo.st().drawing, canvas: document.querySelectorAll('canvas.echo-canvas').length }));
+    ok('on another screen there is no canvas and no frame', !home.drawing && home.canvas === 0, J(home));
+    await echo(page);
+    const back = await st(page);
+    ok('come back to, it is the heart that was left, and playing', back.shown.id === 'hcm' && back.playing && await until(page, () => __echo.st().drawing), back.shown.id);
+  }
+
+  head('an iPad either way up, and a phone');
+  {
+    for (const [name, w, h] of [['an iPad upright', 834, 1194], ['an iPad on its side', 1194, 834], ['a small iPad on its side', 1024, 768], ['a phone', 390, 844]]) {
+      await resized(page, w, h); await page.evaluate(() => { document.querySelector('[data-echo-disease="as"]').click(); }); await quiet(page);
+      const at = await page.evaluate(async () => {
+        const port = document.getElementById('app'), last = [...document.querySelectorAll('.echo-sign')].pop(), sc = document.querySelector('.echo-screen'); const settle = async () => { for (let i = 0, was = null; i < 100; i++) { const now = last.getBoundingClientRect().top; if (now === was) return; was = now; await __echo.wait(80); } };   // the page glides to where it is sent
+        last.scrollIntoView({ block: 'end' }); await settle(); scrollBy(0, 40); port.scrollTop += 40; await settle();
+        const p = sc.getBoundingClientRect(), l = last.getBoundingClientRect(), bar = document.querySelector('#navbar .nav').getBoundingClientRect(), c = __echo.canvas();
+        const small = [...document.querySelectorAll('.echo-studio button, .echo-studio input, .echo-studio summary')].map(b => [b, b.getBoundingClientRect(), b.closest('.echo-seg')]).filter(([, r, seg]) => r.width && (seg ? seg.getBoundingClientRect().height : r.height) < 43.5).map(([b]) => (b.textContent || b.className).trim().slice(0, 24));
+        return { wide: Math.max(document.documentElement.scrollWidth - innerWidth, port.scrollWidth - port.clientWidth), picture: [Math.round(p.top), Math.round(p.bottom)], bar: Math.round(bar.bottom), sign: [Math.round(l.top), Math.round(l.bottom)], sharp: Math.abs(c.width - p.width * Math.min(2, devicePixelRatio)) <= 2, small, beside: l.left >= p.right - 1, end: await (async () => { document.querySelector('.echo-notes').scrollIntoView({ block: 'end' }); await settle(); const q = sc.getBoundingClientRect(); return [Math.round(q.top), Math.round(q.bottom)]; })() }; });
+      ok(`${name}: it fits across, and is redrawn to its size`, at.wide <= 0 && at.sharp, J([at.wide, at.sharp]));
+      const whole = p => p[0] >= at.bar && p[1] <= h;
+      ok(`${name}: the picture is whole under the bar while the last sign is read, beside it or below, and to the end of what is beside it`, whole(at.picture) && whole(at.end) && at.sign[1] <= h && (at.beside ? w > h : at.sign[0] >= at.picture[1] - 1), J(at));
+      ok(`${name}: every control is at least 44 px`, at.small.length === 0, at.small.join(', '));
+    }
+    ok('and on the phone, where only its mark is drawn, the play button still has its name', await page.getByRole('button', { name: /^(Play|Pause)$/ }).count() === 1 && await page.evaluate(() => document.querySelector('.echo-play span').getBoundingClientRect().width) <= 1);
+  }
+  await context.close();
+
+  head('with Reduce Motion on');
+  {
+    const calm = await open({ reducedMotion: 'reduce', deviceScaleFactor: 1 }); await echo(calm.page);
+    const first = await calm.page.evaluate(async () => { const s = await __echo.still(); return { s, playing: __echo.st().playing, whole: __echo.lit(0.6, 0.4, 0.8, 0.7), word: document.querySelector('.echo-play').textContent.trim() }; });
+    ok('it starts still, whole and with Play offered', first.s && !first.playing && first.whole > 20 && first.word === 'Play', J(first));
+    const once = await calm.page.evaluate(async () => { document.querySelector('[data-echo-disease="hcm"]').click(); await __echo.wait(60); await __echo.still(); const a = __echo.grid(); await __echo.wait(900); return { settled: __echo.differs(a, __echo.grid()) === 0, id: __echo.st().shown.id }; });
+    ok('a new diagnosis is there at once, with nothing between', once.settled && once.id === 'hcm', J(once));
+    await press(calm.page, 'play');
+    ok('and Play still plays it, since it was asked to', await until(calm.page, () => __echo.st().playing && __echo.st().drawing));
+    await calm.context.close();
+  }
+
+  ok('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 3).join(' | ') || 'clean');
+  await browser.close();
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();

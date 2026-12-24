@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/*
+ * The heart Echo Studio draws: src/core/echoheart.js, echobeats.js, echoscan.js and echosigns.js.
+ *
+ *   node tests/verify-echoheart-pure.js
+ *
+ * Pure Node. The picture is computed from the app's own circulation engine, and it stands beside a table of clinical
+ * numbers on the same screen, so what is held here is that the two agree, and that the picture shows what its words say.
+ *
+ * What is measured, rather than assumed:
+ *   - the baked beats are what the engine gives today for each recipe, to half of one level in sixty-four;
+ *   - what a reader measures on the model's own Doppler traces, and the calculator on its own measurements, is graded by
+ *     src/core/echo.js as the diagnosis says, and an area it works out is the area the engine was given;
+ *   - the numbers the diagnoses' own lines name (above 25%, 8 cm/s or more, 50 mmHg or more) are read out of those lines, not
+ *     written here, and the model clears each;
+ *   - the normal heart is normal by the normal ranges of the same file;
+ *   - in every view of every diagnosis the outlines are numbers, the left ventricle empties in systole, and the mitral and
+ *     aortic valves are not open together;
+ *   - a narrowed valve's hole is drawn to scale: its area, measured on the outline, is the area it stands for;
+ *   - each line of "What to look for" has one sign, in a view its diagnosis names, at a mark that is inside the picture;
+ *   - on the scan itself: fluid lies thick round the heart in tamponade and in no other; calcium casts a shadow; a leak is past the
+ *     Doppler limit inside the atrium and a normal heart has none; filling runs toward the probe and ejection away; a wall
+ *     stands between the pulmonary artery and the left atrium;
+ *   - the same moment is the same picture each time, and one half swept is empty past the beam.
+ * What it does not hold: that a cardiologist would take the picture for a patient's. That was judged by eye, on stills.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+let passed = 0, failed = 0;
+const ok = (label, cond, detail = '') => {
+  cond ? passed++ : failed++;
+  console.log((cond ? '  PASS  ' : '  FAIL  ') + label + (detail ? '  → ' + detail : ''));
+};
+const head = t => console.log('\n── ' + t + ' ──');
+
+const ROOT = path.join(__dirname, '..');
+const ctx = {}; ctx.window = ctx; vm.createContext(ctx);
+for (const f of ['echo', 'echobeats', 'echoheart', 'echoscan', 'echosigns']) vm.runInContext(fs.readFileSync(path.join(ROOT, 'src', 'core', f + '.js'), 'utf8'), ctx, { filename: f });
+const E = ctx.Echo, H = ctx.EchoHeart, S = ctx.EchoSigns, Scan = ctx.EchoScan, K = H.TISSUE;
+const IDS = E.DISEASES.map(d => d.id), HEARTS = ['normal'].concat(IDS), TIMES = Array.from({ length: 20 }, (_, i) => i / 20);
+const line = (id, word) => { const d = E.DISEASES.find(x => x.id === id), l = d.quantitative.concat(d.qualitative).find(t => t.includes(word)); return l || ''; };
+const numberIn = (text, re) => { const m = text.match(re); return m ? parseFloat(m[1]) : NaN; };
+const J = JSON.stringify;
+
+head('the beats are the engine\'s');
+{
+  const { run, CHANNELS } = require(path.join(ROOT, 'tools', 'echo-bake.js'));
+  const cases = Object.keys(H.CASES);
+  ok('every diagnosis on the screen has a heart, and the normal one', HEARTS.every(id => H.CASES[id]) && cases.length === HEARTS.length, cases.join(' '));
+  const off = []; let compared = 0;
+  for (const id of cases) {
+    const b = H.beat(id), now = run(id).ch;
+    for (const c of CHANNELS) {
+      const was = b.ch[c], is = now[c]; if (!was || !is || was.a.length !== is.length) { off.push(id + ' ' + c + ' missing'); continue; }
+      const step = (Math.max(...is) - Math.min(...is)) / (H.LEVELS.length - 1);
+      for (let i = 0; i < is.length; i++) { compared++; if (Math.abs(was.a[i] - is[i]) > step * 0.51 + 1e-4) { off.push(`${id} ${c}[${i}] ${was.a[i].toFixed(3)} for ${is[i].toFixed(3)}`); break; } }
+    }
+  }
+  ok('and each is what the engine gives for its recipe now, to half of one level in sixty-four (node tools/echo-bake.js writes them again)', off.length === 0 && compared > 5000, off.slice(0, 4).join(' | ') || compared + ' samples');
+}
+
+head('what is measured on them agrees with the tables beside them');
+{
+  const read = (id, name) => S.read(id, name || S.traceOf(id), E), top = r => Math.max(...r.marks.map(m => Math.abs(m.v)));
+  const recipe = (id, valve, i) => (H.CASES[id].engine.valves || {})[valve][i], m = id => S.measure(id, E);
+  const as = read('as'), asM = m('as'), asArea = E.continuityArea(asM.lvotD, asM.lvotVti, asM.avVti);
+  ok('aortic stenosis: its peak velocity and its area are both graded severe', E.grade('as-vmax', top(as)).grade === 'severe' && E.grade('as-ava', asArea).grade === 'severe', `${top(as).toFixed(2)} m/s, ${asArea.toFixed(2)} cm²`);
+  ok('and the area by continuity is the area the engine was given', Math.abs(asArea - H.narrowed('as').aortic) < 0.08, `${asArea.toFixed(2)} for ${H.narrowed('as').aortic}`);
+  const mr = m('mr'), ero = E.pisaEro(mr.pisaR, mr.alias, mr.regVmax), given = recipe('mr', 'mitral', 1);
+  ok('mitral regurgitation: the orifice by PISA is the one the engine leaks through, graded severe, and so is the volume', Math.abs(ero - given) < 0.03 && E.grade('mr-ero', ero).grade === 'severe' && E.grade('mr-rvol', E.regurgitantVolume(ero, mr.regVti)).grade === 'severe', `${ero.toFixed(2)} for ${given} cm², ${E.regurgitantVolume(ero, mr.regVti).toFixed(0)} mL`);
+  const ms = read('ms'), msArea = E.mvaByPht(ms.ms);
+  ok('mitral stenosis: the area by pressure half-time is the area the engine was given, and is graded severe or worse', Math.abs(msArea - H.narrowed('ms').mitral) < 0.1 && /severe/.test(E.grade('ms-mva', msArea).grade), `${ms.ms} ms, ${msArea.toFixed(2)} for ${H.narrowed('ms').mitral} cm²`);
+  const obstructs = numberIn(line('hcm', 'mmHg'), /(\d+) mmHg/), hcm = read('hcm'), aortic = read('as');
+  ok('hypertrophic cardiomyopathy: its gradient is past the one its own line calls significant, and peaks later in ejection than a fixed stenosis does', E.gradient(top(hcm)) >= obstructs && hcm.marks[0].t % 1 > aortic.marks[0].t % 1 + 0.05, `${E.gradient(top(hcm)).toFixed(0)} mmHg for ${obstructs}; peaks at ${(hcm.marks[0].t % 1).toFixed(2)} for ${(aortic.marks[0].t % 1).toFixed(2)}`);
+  const swing = id => { const v = read(id, 'inflow').marks.map(x => x.v); return (1 - Math.min(...v) / Math.max(...v)) * 100; };
+  const tam = numberIn(line('tamponade', 'Mitral inflow variation'), /above (\d+)%/), con = numberIn(line('constriction', 'respiratory variation'), /above (\d+)%/);
+  ok('tamponade and constriction: the mitral inflow varies with the breath by more than each one\'s own line asks', swing('tamponade') > tam && swing('constriction') > con, `${swing('tamponade').toFixed(0)}% for ${tam}, ${swing('constriction').toFixed(0)}% for ${con}`);
+  const brisk = numberIn(line('constriction', 'Medial e'), /(\d+) cm\/s or more/), e = id => top(S.read(id, 'annulus', E));
+  ok('the annulus is brisk in constriction, past its own line, and slow in amyloid and in HFpEF', e('constriction') >= brisk && e('amyloid') < brisk && e('hfpef') < brisk, `${e('constriction')} for ${brisk}; ${e('amyloid')}, ${e('hfpef')} cm/s`);
+  const signs60 = numberIn(line('rv-strain', '60/60'), /gradient under (\d+) mmHg/), tr = E.gradient(top(read('rv-strain')));
+  ok('acute right ventricular strain: a raised tricuspid gradient, still under the one its 60/60 line names', tr > 30 && tr < signs60, `${tr.toFixed(0)} mmHg for ${signs60}`);
+  const range = id => { const x = E.MEASUREMENTS.find(q => q.id === id); return [Math.max(x.normal[0], (x.normalF || x.normal)[0]), Math.min(x.normal[1], (x.normalF || x.normal)[1])]; }, inside = (v, [a, b]) => v >= a && v <= b;
+  const n = H.beat('normal').ch, ef = E.ejectionFraction(n.vlv.hi, n.vlv.lo), plax = H.pose('plax', H.state('normal', 0.2)), wave = S.read('normal', 'inflow', E).marks.map(x => x.v);
+  ok('the normal heart is normal: ejection fraction, aortic velocity, E wave and vena cava inside the ranges of the table, for men and women both', inside(ef, range('lvef')) && inside(n.uav.hi, range('av-vmax')) && inside(wave[0], range('e-vel')) && inside(H.SHAPE.ivc[0], range('ivc-d')), `EF ${ef.toFixed(0)}%, ${n.uav.hi.toFixed(2)} m/s, E ${wave[0].toFixed(2)} m/s, IVC ${H.SHAPE.ivc[0]} cm`);
+  ok('and its early filling is taller than its atrial kick, as its tour says', wave.length === 2 && wave[0] > wave[1] * 1.05 && wave[0] < wave[1] * 2, wave.map(v => v.toFixed(2)).join(' over '));
+  ok('there is a pose to measure (precondition)', !!plax && plax.shapes.length > 5);
+  const bands = IDS.filter(id => m(id)).map(id => [id, Object.values(m(id))]);
+  ok('what a heart gives the calculator is numbers, and never a nought or less', bands.length === IDS.length && bands.every(([, v]) => v.length && v.every(x => typeof x === 'number' && isFinite(x) && x > 0)), bands.filter(([, v]) => !v.every(x => x > 0)).map(b => b[0]).join(' ') || bands.length + ' hearts');
+}
+
+head('every view of every heart');
+const shoelace = P => Math.abs(P.reduce((a, p, i) => { const q = P[(i + 1) % P.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+const machine = Scan.scanner(480, 352), px = new Uint32Array(480 * 352);
+const scan = (id, view, t, o, set) => { const pose = H.pose(view, H.state(id, t, set)); const g = machine.draw(pose, px, Object.assign({ still: true }, o)); return { pose, g, at: (x, y) => machine.tissueAt(x, y), flow: (x, y) => machine.flowAt(x, y) }; };
+{
+  const views = id => id === 'normal' ? H.POSES : E.DISEASES.find(d => d.id === id).views.filter(v => H.POSES.includes(v));
+  let bad = [], looked = 0;
+  for (const id of HEARTS) for (const v of views(id)) for (const t of TIMES) { looked++; const p = H.pose(v, H.state(id, t)); if (!p.shapes.every(s => s[1].every(q => isFinite(q[0]) && isFinite(q[1]))) || !p.labels.length) bad.push([id, v, t].join(' ')); }
+  ok('every outline is made of numbers and every view is labelled, at twenty moments of the beat', bad.length === 0 && looked > 700, bad.slice(0, 3).join(', ') || looked + ' poses');
+  const drawable = E.VIEWS.filter(v => !H.POSES.includes(v.id)).map(v => v.id);
+  ok('each view a diagnosis names can be drawn', IDS.every(id => E.DISEASES.find(d => d.id === id).views.every(v => H.POSES.includes(v))), 'not drawn, and named by none: ' + (drawable.join(' ') || 'none'));
+  const size = id => ({ full: H.state(id, 0.22), empty: H.state(id, 0.60) });
+  const cavity = (id, t) => { const s = scan(id, 'a4c', t); let n = 0; const m = s.pose.labels.find(l => l[0] === 'LV'); for (let x = m[1] - 3; x < m[1] + 3; x += 0.1) for (let y = 1; y < m[2] + 5; y += 0.1) { const k = s.at(x, y); if (k === K.BLOOD) n++; } return n; };
+  const pumps = HEARTS.map(id => [id, cavity(id, 0.60) / cavity(id, 0.22)]);
+  ok('the left ventricle is smaller at the end of systole than at the end of diastole in each, counted on the scan', pumps.every(([, r]) => r < 0.93), pumps.map(([id, r]) => id + ' ' + r.toFixed(2)).join(', '));
+  const both = []; for (const id of HEARTS) for (const t of TIMES) { const s = H.state(id, t); if (s.mv > 0.15 && s.av > 0.15) both.push(id + ' ' + t); }
+  ok('the mitral and the aortic valve are never open together, and each opens', both.length === 0 && HEARTS.every(id => TIMES.some(t => H.state(id, t).mv > 0.4) && TIMES.some(t => H.state(id, t).av > 0.2)), both.slice(0, 3).join(', '));
+  void size;
+  const a = H.state('normal', 0.4), b = H.state('hcm', 0.4), between = H.blend(a, b, 0.5), keys = Object.keys(a).filter(k => typeof a[k] === 'number');
+  ok('a blend of two hearts is the one at nought, the other at one, and between them in the middle', keys.length > 20 && keys.every(k => H.blend(a, b, 0)[k] === a[k] && Math.abs(H.blend(a, b, 1)[k] - b[k]) < 1e-9 && Math.abs(between[k] - (a[k] + b[k]) / 2) < 1e-9), keys.length + ' numbers');
+}
+
+head('a narrowed valve is drawn to scale');
+{
+  for (const [id, view, valve, t] of [['as', 'psax-av', 'aortic', 0.44], ['ms', 'psax-mv', 'mitral', 0.77]]) {
+    const st = H.state(id, t), P = H.pose(view, st), area = P.orifice ? shoelace(P.orifice) : 0, want = valve === 'aortic' ? st.ava : st.mva;
+    ok(`${id}: the hole in ${view} has the area it stands for, and at its widest that is the valve's own`, Math.abs(area - want) < want * 0.12 && Math.max(...TIMES.map(x => H.state(id, x)[valve === 'aortic' ? 'ava' : 'mva'])) > H.narrowed(id)[valve] * 0.93, `${area.toFixed(2)} cm² for ${want.toFixed(2)}`);
+  }
+  const two = H.pose('psax-av', H.state('as', 0.44, { bic: 1 })), three = H.pose('psax-av', H.state('as', 0.44));
+  ok('with two cusps for three the shape changes and the area does not', Math.abs(shoelace(two.orifice) - shoelace(three.orifice)) < 0.1 && J(two.orifice) !== J(three.orifice), `${shoelace(two.orifice).toFixed(2)} and ${shoelace(three.orifice).toFixed(2)} cm²`);
+}
+
+head('each line of "What to look for" is shown');
+{
+  const short = IDS.filter(id => (S.SIGNS[id] || []).length !== E.DISEASES.find(d => d.id === id).qualitative.length);
+  ok('one sign to each line, and a line of its own to each of the normal heart\'s', short.length === 0 && S.SIGNS.normal.length > 3 && S.SIGNS.normal.every(s => s.text && s.text.length > 20), short.join(' ') || IDS.length + ' diagnoses');
+  const wrong = [], far = [];
+  for (const id of HEARTS) for (const [i, s] of S.SIGNS[id].entries()) {
+    const tag = id + ' ' + i, views = id === 'normal' ? H.POSES : E.DISEASES.find(d => d.id === id).views, P = H.pose(s.view, H.state(id, s.at, s.set));
+    if (!views.includes(s.view)) wrong.push(tag + ' in ' + s.view);
+    for (const m of [].concat(s.mark)) { const q = P.marks[m]; if (!q) { wrong.push(tag + ' at ' + m); continue; } const th = Math.abs(Math.atan2(q[0], q[1])), r = Math.hypot(q[0], q[1]); if (th > Scan.HALF || r > P.depth) far.push(tag + ' ' + m); }
+    if (s.mode === 'doppler' && !(S.TRACES[s.trace] && S.TRACES[s.trace].view === s.view && P.marks[S.TRACES[s.trace].gate])) wrong.push(tag + ' trace ' + s.trace);
+    if (/\d/.test(s.say) || s.say.length > 56) wrong.push(tag + ' says "' + s.say + '"');
+  }
+  ok('in a view its diagnosis names, at a mark that view has, its Doppler in the same view, its label short and free of numbers', wrong.length === 0, wrong.slice(0, 4).join(', '));
+  ok('and every mark is inside the picture', far.length === 0, far.slice(0, 4).join(', '));
+  const traces = HEARTS.map(S.traceOf).filter(t => !S.TRACES[t] || !HEARTS.includes('normal'));
+  ok('the trace each heart opens on is one there is, in a view that can be drawn', traces.length === 0 && HEARTS.every(id => H.POSES.includes(S.TRACES[S.traceOf(id)].view)));
+}
+
+head('on the scan');
+{
+  /* How deep the fluid is, in centimetres, along twenty-four lines out from the middle of the heart: the least of them, and
+     the usual one. Every heart has a film of it. */
+  const ring = id => { const s = scan(id, 'a4c', 0.3), c = s.pose.labels.find(l => l[0] === 'LV'); const deep = []; for (let a = 0; a < 24; a++) { let n = 0; for (let r = 1; r < 9; r += 0.05) { const x = c[1] - 1.5 + Math.cos(a / 24 * 2 * Math.PI) * r, y = c[2] + 2 + Math.sin(a / 24 * 2 * Math.PI) * r; if (s.at(x, y) === K.FLUID) n++; } deep.push(n * 0.05); } return deep.sort((p, q) => p - q)[12]; };
+  const wet = HEARTS.map(id => [id, ring(id)]), depthOf = id => wet.find(w => w[0] === id)[1];
+  ok('tamponade: fluid a centimetre and more deep round the heart, a little in amyloid, and in the others no more than the film a normal heart has', depthOf('tamponade') > 1 && depthOf('amyloid') < depthOf('tamponade') / 2 && wet.filter(w => w[0] !== 'tamponade' && w[0] !== 'amyloid').every(w => w[1] < 0.3), wet.map(w => w[0] + ' ' + w[1].toFixed(2)).join(', ') + ' cm');
+  const grey = (x0, x1, y0, y1, g) => { let n = 0, sum = 0; for (let y = y0; y < y1; y += 0.05) for (let x = x0; x < x1; x += 0.05) { const v = px[Math.round(g.oy + y * g.px) * 480 + Math.round(g.ox + x * g.px)] & 255; n++; sum += v; } return sum / n; };
+  const behind = id => { const s = scan(id, 'psax-av', 0.1), m = s.pose.marks.av; return grey(m[0] - 0.5, m[0] + 0.5, 13.2, 14.2, s.g); };
+  const lit = behind('normal'), dark = behind('as');
+  ok('calcium casts a shadow: what lies behind a calcified valve is dark, and behind a normal one it is not', dark < lit * 0.5 && lit > 20, `${dark.toFixed(0)} for ${lit.toFixed(0)}`);
+  const jet = (id, view, t) => { const s = scan(id, view, t, { colour: true }), la = s.pose.labels.find(l => l[0] === 'LA'); let v = 0; for (let x = la[1] - 2.2; x < la[1] + 2.2; x += 0.15) for (let y = la[2] - 1.5; y < la[2] + 1.5; y += 0.15) v = Math.max(v, -s.flow(x, y)); return v; };
+  const leaks = jet('mr', 'a4c', 0.42), none = jet('normal', 'a4c', 0.42);
+  ok('mitral regurgitation: in systole a jet runs back into the atrium, far past the limit of the colour, and in a normal heart nothing runs that way', leaks > 2 * Scan.NYQUIST && none < 0.05, `${leaks.toFixed(2)} and ${none.toFixed(2)} m/s, the limit ${Scan.NYQUIST}`);
+  const along = (id, view, t, name) => { const s = scan(id, view, t, { colour: true }), m = s.pose.marks[name]; let v = 0; for (let d = -1.2; d <= 1.2; d += 0.1) { const f = s.flow(m[0], m[1] + d); if (Math.abs(f) > Math.abs(v)) v = f; } return v; };
+  const fill = along('normal', 'a4c', 0.76, 'mv'), eject = along('normal', 'a5c', 0.40, 'av');
+  ok('filling runs toward the probe and ejection away from it, seen from the apex', fill > 0.3 && eject < -0.3, `${fill.toFixed(2)} and ${eject.toFixed(2)} m/s`);
+  const [red, , blue] = Scan.ramp(0.3), [r2, , b2] = Scan.ramp(-0.3);
+  ok('toward is red and away is blue, as the colour bar says', red > blue + 80 && b2 > r2 + 80, `${Math.round(red)}/${Math.round(blue)} and ${Math.round(r2)}/${Math.round(b2)}`);
+  const walls = HEARTS.map(id => { const s = scan(id, 'psax-av', 0.3), pa = s.pose.labels.find(l => l[0] === 'PA'), la = s.pose.labels.find(l => l[0] === 'LA'); let n = 0; for (let k = 0; k <= 1; k += 0.005) { const t = s.at(pa[1] + (la[1] - pa[1]) * k, pa[2] + (la[2] - pa[2]) * k); if (t !== K.BLOOD && t !== K.SMOKE) n++; } return [id, n]; });
+  ok('a wall stands between the pulmonary artery and the left atrium in every heart', walls.every(w => w[1] > 5), walls.map(w => w.join(' ')).join(', '));
+  scan('normal', 'plax', 0.5); const one = Buffer.from(px.buffer.slice(0)); scan('hcm', 'a4c', 0.3); scan('normal', 'plax', 0.5);
+  ok('the same moment is the same picture, whatever was scanned between, and another frame has its own grain', one.equals(Buffer.from(px.buffer)) && (scan('normal', 'plax', 0.5, { frame: 7 }), !one.equals(Buffer.from(px.buffer))));
+  const half = scan('normal', 'plax', 0.5, { reveal: 0.5 }), left = grey(-4, -1.5, 5, 9, half.g), right = grey(1.5, 4, 5, 9, half.g); scan('normal', 'plax', 0.5); const whole = grey(1.5, 4, 5, 9, half.g);
+  ok('swept half way, the picture is there to the left of the beam and not to its right', left > 15 && right < 2 && whole > 15, `${left.toFixed(0)}, ${right.toFixed(0)}; swept whole ${whole.toFixed(0)}`);
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

@@ -132,6 +132,8 @@ head('the screen: the box, the note open, and the way back');
   ok('the query is escaped into the box\'s value', /value="&quot;&gt;&lt;b&gt;"/.test(scr), (String(scr).match(/value="[^"]*"/) || [''])[0]);
   ok('the box turns off autocorrect, which rewrites drug names on an iPad', /autocorrect="off"/.test(scr) && /spellcheck="false"/.test(scr) && /autocapitalize="off"/.test(scr));
   ok('the head carries the page\'s icon, and the results are ranked with the ranker in the kit', /<span class="page-eyebrow">\[note icon-sm\] Reference library<\/span>/.test(scr) && searched === '"><b>', searched);
+  const named = run(() => N.screenHtml({ q: '', open: null }, NOTES, kit({ back: 'Labs', icon: (n, c) => '[' + n + ' ' + c + ']' }))), way = l => '<button class="btn sb-back" type="button" data-action="goHome">[arrow-left icon-sm] ' + l + '</button><header class="page-head">';
+  ok('it begins with the way back, before its heading: by the goHome action, named for the page of Home that opens, or Home', named.includes(way('Labs')) && scr.includes(way('Home')), named.slice(0, 200));
   const empty = run(() => N.screenHtml({ q: '', open: null }, null, kit()));
   ok('with no shelf, the box, and nothing to search', /data-ns-q="1"/.test(empty) && /value=""/.test(empty) && /search your 0 notes/.test(empty), empty.slice(-160));
   const found = run(() => N.screenHtml({ q: 'sotalol', open: null }, NOTES, kit({ search: fakeSearch(['n1', 'n2', 'n3']) })));
@@ -231,7 +233,7 @@ head('the page');
   const n = t => shell.split(t).length - 1;
   const slot = '@@SLOT[src:src/app/notesearchscreen.js]@@', section = shell.indexOf('@@SLOT[src:src/core/notesearch.js]@@');
   ok('the module is written into the page once, in the notes search\'s section, below NoteSearch', n(slot) === 1 && section >= 0 && shell.indexOf(slot) > section, [n(slot), shell.indexOf(slot) - section].join(' '));
-  const LINES = ['function buildNoteSearch(){ return NoteSearchScreen.screenHtml(NOTESEARCH,nsShelf(),{ns:NoteSearch,search:(q,o)=>search(q,o),e,md,icon}); }',
+  const LINES = ['function buildNoteSearch(){ return NoteSearchScreen.screenHtml(NOTESEARCH,nsShelf(),{ns:NoteSearch,search:(q,o)=>search(q,o),e,md,icon,back:homeName()}); }',
     'function goNoteSearch(){ NoteSearchScreen.go(NOTESEARCH_ENV); }', 'function nsRepaintResults(){ NoteSearchScreen.repaint(document,NOTESEARCH_ENV); }', 'NoteSearchScreen.install(document,NOTESEARCH_ENV);'];
   ok('buildNoteSearch(), goNoteSearch() and nsRepaintResults() are one line each, declared once, and the page installs the listeners once, all below the slot',
      LINES.every(l => n(l) === 1 && shell.indexOf(l) > shell.indexOf(slot)) && ['buildNoteSearch', 'goNoteSearch', 'nsRepaintResults'].every(f => n('function ' + f + '(') === 1), LINES.map(l => n(l)).join(' '));
@@ -253,7 +255,7 @@ head('the page');
   const loaded = run(() => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'notesearchscreen.js'), 'utf8')
     + '\n' + fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'notesearch.js'), 'utf8')
     + '\nvar S={screen:"home"}; var REF=[{id:"r7",title:"Ch — Seven",body:"b7"},{id:"r8",title:"Ch — Eight",body:"b8"}]; function search(q,o){ calls.push("search " + q); return []; }'
-    + '\nconst e=s=>"esc(" + s + ")"; function md(x){ return "md(" + x + ")"; } function icon(x){ return "icon(" + x + ")"; }'
+    + '\nconst e=s=>"esc(" + s + ")"; function md(x){ return "md(" + x + ")"; } function icon(x){ return "icon(" + x + ")"; } function homeName(){ return "Brain"; }'
     + '\nvar NS_RESULTS=NoteSearch.results; NoteSearch.results=(q,shelf,srch)=>{ calls.push("results over " + shelf.length); return NS_RESULTS(q,shelf,srch); };'
     + '\nfunction render(){ calls.push("render " + S.screen + " open " + NOTESEARCH.open); }\nscrollTo=(x,y)=>calls.push("scroll " + x + "," + y);\n' + pageLines + '\n"loaded"', ctx));
   const went = run(() => { vm.runInContext('NOTESEARCH.open="r8"; goNoteSearch();', ctx); s.find('data-ns-q', '').value = 'mr'; s.fire('input', s.find('data-ns-q', ''));

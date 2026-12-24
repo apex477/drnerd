@@ -22,6 +22,7 @@
                      firstTries, todayISO                                 the page's functions, asked as the screen is drawn
                      StudyPlan, FlagSet, FSRS                 src/core modules
                      chIcon, chInk, e, icon                   the page's helpers
+                     back                                     the page of Home that goHome opens, by name
 
    The parameters carry the names the page uses for the same things, so the bodies below moved as they
    stood, less one line: the topic runs are worked out before the screen is asked for (build(), below),
@@ -230,7 +231,7 @@ function screenHtml(S, CHAPTERS, CH_COLORS, kit){
 
   return `<div class="home-wrap anim-fade study-wrap">
     <div class="study-head">
-      <button class="study-back" data-action="goHome">${icon('arrow-left','icon-sm')} Home</button>
+      <button class="study-back" type="button" data-action="goHome">${icon('arrow-left','icon-sm')} ${kit.back||'Home'}</button>
     </div>
 
     <header class="page-head"><span class="page-eyebrow">${icon('book','icon-sm')} Study</span>

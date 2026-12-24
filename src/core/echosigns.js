@@ -1,0 +1,162 @@
+/* ═════════════════════════════════════════════
+   echosigns.js — how Echo Studio's live picture shows each sign the Reference tab describes, and what its Doppler traces
+   trace.
+
+     SIGNS[disease]       one entry for each line of Echo.DISEASES' `qualitative`, in its order:
+                            { view, mark, say, at, mode, trace, set, strain }. SIGNS.normal is a tour of the normal heart,
+                            which has no line there, so each of its entries carries its own, `text`
+                              view    the view it is seen in, one the diagnosis names
+                              mark    which of the pose's marks it is at (src/core/echoheart.js), or several
+                              say     its label on the picture, a few words
+                              at      the moment of the beat it is clearest, for a picture that is not moving
+                              mode    'colour' or 'doppler' where it is blood that shows it
+                              trace   the Doppler trace that shows it
+                              set     the shape changed to show it: the same stenosis with two cusps for three
+                              strain  the wall coloured by how much each part shortens
+     TRACES               the Doppler traces: { kind, name, view, gate, unit, max, min, v(id, s, t) }. kind is CW, PW or
+                          TDI; gate the mark it is taken at; v the speed at time t with the heart in state s, toward the
+                          probe above nought, in unit
+     traceOf(disease)     the one its Doppler button opens
+     read(id, trace, E)   what a reader measures on it: [{ t, v, text }], and a line for under the picture. E is Echo
+                          (src/core/echo.js), whose formulas and bands it uses: no cutoff is written here
+     measure(id, E)       that heart measured, as the calculator's fields take it: what an echo for the diagnosis would
+                          measure, and nothing else, or null for one with nothing to work out
+     strainAt(s, spare)   how much the wall shortens at s, from the base (0) to the apex (1), in per cent
+
+   The numbers a trace reads are this model's own, not a patient's and not a cutoff. tests/verify-echoheart-pure.js holds
+   each to the bands and the prose of src/core/echo.js: the stenosis drawn as severe is graded severe by the same table
+   that is on the screen.
+
+   Pure: no DOM, no clock. ES2015; Safari 13.4 is the floor (README).
+   ═════════════════════════════════════════════ */
+(function (root) {
+'use strict';
+
+const H = root.EchoHeart || require('./echoheart.js').EchoHeart, { hump, smooth, mix } = H;
+
+const SIGNS = {
+  normal: [
+    { view: 'plax', mark: 'mv', say: 'Wide open, then nudged again', at: 0.76, text: 'The mitral valve opens twice in a beat: wide as the ventricle fills, then again with the atrium’s kick' },
+    { view: 'psax-av', mark: 'av', say: 'Three cusps, open to the walls', at: 0.42, text: 'Three thin aortic cusps open to the walls of the root and meet in its middle' },
+    { view: 'psax-pm', mark: ['septum', 'wall'], say: 'Thickens evenly, all the way round', at: 0.58, text: 'In short axis the left ventricle is a ring that thickens evenly, with the right ventricle a crescent round it' },
+    { view: 'a5c', mark: 'av', say: 'Leaving: away from the probe', at: 0.40, mode: 'colour', text: 'In colour, blood fills the ventricle toward the probe, red, and leaves it away from the probe, blue' },
+    { view: 'a4c', mark: 'mv', say: 'E, then A', at: 0.76, mode: 'doppler', trace: 'inflow', text: 'Early filling, E, is taller than the atrium’s kick, A' },
+    { view: 'ivc', mark: 'ivc', say: 'Narrows with a breath in', at: 2.5, text: 'The vena cava is slim, and narrows with each breath in' }],
+  as: [
+    { view: 'plax', mark: 'av', say: 'Bright cusps that barely part', at: 0.44 },
+    { view: 'psax-av', mark: 'av', say: 'Two cusps, not three', at: 0.44, set: { bic: 1 } },
+    { view: 'plax', mark: ['septum', 'wall'], say: 'Thick all the way round', at: 0.12 },
+    { view: 'plax', mark: 'aorta', say: 'Wide above the valve', at: 0.44 }],
+  mr: [
+    { view: 'plax', mark: 'jet', say: 'The jet runs along the back wall', at: 0.42, mode: 'colour' },
+    { view: 'a4c', mark: 'jet', say: 'A central jet: both leaflets held down', at: 0.42, mode: 'colour', set: { prol: 0, teth: 1 } },
+    { view: 'a4c', mark: 'vein', say: 'Back into the pulmonary vein', at: 0.42, mode: 'colour' }],
+  ms: [
+    { view: 'plax', mark: 'mv', say: 'A hockey stick: the belly domes, the tip is held', at: 0.77 },
+    { view: 'psax-mv', mark: 'mv', say: 'A fish’s mouth', at: 0.77 },
+    { view: 'plax', mark: 'la', say: 'A big atrium, its blood swirling', at: 0.45 }],
+  hcm: [
+    { view: 'plax', mark: 'septum', say: 'The septum, far thicker than the back wall', at: 0.12 },
+    { view: 'plax', mark: 'sam', say: 'The leaflet is drawn to the septum', at: 0.50, mode: 'colour' },
+    { view: 'a3c', mark: 'outflow', say: 'Peaks late: a dagger', at: 0.53, mode: 'doppler', trace: 'outflow' }],
+  amyloid: [
+    { view: 'plax', mark: ['septum', 'wall'], say: 'Thick walls, and a small QRS below', at: 0.12 },
+    { view: 'a4c', mark: 'apex', say: 'Only the apex still shortens', at: 0.50, strain: true },
+    { view: 'a4c', mark: 'ias', say: 'Sparkling muscle, a thick atrial septum', at: 0.12 }],
+  tamponade: [
+    { view: 'a4c', mark: ['ra', 'rvfree'], say: 'The right atrium caves in, then the ventricle', at: 0.30 },
+    { view: 'ivc', mark: 'ivc', say: 'Full, and barely moved by a breath', at: 0.50 },
+    { view: 'a4c', mark: 'mv', say: 'The E wave shrinks as they breathe in', at: 0.76, mode: 'doppler', trace: 'inflow' }],
+  constriction: [
+    { view: 'a4c', mark: 'septum', say: 'The septum bounces, and leans with the breath', at: 0.74 },
+    { view: 'a4c', mark: 'annulus', say: 'The annulus still moves briskly', at: 0.74, mode: 'doppler', trace: 'annulus' },
+    { view: 'ivc', mark: 'hv', say: 'Breathing out sends it backward', at: 0.77, mode: 'doppler', trace: 'hepatic' }],
+  'rv-strain': [
+    { view: 'a4c', mark: 'rv', say: 'Wider than the left', at: 0.12 },
+    { view: 'a4c', mark: 'rvfree', say: 'The free wall is still; the apex is not', at: 0.45 },
+    { view: 'psax-pm', mark: 'septum', say: 'Pressed flat: a D', at: 0.50 }],
+  hfpef: [
+    { view: 'plax', mark: ['septum', 'wall'], say: 'A normal cavity in thicker walls', at: 0.12 },
+    { view: 'a4c', mark: 'la', say: 'An enlarged left atrium', at: 0.45 }],
+};
+
+/* The dagger of a dynamic obstruction: little until mid-systole, a peak two thirds of the way through, and gone by the
+   end. The engine has no outflow tract that narrows as it empties, so this one curve is drawn. */
+const DAGGER = { from: 0.27, to: 0.64, peak: 4.4 };
+function dagger(f) {
+  const u = (f - DAGGER.from) / (DAGGER.to - DAGGER.from); if (u <= 0 || u >= 1) return 0;
+  return DAGGER.peak * (u < 0.70 ? 0.20 * smooth(u / 0.22) + 0.80 * Math.pow(u / 0.70, 3.2) : 1 - Math.pow((u - 0.70) / 0.30, 2));
+}
+const part = t => ((t % 1) + 1) % 1;
+const TRACES = {
+  inflow: { kind: 'PW', name: 'Mitral inflow', view: 'a4c', gate: 'mv', unit: 'm/s', v: (id, s) => Math.max(0, s.umv) },
+  stenosis: { kind: 'CW', name: 'Mitral inflow', view: 'a4c', gate: 'mv', unit: 'm/s', v: (id, s) => Math.max(0, s.umv) },
+  aortic: { kind: 'CW', name: 'Aortic valve', view: 'a5c', gate: 'av', unit: 'm/s', v: (id, s) => -s.uav },
+  leak: { kind: 'CW', name: 'Mitral regurgitation', view: 'a4c', gate: 'mv', unit: 'm/s', v: (id, s) => s.umv },
+  outflow: { kind: 'CW', name: 'LV outflow', view: 'a3c', gate: 'outflow', unit: 'm/s', v: (id, s, t) => -dagger(part(t)) },
+  tricuspid: { kind: 'CW', name: 'Tricuspid regurgitation', view: 'a4c', gate: 'tv', unit: 'm/s', v: (id, s) => -s.utr },
+  annulus: { kind: 'TDI', name: 'Medial annulus', view: 'a4c', gate: 'annulus', unit: 'cm/s',
+    v: (id, s, t) => { const f = part(t), k = Object.assign({}, H.SHAPE, H.CASES[id]).tissue; return k[2] * hump(f, 0.25, 0.31, 0.38, 0.62) - k[0] * hump(f, 0.685, 0.735, 0.745, 0.83) - k[1] * hump(f, 0.02, 0.08, 0.095, 0.17) + 2.4 * hump(f, 0.205, 0.225, 0.23, 0.25); } },
+  hepatic: { kind: 'PW', name: 'Hepatic vein', view: 'ivc', gate: 'hv', unit: 'm/s', v: (id, s) => -s.hv },
+};
+const OPENS = { normal: 'inflow', as: 'aortic', mr: 'leak', ms: 'stenosis', hcm: 'outflow', amyloid: 'inflow', tamponade: 'inflow', constriction: 'annulus', 'rv-strain': 'tricuspid', hfpef: 'annulus' };
+const traceOf = id => OPENS[id] || OPENS.normal;
+
+/* The highest point of |v| between a and b of beat n. */
+function peak(id, name, n, a, b) {
+  const T = TRACES[name]; let best = { t: n + a, v: 0 };
+  for (let f = a; f <= b; f += 1 / 256) { const v = T.v(id, H.state(id, n + f), n + f); if (Math.abs(v) > Math.abs(best.v)) best = { t: n + f, v }; }
+  return best;
+}
+const one = x => Math.abs(x).toFixed(1);
+function read(id, name, E) {
+  const T = TRACES[name], out = [];
+  if (name === 'inflow' || name === 'stenosis') {
+    const e = peak(id, name, 0, 0.66, 0.95), a = peak(id, name, 1, 0, 0.22);
+    out.push({ t: e.t, v: e.v, text: 'E ' + one(e.v) }); if (Math.abs(a.v) > 0.12) out.push({ t: a.t, v: a.v, text: 'A ' + one(a.v) });
+    if (name === 'stenosis') {                                   // the slope before the atrium's kick, carried on to where the gradient has halved
+      let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (let f = e.t + 0.02; f < 1.0; f += 1 / 128) { const v = T.v(id, H.state(id, f), f), x = f - e.t; n++; sx += x; sy += v; sxx += x * x; sxy += x * v; }
+      const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx), top = (sy - slope * sx) / n, ms = Math.round(top * (1 - Math.SQRT1_2) / -slope * 80) * 10;
+      return { marks: out, slope: { t: e.t, v: top, per: slope }, ms, note: 'The gradient halves in ' + ms + ' ms: ' + E.mvaByPht(ms).toFixed(1) + ' cm² by pressure half-time.' };
+    }
+    if ((H.CASES[id] || {}).beats) {
+      const all = [0, 1, 2, 3, 4].map(n => peak(id, name, n, 0.66, 0.95)), hi = all.reduce((x, y) => y.v > x.v ? y : x), lo = all.reduce((x, y) => y.v < x.v ? y : x);
+      return { marks: [{ t: hi.t, v: hi.v, text: one(hi.v) }, { t: lo.t, v: lo.v, text: one(lo.v) }], note: 'The E wave falls ' + Math.round((1 - lo.v / hi.v) * 100) + '% from its tallest beat to its smallest.' };
+    }
+    return { marks: out, note: Math.abs(a.v) > 0.12 ? 'E over A is ' + (e.v / a.v).toFixed(1) + '.' : 'All of it early: hardly an A wave.' };
+  }
+  if (name === 'annulus') {
+    const e = peak(id, name, 0, 0.66, 0.90);
+    return { marks: [{ t: e.t, v: e.v, text: 'e′ ' + Math.round(Math.abs(e.v)) }], note: 'Medial e′ is ' + Math.round(Math.abs(e.v)) + ' cm/s.' };
+  }
+  if (name === 'hepatic') {
+    const back = peak(id, name, 0, 0.68, 0.96);
+    return { marks: back.v > 0 ? [{ t: back.t, v: back.v, text: 'back' }] : [], note: back.v > 0 ? 'In diastole the flow turns back while the patient breathes out.' : 'Forward in systole and in diastole.' };
+  }
+  const p = peak(id, name, 0, 0.20, 0.72), grad = Math.round(E.gradient(Math.abs(p.v))), g = name === 'aortic' ? E.grade('as-vmax', Math.abs(p.v)) : null;
+  return { marks: [{ t: p.t, v: p.v, text: one(p.v) + ' m/s' }], note: 'Peak ' + one(p.v) + ' m/s, a gradient of ' + grad + ' mmHg' + (g && id !== 'normal' ? ': ' + g.grade + ' by peak velocity.' : '.') };
+}
+
+/* The same heart on the calculator. Its stroke volume is known, so the outflow tract's integral is what continuity needs
+   it to be, and the areas the calculator works out can be held to the ones the engine was given. */
+const LVOT = 2.0;                                        // cm, the outflow tract's diameter in every one of them
+function measure(id, E) {
+  const c = H.CASES[id]; if (!c || id === 'normal') return null;
+  const b = H.beat(id), dt = 0.8 / 64, sum = f => { let x = 0; for (let i = 0; i < 64; i++) x += f(i) * dt; return x; }, top = n => b.ch[n].hi, to = (x, p) => +x.toFixed(p);
+  const ero = c.engine.valves && c.engine.valves.mitral && c.engine.valves.mitral[1] || 0, back = -b.ch.umv.lo, lost = ero ? ero * 100 * sum(i => Math.max(0, -b.ch.umv.a[i])) : 0;
+  const volumes = { edv: Math.round(top('vlv')), esv: Math.round(b.ch.vlv.lo) }, vein = { ivcD: c.ivc ? c.ivc[0] : H.SHAPE.ivc[0], ivcCollapse: Math.round((c.ivc ? c.ivc[1] : H.SHAPE.ivc[1]) * 100) };
+  const tract = { lvotD: LVOT, lvotVti: to((top('vlv') - b.ch.vlv.lo - lost) / E.csa(LVOT), 1) }, tr = { trVmax: to(top('utr'), 1) };
+  if (id === 'as') return Object.assign(tract, { avVti: to(100 * sum(i => b.ch.uav.a[i]), 0), avVmax: to(top('uav'), 1), hr: 75 }, volumes);
+  if (id === 'mr') return Object.assign({ pisaR: to(Math.sqrt(ero * back * 100 / (2 * Math.PI * 62)), 2), alias: 62, regVmax: Math.round(back * 100), regVti: Math.round(lost / ero) }, volumes);
+  if (id === 'ms') return Object.assign({ pht: read(id, 'stenosis', E).ms }, tr, vein);
+  if (id === 'rv-strain') return Object.assign(tr, vein, volumes);
+  if (id === 'tamponade' || id === 'constriction') return Object.assign({}, vein);
+  return Object.assign(id === 'hfpef' || id === 'amyloid' ? Object.assign({}, tr, vein) : {}, volumes);
+}
+
+/* A normal wall shortens by about a fifth from end to end. Spared, only the apex does. */
+const strainAt = (s, spare) => mix(20, 5 + 15 * smooth((s - 0.35) / 0.5), spare);
+
+root.EchoSigns = { SIGNS, TRACES, traceOf, read, measure, strainAt, dagger, DAGGER };
+})(typeof window !== 'undefined' ? window : module.exports);

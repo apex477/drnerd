@@ -920,10 +920,9 @@ const restore = `(text) => new Promise((resolve, reject) => {
       return { made, taps: await p.evaluate(() => window.__taps), label }; };
     const chapter = await p.evaluate(() => CHAPTERS[0]);
     const rows = [
-      /* The standalone Progress screen lights Brain, and the capsule can open it. */
-      [await p.evaluate(() => { const b = document.querySelector('#app .sb-back[data-action="goHome"]'); return !!b && !b.getClientRects().length; })
-        .then(aside => aside ? tap('#gnav .gnav-it[data-go="brain"][aria-current="page"]') : { made: false, taps: ['Progress\'s own Home button is still drawn'] }),
-        [['goHome']], 'the Brain capsule calls goHome while the standalone Home button is set aside'],
+      /* The standalone Progress screen lights Brain, and the capsule can open it; its own way back is there too. */
+      [await tap('#gnav .gnav-it[data-go="brain"][aria-current="page"]').then(async r => { const b = await tap('#app .sb-back[data-action="goHome"]'); return { made: r.made && b.made, taps: r.taps.concat(b.taps) }; }),
+        [['goHome'], ['goHome']], 'the Brain capsule and the screen\'s own way back each go home'],
       [await tap('.off-btn'), [['offlineDownload']], 'Download the rest downloads the figures'],
       [await p.evaluate(() => { offlineJob.busy = true; }).then(() => tap('.off-btn')), [['offlineStop']], 'while a download runs, the same button stops it'],
       [await tap('.mast'), [['startQuiz', chapter]], 'a chapter\'s ring starts a quiz in that chapter'],
@@ -932,7 +931,7 @@ const restore = `(text) => new Promise((resolve, reject) => {
       [await tap('.data-row button:has-text("Reset progress")'), [['resetProgress']], 'Reset progress resets'],
     ];
     await p.evaluate(() => { offlineJob.busy = false; });
-    for (const [r, want, label] of rows) ok(label + ', by one call and no other', r.made && JSON.stringify(r.taps) === JSON.stringify(want), (r.made ? '' : 'the tap could not be made; ') + JSON.stringify(r.taps));
+    for (const [r, want, label] of rows) ok(label + ', by one call a tap and no other', r.made && JSON.stringify(r.taps) === JSON.stringify(want), (r.made ? '' : 'the tap could not be made; ') + JSON.stringify(r.taps));
     await context.close();
   }
 

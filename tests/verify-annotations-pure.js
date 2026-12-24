@@ -158,7 +158,10 @@ head('the screen');
   ok('the Practise button names practiceAnnotated and says how many rows are shown', btn.includes(' data-action="practiceAnnotated"') && btn.includes(' type="button"') && buttonIn(scr) === A.practiseHtml(p, 2) && buttonIn(none) === A.practiseHtml(p, 0),
      btn + ' ' + buttonIn(scr));
   ok('it is disabled with no row to show, and not with some', / disabled>$/.test(tagOf(none, 'annoPractise')) && !/disabled/.test(btn), tagOf(none, 'annoPractise') + ' | ' + btn);
-  ok('"Chapters" goes back, by the goStudy action', times(scr, '<button class="btn sb-back" type="button" data-action="goStudy">[icon arrow-left icon-sm] Chapters</button>') === 1);
+  /* It is opened from a Labs tile and from a card on Chapters: the way back is to the one it was opened from. */
+  const fromStudy = run(() => A.screenHtml(Object.assign({}, p, { ANNO: Object.assign({}, p.ANNO, { from: 'study' }) }), shown)), backs = h => [...h.matchAll(/<button class="btn sb-back"[^>]*>[^<]*/g)].map(m => m[0]);
+  ok('it opens with the way back, before its heading: to Labs by goLabs, or to Chapters by goStudy when that is where it was opened from',
+     J(backs(scr)) === J(['<button class="btn sb-back" type="button" data-action="goLabs">[icon arrow-left icon-sm] Labs']) && J(backs(fromStudy)) === J(['<button class="btn sb-back" type="button" data-action="goStudy">[icon arrow-left icon-sm] Chapters']) && scr.indexOf('sb-back') < scr.indexOf('page-head'), J([backs(scr), backs(fromStudy)]));
   ok('the line above the list is a status, and holds the count of every annotated question and of those shown, through e()',
      tagOf(scr, 'annoCount').includes(' role="status"') && countIn(scr) === 'E(' + A.countText(p, 3, 2) + ')' && countIn(scr) === 'E(2 of 3 match)', countIn(scr));
   ok('the list holds the rows shown, as listHtml() draws them', listIn(scr) === A.listHtml(p, shown) && rowsOf(scr).length === 2 && listIn(none) === A.listHtml(p, []), String(listIn(scr)).slice(0, 80));
@@ -184,7 +187,7 @@ const READS = new Set(), STATE = new Set();
   const out = [() => A.screenHtml(p, spied), () => A.screenHtml(p, []), () => A.listHtml(p, spied), () => A.rowHtml(p, spied[0]), () => A.countText(p, 2, 1), () => A.practiseHtml(p, 1)].map(run);
   const names = s => [...s].sort().join(' ');
   ok('of the page it asks for eight names and nothing else', !out.some(o => o.startsWith('THREW')) && names(seen.page) === 'ANNO CH_COLORS FlagSet S chInk clip e icon', names(seen.page));
-  ok('of ANNO it reads what is typed and the rows; of the page\'s state, the flagged and the missed', names(seen.anno) === 'q rows' && names(seen.state) === 'flagged missed', names(seen.anno) + ' · ' + names(seen.state));
+  ok('of ANNO it reads where it was opened from, what is typed and the rows; of the page\'s state, the flagged and the missed', names(seen.anno) === 'from q rows' && names(seen.state) === 'flagged missed', names(seen.anno) + ' · ' + names(seen.state));
   ok('of a row it reads id, ink, notes, q and text, and of its question ch, n and s', names(seen.row) === 'id ink notes q text' && names(seen.question) === 'ch n s', names(seen.row) + ' · ' + names(seen.question));
   ok('it sets, deletes and defines nothing on any of them', !out.some(o => o.startsWith('THREW')) && wrote.length === 0, wrote.join(', ') || 'nothing');
   /* Frozen all the way down: in a strict module a write throws, and run() then says THREW. */
@@ -249,7 +252,7 @@ head('the page hands the module what it has, and keeps what the markup names');
   const attrsOf = tag => [...tag.replace(/^<[a-z0-9-]+/i, '').matchAll(/([^\s=>"'\/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g)].map(m => m[1].toLowerCase());
   const inlineOf = html => [...html.matchAll(/<[a-z][^>"']*(?:("[^"]*"|'[^']*')[^>"']*)*>/gi)].flatMap(m => attrsOf(m[0])).filter(n => /^on/.test(n));
   const handlers = [...new Set([...scr.matchAll(/data-action="([^"]*)"/g)].map(m => m[1]))].sort();
-  ok('its markup names three actions and carries no inline handler', J(handlers) === J(['annoInput', 'goStudy', 'practiceAnnotated']) && inlineOf(scr).length === 0 && inlineOf(run(() => A.screenHtml(pageOf('', []), []))).length === 0, handlers.join(' ') + ' · ' + (inlineOf(scr).join(' ') || 'no on* attribute'));
+  ok('its markup names three actions and carries no inline handler', J(handlers) === J(['annoInput', 'goLabs', 'practiceAnnotated']) && inlineOf(scr).length === 0 && inlineOf(run(() => A.screenHtml(pageOf('', []), []))).length === 0, handlers.join(' ') + ' · ' + (inlineOf(scr).join(' ') || 'no on* attribute'));
   const tableOf = name => (page.match(new RegExp('const ' + name + '=\\{([\\s\\S]*?)\\n\\};')) || [])[1] || '';
   const clicks = tableOf('ACTIONS'), inputs = tableOf('INPUT_ACTIONS');
   ok('the two buttons are in the page\'s ACTIONS table and the box in its INPUT_ACTIONS, each once and in no other, over the page\'s function of that name, declared once',
@@ -263,7 +266,7 @@ head('the page hands the module what it has, and keeps what the markup names');
      control the module drew, with the attributes it drew, as the element. The box holds what was typed. */
   const tcalls = [];
   const tctx = { tcalls }; tctx.window = tctx; vm.createContext(tctx);
-  const stubs = ['goHome', 'memForget', 'memForgetAll', 'setLab', 'startQuiz', 'askApexMisses', 'practiceAnnotated', 'goStudy', 'annoInput'].map(n => `function ${n}(){ tcalls.push(${JSON.stringify(n)} + (arguments.length ? " " + JSON.stringify([].slice.call(arguments)) : "")); }`).join('\n');
+  const stubs = ['goHome', 'memForget', 'memForgetAll', 'setLab', 'startQuiz', 'askApexMisses', 'practiceAnnotated', 'goLabs', 'goStudy', 'annoInput'].map(n => `function ${n}(){ tcalls.push(${JSON.stringify(n)} + (arguments.length ? " " + JSON.stringify([].slice.call(arguments)) : "")); }`).join('\n');
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'actions.js'), 'utf8') + '\nvar S={chapter:null};\n' + stubs + '\n'
     + ['ACTIONS', 'INPUT_ACTIONS'].map(n => (page.match(new RegExp('const ' + n + '=\\{[\\s\\S]*?\\n\\};')) || ['const ' + n + '={};'])[0].replace(/^const /, 'var ')).join('\n')
     + '\nvar listeners=[]; var doc={ addEventListener:(t,f)=>listeners.push([t,f]), removeEventListener(){}, contains:()=>true };\nActions.install(doc,ACTIONS);\nActions.install(doc,INPUT_ACTIONS,"input");', tctx);
@@ -275,7 +278,7 @@ head('the page hands the module what it has, and keeps what the markup names');
   tcalls.length = 0; controls.forEach(at => fire('input', at));
   const typedNow = tcalls.slice();
   ok('through the real Actions and the page\'s tables: a tap on each button calls its function and a tap on the box nothing; typing in the box calls annoInput() with what it holds, and in a button nothing',
-     controls.length === 3 && J(tappedNow) === J(['practiceAnnotated', 'goStudy']) && J(typedNow) === J(['annoInput ["sotalol"]']), J(tappedNow) + ' · ' + J(typedNow));
+     controls.length === 3 && J(tappedNow) === J(['goLabs', 'practiceAnnotated']) && J(typedNow) === J(['annoInput ["sotalol"]']), J(tappedNow) + ' · ' + J(typedNow));
 
   /* The page's own stretch, from the screen's state to the listener that follows a tap, taken whole, with
      this module where its slot stands, the real FlagSet, and the page's own helpers. What is not the

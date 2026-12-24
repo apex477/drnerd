@@ -97,7 +97,7 @@ head('a memory, as its card');
   ok('its Delete button carries the id as data, through e(), and says Delete', card.id === 'E(m7)' && card.says === 'Delete', card.id + ' · ' + card.says);
   ok('and the button names the memForget action, which reads the id from that data', card.does === 'memForget', card.does);
   const hostile = draw([mem('x\');alert(1);(\'', 'fact', 'a fact'), mem('ok', 'gap', 'a gap')]);
-  const allowed = ['memForget', 'memForgetAll', 'goHome'];
+  const allowed = ['memForget', 'memForgetAll', 'goLabs'];
   ok('an id is never written into an action: every action on the screen is one of three fixed names',
      !hostile.startsWith('THREW') && actionsOf(hostile).length === 4 && actionsOf(hostile).every(h => allowed.includes(h)), actionsOf(hostile).join(' | '));
   ok('and the screen carries no inline handler', inlineOf(hostile).length === 0 && inlineOf(draw([])).length === 0 && actionsOf(draw([])).length === 2, inlineOf(hostile).join(' ') || 'none');
@@ -121,9 +121,9 @@ head('what is there with nothing kept, and what is there either way');
   ok('with something kept, that line is not there', cardsIn(some).length === 1 && !some.includes(NOTHING));
   for (const [name, html] of [['with nothing kept', empty], ['with something kept', some]]) {
     const b = buttonsOf(html).filter(x => x[0] !== 'memForget');
-    ok(`${name}: the screen is named, and "Forget everything" and "Back" are there`,
+    ok(`${name}: the screen is named, after the way back to Labs, and "Forget everything" is there`,
        html.includes('<span class="page-eyebrow">[icon book icon-sm] What Apex remembers</span>') && html.includes('<h1 class="page-title">Memory</h1>')
-       && J(b) === J([['memForgetAll', 'Forget everything'], ['goHome', '[icon arrow-left icon-sm] Back']]), J(b));
+       && J(b) === J([['goLabs', '[icon arrow-left icon-sm] Labs'], ['memForgetAll', 'Forget everything']]) && html.indexOf('data-action="goLabs"') < html.indexOf('page-head'), J(b));
   }
   ok('and how to add a memory is said', empty.includes('<div class="ref-hint">To add one, just tell Apex') && some.includes('<div class="ref-hint">To add one, just tell Apex'));
 }
@@ -164,8 +164,8 @@ head('the page asks Memory for the list and hands over its own helpers');
      ['What Apex remembers', 'has not kept anything', 'How you like to be taught'].map(t => count(t)).join(' '));
 
   const handlers = [...new Set(actionsOf(draw([mem('f1', 'fact', 'a fact')])))].sort();
-  ok('its buttons name three actions', J(handlers) === J(['goHome', 'memForget', 'memForgetAll']), handlers.join(' '));
-  const TABLE = { goHome: 'goHome:()=>goHome(),', memForget: 'memForget:el=>memForget(el.dataset.memoryId),', memForgetAll: 'memForgetAll:()=>memForgetAll(),' };
+  ok('its buttons name three actions', J(handlers) === J(['goLabs', 'memForget', 'memForgetAll']), handlers.join(' '));
+  const TABLE = { goLabs: 'goLabs:()=>goLabs(),', memForget: 'memForget:el=>memForget(el.dataset.memoryId),', memForgetAll: 'memForgetAll:()=>memForgetAll(),' };
   const table = (page.match(/const ACTIONS=\{([\s\S]*?)\n\};/) || [])[1] || '';
   ok('each is in the page\'s ACTIONS table once, calling the page\'s function of that name, which the page declares once; Delete passes the id from the button\'s data',
      handlers.length > 0 && handlers.every(n => table.split(TABLE[n]).length === 2 && count('function ' + n + '(') === 1), handlers.map(n => n + ':' + (table.split(TABLE[n] || '\u0000').length - 1) + '/' + count('function ' + n + '(')).join(' '));
@@ -249,7 +249,7 @@ head('the page asks Memory for the list and hands over its own helpers');
   const drawn = String(ask('buildMemory()'));
   const calls = [];
   const tctx = { calls }; tctx.window = tctx; vm.createContext(tctx);
-  vm.runInContext(read('src/core/actions.js') + '\nfunction goHome(){ calls.push("goHome"); }\nfunction memForget(id){ calls.push("memForget " + id); }\nfunction memForgetAll(){ calls.push("memForgetAll"); }\n'
+  vm.runInContext(read('src/core/actions.js') + '\nfunction goLabs(){ calls.push("goLabs"); }\nfunction memForget(id){ calls.push("memForget " + id); }\nfunction memForgetAll(){ calls.push("memForgetAll"); }\n'
     + (page.match(/const ACTIONS=\{[\s\S]*?\n\};/) || ['const ACTIONS={};'])[0].replace(/^const /, 'var ') + '\nvar listeners=[]; var doc={ addEventListener:(t,f)=>listeners.push([t,f]), removeEventListener(){}, contains:()=>true };\nActions.install(doc,ACTIONS);', tctx);
   const unescape = v => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   const buttons = [...drawn.matchAll(/<button\b([^>]*)>/g)].map(m => Object.fromEntries([...m[1].matchAll(/([a-z-]+)="([^"]*)"/g)].map(x => [x[1], unescape(x[2])])));
@@ -259,8 +259,8 @@ head('the page asks Memory for the list and hands over its own helpers');
   }
   const ids = ask('Memory.all().map(m => m.id)');
   const wantIds = Array.isArray(ids) ? ids.map(String).sort() : [];
-  ok('tapped through the real Actions and the page\'s table, each button the page drew calls its function: Forget everything, Back, and each Delete with that memory\'s own id',
-     calls.length === 4 && J(calls.slice(0, 2)) === J(['memForgetAll', 'goHome']) && calls.slice(2).every(c => c.startsWith('memForget ')) && J(calls.slice(2).map(c => c.slice('memForget '.length)).sort()) === J(wantIds), J(calls));
+  ok('tapped through the real Actions and the page\'s table, each button the page drew calls its function: Labs, Forget everything, and each Delete with that memory\'s own id',
+     calls.length === 4 && J(calls.slice(0, 2)) === J(['goLabs', 'memForgetAll']) && calls.slice(2).every(c => c.startsWith('memForget ')) && J(calls.slice(2).map(c => c.slice('memForget '.length)).sort()) === J(wantIds), J(calls));
   const planted = String(ask('MemoryScreen.screenHtml([{ id: \'x" onclick="alert(2)\', kind: "fact", text: "t", created: 0 }], { e, icon })'));
   ok('and over the page\'s own e(), an id that tries to write a handler stays in the data: the screen carries no inline handler',
      !planted.startsWith('THREW') && inlineOf(planted).length === 0 && planted.includes('data-memory-id="x&quot; onclick=&quot;alert(2)" data-action="memForget"'), inlineOf(planted).join(' ') || g(planted, /(data-memory-id="[^>]*)>/));

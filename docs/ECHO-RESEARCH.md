@@ -38,12 +38,45 @@ a range each failed the corresponding data-contract check. Restoring the old
 navigation failed keyboard behavior, and removing group markup failed the
 phone-layout check. Sources were restored before final validation.
 
+## The live picture
+
+Added December 2026, in place of the schematic whose one shape was scaled up and
+down. Reference and Visual guide show a simulated echocardiogram that beats: ten
+views, in 2D, colour and Doppler, of the normal heart and of each diagnosis.
+
+It is computed, not filmed, and says so on the screen.
+
+- **The beats** are the app's own circulation engine's. Each heart is a recipe
+  for it (`EchoHeart.CASES`): a stenosis is a smaller valve, a leak an orifice,
+  tamponade a stiff sac. `tools/echo-bake.js` runs the engine and keeps one beat,
+  or one breath where the breath is the sign, in `src/core/echobeats.js`.
+- **The outlines** are geometry driven by those beats (`src/core/echoheart.js`),
+  in centimetres. Their sizes are chosen inside the reference ranges of
+  `src/core/echo.js`, or past them where the diagnosis says so. A narrowed valve
+  is drawn to scale in short axis. The shapes themselves are original drawings and
+  simplified: they are not traced from a patient, and regional wall motion,
+  the coronary arteries and most of the pulmonary veins are not drawn.
+- **The scan** (`src/core/echoscan.js`) lays the outlines into the beam's own
+  coordinates and gives each tissue its loudness and speckle, so that shadowing
+  and the drop-out of a wall along the beam follow from it. Colour is the speed
+  along the beam, by continuity, wrapped past the limit.
+- **The signs** (`src/core/echosigns.js`): each line of "What to look for" is
+  shown at its place, in its view, at its moment. One curve is drawn rather than
+  computed, the late-peaking outflow trace of hypertrophic cardiomyopathy,
+  because the engine has no outflow tract that narrows as it empties. The tissue
+  Doppler of the annulus is drawn from three speeds given for each heart.
+
+`tests/verify-echoheart-pure.js` holds the picture to the tables beside it: what
+is measured on the model is graded by the same bands, and passes the numbers the
+diagnoses' own lines name. It does not make the model a reference: the numbers
+are one invented patient's for each diagnosis, and the drawings have had no
+clinical review.
+
 ## Visual guide
 
-The chamber animation is an original schematic with freeze controls and
-reduced-motion support. It illustrates contraction, not patient motion or
-quantitative ventricular mechanics. The branching infographic is a study
-workflow, not a replacement for a society diagnostic algorithm.
+The normal heart, stopped at end-diastole and at end-systole, beside a real echo
+of the same view. The branching infographic is a study workflow, not a
+replacement for a society diagnostic algorithm.
 
 A real ultrasound example and a separately labelled anatomical illustration
 are bundled with their attribution and license links; see

@@ -17,7 +17,7 @@
  *   - predicted retention with its colour and the week ahead;
  *   - calibration: the bands, the pace, where the misses come from, and when nothing is said;
  *   - the mock blocks handed in: the last eight as bars, and the last in words;
- *   - that it reads four names of the state and eighteen of the kit, and changes nothing;
+ *   - that it reads four names of the state and twenty-one of the kit, and changes nothing;
  *   - the page's line, the survey it starts after drawing, the actions and elements the markup names, with no
  *     inline handler, each action in the page's ACTIONS table over the page's function, and that line over the
  *     page's own helpers and the real Calib, FSRS, ReviewQueue and MockExam, its buttons tapped through the real
@@ -79,7 +79,7 @@ const calibOf = (cal, sp, rs, tr) => ({ MIN_SAMPLES: 5, calibration: () => Objec
 const CH = ['Alpha beta', 'Say "x"', 'Plain'];
 const COLORS = { 'Alpha beta': '#112233', 'Say "x"': '#445566' };
 const MAST = { 'Alpha beta': 0.666, 'Say "x"': 0, Plain: 1 };
-const kitOf = over => Object.assign({
+const kitOf = over => Object.assign({ back: 'Brain',
   Calib: calibOf(), certainWrongQs: () => [{ id: 'cw1' }, { id: 'cw2' }], MockExam: { fmtClock: (ms, dir) => 'CLK(' + ms + (dir ? ',' + dir : '') + ')' }, TOTAL_Q: 50, CH_SHORT: { 'Alpha beta': 'Al<b>' }, pendingBackupSave: null,
   last30: () => DAYS, forecast7: () => FC, retentionSummary: () => ({ percent: 90, count: 2 }), startedCount: () => 12, dueQuestions: () => ['a', 'b', 'c'], masteryFor: ch => MAST[ch],
   storageOK: () => true, storageLine: () => 'STORAGE', safariTabStorage: () => false, offlineCapable: () => false,
@@ -96,7 +96,7 @@ head('the head and the four tiles');
   const html = draw();
   ok('it says progress is saved on this device', html.includes('<h1 class="page-title">Your progress</h1>') && html.includes('<p class="page-sub">[icon check icon-sm] Saved locally on this device</p>'));
   ok('or that it cannot be, where the device will not save', draw({}, { storageOK: () => false }).includes('<p class="page-sub">[icon alert icon-sm] Local storage unavailable — use Export</p>'));
-  ok('the way home, by the goHome action', html.includes('<button class="btn sb-back" data-action="goHome">[icon arrow-left icon-sm] Home</button>'));
+  ok('it opens with the way back, before its heading: by the goHome action, named for the page of Home that opens, or Home', html.indexOf('<button class="btn sb-back" type="button" data-action="goHome">[icon arrow-left icon-sm] Brain</button>') > 0 && html.indexOf('sb-back') < html.indexOf('page-head') && draw({}, { back: undefined }).includes('[icon arrow-left icon-sm] Home</button>'), html.slice(0, 160));
   const tiles = h => [...h.matchAll(/<div class="stat-tile"><div class="st-v">([^<]*)<\/div><div class="st-l">([^<]*)/g)].map(m => [m[1], m[2].trim()]);
   ok('the streak, every answer ever recorded, the accuracy over them, and how many are due now', J(tiles(html)) === J([['12', 'day streak [icon flame icon-sm]'], ['200', 'answered'], ['25%', 'accuracy'], ['3', 'due now']]), J(tiles(html)));
   const tileAt = (h, i) => (tiles(h)[i] || [])[0];
@@ -283,7 +283,7 @@ const KIT_READS = new Set(), S_READS = new Set();
     watched(kitOf({ offlineCapable: () => true, safariTabStorage: () => true, pendingBackupSave: watched({ at: 1, reviews: 2 }, none(), 'pendingBackupSave'), CH_SHORT: watched({ 'Alpha beta': 'Al' }, none(), 'CH_SHORT') }), KIT_READS, 'kit'))));
   const names = s => [...s].sort().join(' ');
   ok('of the state it reads the days, the streak and the blocks, and nothing else', !outs.some(o => o.startsWith('THREW')) && names(S_READS) === 'daily mocks reviewStreak', names(S_READS) + ' · ' + outs.map(o => o.slice(0, 30)).join(' | '));
-  ok('of the kit, twenty names', names(KIT_READS) === 'CH_SHORT Calib MockExam TOTAL_Q certainWrongQs chIcon dueQuestions e embedded forecast7 icon last30 masteryFor offlineCapable pendingBackupSave retentionSummary safariTabStorage startedCount storageLine storageOK', names(KIT_READS));
+  ok('of the kit, twenty-one names', names(KIT_READS) === 'CH_SHORT Calib MockExam TOTAL_Q back certainWrongQs chIcon dueQuestions e embedded forecast7 icon last30 masteryFor offlineCapable pendingBackupSave retentionSummary safariTabStorage startedCount storageLine storageOK', names(KIT_READS));
   ok('it sets, deletes and defines nothing on the state, the days, the cards, the blocks, the log, the chapters or the kit', wrote.length === 0, wrote.join(', ') || 'nothing');
   const deep = o => { if (o && typeof o === 'object') { Object.values(o).forEach(deep); Object.freeze(o); } return o; };
   const frozen = run(() => M.screenHtml(deep(state({ mocks: MOCKS() })), deep(LOG9.slice()), deep(CH.slice()), deep(Object.assign({}, COLORS)), deep(kitOf({ last30: () => deep(DAYS.map(d => Object.assign({}, d))), forecast7: () => deep(FC.map(d => Object.assign({}, d))), Calib: { MIN_SAMPLES: 5, calibration: () => deep(JSON.parse(J(CAL))), speed: () => deep(Object.assign({}, SP)), reasons: () => deep(JSON.parse(J(RS))), brierTrend: () => deep(JSON.parse(J(TR))) }, certainWrongQs: () => deep([{ id: 'cw1' }, { id: 'cw2' }]) }))));
@@ -304,7 +304,7 @@ head('the page hands the module what it has, and keeps what the markup names');
      OWN.every(l => count(l) === 1) && ['buildStats', 'forecast7', 'last30', 'safariTabStorage', 'storageOK', 'storageLine'].every(n => count('function ' + n + '(') === 1), OWN.map(l => count(l)).join(' '));
   ok('the module is written into the page once, above buildStats()', count(SLOT) === 1 && page.indexOf(OWN[0]) > page.indexOf(SLOT));
   const handed = String(g1(page, /kit:embedded=>\(\{([^}]*)\}\)\};/)).replace(/\s+/g, '');
-  ok('the kit is the twenty names the module was seen to ask for, each the page\'s own under its own name, embedded the one build() is handed', KIT_READS.size === 20 && handed.split(',').sort().join(' ') === [...KIT_READS].sort().join(' '), handed);
+  ok('the kit is the twenty-one names the module was seen to ask for: each the page\'s own under its own name, embedded the one build() is handed, and back the name of the page Home opens on', KIT_READS.size === 21 && handed.split(',').map(x => x.split(':')[0]).sort().join(' ') === [...KIT_READS].sort().join(' ') && handed.split(',').filter(x => x.includes(':')).join() === 'back:homeName()', handed);
   const BODIES = ["navigator.vendor==='Apple Computer, Inc.'", "localStorage.setItem(k,'1')", 'ProgressStats.forecast(', 'ProgressStats.last30(', 'StatsScreen.screenHtml(', 'if(!embedded) StatsScreen.survey('];
   ok('and their bodies are no longer the page\'s', BODIES.every(t => count(t) === 0), BODIES.map(t => t.slice(0, 18) + ':' + count(t)).join(' '));
   const GONE = ['calibPanel', 'retentionTile', 'mockPanel', 'pct', 'secs'];
@@ -359,7 +359,7 @@ head('the page hands the module what it has, and keeps what the markup names');
       lastBackup: NOW - 3 * 86400000, mocks: [{ ts: NOW, n: 20, correct: 15, ms: 1200000, limit: 1800000 }] } };
   ctx.window = ctx; vm.createContext(ctx);
   const ask = code => { try { return vm.runInContext(code, ctx); } catch (err) { return 'THREW ' + err.message; } };
-  const loaded = ask(parts + '\n"loaded"');
+  const loaded = ask(parts + '\nfunction homeName(){ return "Labs"; }\n"loaded"');
   const html = String(ask('buildStats()'));
   const tiles = [...html.matchAll(/<div class="stat-tile"><div class="st-v">([^<]*)</g)].map(m => m[1]);
   ok('the page\'s own line draws the screen: a streak of 4, twenty answered over all the days, half right, one due', loaded === 'loaded' && J(tiles) === J(['4', '20', '50%', '1']), String(loaded).slice(0, 60) + ' · ' + J(tiles));
@@ -525,7 +525,7 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
     + "  log:()=>LOG,chapters:()=>CHAPTERS,colors:()=>CH_COLORS,pool:()=>POOL,today:()=>todayISO(),progressStats:()=>ProgressStats,persisted:()=>PERSISTED,\n"
     + "  now:()=>Date.now(),nav:()=>navigator,doc:()=>document,storage:()=>localStorage,\n"
     + "  kit:embedded=>({Calib,MockExam,TOTAL_Q,CH_SHORT,pendingBackupSave,last30,forecast7,retentionSummary,\n"
-    + "    certainWrongQs,startedCount,dueQuestions,masteryFor,storageOK,storageLine,safariTabStorage,offlineCapable,chIcon,e,icon,embedded})};";
+    + "    certainWrongQs,startedCount,dueQuestions,masteryFor,storageOK,storageLine,safariTabStorage,offlineCapable,chIcon,e,icon,embedded,back:homeName()})};";
   ok('STATS_ENV is written once, as here, after the module and before buildStats()', count(ENV) === 1 && count('const STATS_ENV=') === 1
      && page.indexOf(ENV) > page.indexOf('@@SLOT[src:src/app/stats.js]@@') && page.indexOf(ENV) < page.indexOf('function buildStats(embedded=false){'), count('const STATS_ENV='));
   /* The page's line over stand-ins of the page's names, each asked when it is used. */
@@ -631,15 +631,15 @@ head('the screen\'s own functions, moved from the page (docs/ROADMAP.md, E1 part
     const envSrc = at < 0 ? 'var STATS_ENV={};' : raw.slice(at, page.indexOf('};', at) + 2).replace(/^const /, 'var ');
     const KIT = ['Calib', 'MockExam', 'TOTAL_Q', 'CH_SHORT', 'pendingBackupSave', 'last30', 'forecast7', 'retentionSummary', 'certainWrongQs', 'startedCount', 'dueQuestions', 'masteryFor', 'storageOK', 'storageLine', 'safariTabStorage', 'offlineCapable', 'chIcon', 'e', 'icon'];
     const NAMES = { LOG: ['log'], CHAPTERS: ['ch'], CH_COLORS: { c: 1 }, POOL: [{ id: 'p' }], ProgressStats: { ps: 1 }, PERSISTED: false, navigator: { nav: 1 }, document: { doc: 1 }, localStorage: { ls: 1 } };
-    const ectx = Object.assign({ todayISO: () => '2026-11-16', Date: { now: () => 4321 } }, NAMES); KIT.forEach(n => { if (!(n in ectx)) ectx[n] = { kit: n }; });
+    const ectx = Object.assign({ todayISO: () => '2026-11-16', Date: { now: () => 4321 } }, NAMES); KIT.forEach(n => { if (!(n in ectx)) ectx[n] = { kit: n }; }); ectx.homeName = () => 'Brain';
     vm.createContext(ectx); const E = (() => { try { vm.runInContext(envSrc, ectx); return ectx.STATS_ENV || {}; } catch (err) { return { err: err.message }; } })();
     const lends = [['log', 'LOG'], ['chapters', 'CHAPTERS'], ['colors', 'CH_COLORS'], ['pool', 'POOL'], ['progressStats', 'ProgressStats'], ['persisted', 'PERSISTED'], ['nav', 'navigator'], ['doc', 'document'], ['storage', 'localStorage']];
     ok('STATS_ENV lends the page\'s LOG, CHAPTERS, CH_COLORS, POOL, ProgressStats, PERSISTED, navigator, document and localStorage, each as it is when asked',
        lends.every(([k, n]) => call(() => E[k]()) === ectx[n]) && (vm.runInContext('PERSISTED=true', ectx), call(() => E.persisted()) === true), lends.filter(([k, n]) => call(() => E[k]()) !== ectx[n]).map(x => x[0]).join(' ') || 'all');
     ok('today() is the page\'s todayISO(), and now() its clock', call(() => E.today()) === '2026-11-16' && call(() => E.now()) === 4321);
     const kit = call(() => E.kit(true));
-    ok('kit(embedded) is the twenty names the markup reads, each the page\'s own, with embedded as handed',
-       kit && typeof kit === 'object' && J(Object.keys(kit).sort()) === J(KIT.concat('embedded').sort()) && KIT.every(n => kit[n] === ectx[n]) && kit.embedded === true && call(() => E.kit(false)).embedded === false,
+    ok('kit(embedded) is the twenty-one names the markup reads, each the page\'s own, with embedded as handed and back what homeName() says',
+       kit && typeof kit === 'object' && J(Object.keys(kit).sort()) === J(KIT.concat('embedded', 'back').sort()) && KIT.every(n => kit[n] === ectx[n]) && kit.back === 'Brain' && kit.embedded === true && call(() => E.kit(false)).embedded === false,
        kit && typeof kit === 'object' ? Object.keys(kit).length + ' names' : String(kit)); }
 }
 

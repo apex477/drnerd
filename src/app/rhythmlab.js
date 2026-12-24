@@ -40,9 +40,9 @@
         a note that says why: a normal trace under an abnormal name teaches the wrong pattern.
      4. Every panel says it is a model and not a recording.
 
-   The rhythm chips and the Home button carry no inline handler (docs/ROADMAP.md, E2): each names an
-   action, setLab with the rhythm's key in data-kind, or goHome, which the page's one delegated listener
-   (src/core/actions.js) finds in its ACTIONS table and calls. goHome() is the page's, and setLab() its one line
+   The rhythm chips and the way back to Labs carry no inline handler (docs/ROADMAP.md, E2): each names an
+   action, setLab with the rhythm's key in data-kind, or goLabs, which the page's one delegated listener
+   (src/core/actions.js) finds in its ACTIONS table and calls. goLabs() is the page's, and setLab() its one line
    into setKind() below; mountPhysio() below gives the cycle's chips their listeners by their data-physio-*
    attributes, each a call into the handlers.
    ═════════════════════════════════════════════ */
@@ -96,7 +96,7 @@ function screenHtml(p){
   const buildPhysio=()=>physioHtml(p), buildTwelveLead=()=>twelveHtml(p);
   const r=RHYTHMS[labKind];
   return `<div class="home-wrap anim-fade">
-    <button class="btn sb-back" data-action="goHome">${icon('arrow-left','icon-sm')} Home</button>
+    <button class="btn sb-back" type="button" data-action="goLabs">${icon('arrow-left','icon-sm')} Labs</button>
     <header class="page-head"><span class="page-eyebrow">${icon('activity','icon-sm')} Labs</span>
       <h1 class="page-title">Rhythm Lab</h1>
       <p class="page-sub">Live waveforms — tap a rhythm to morph the trace</p></header>

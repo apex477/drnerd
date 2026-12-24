@@ -57,6 +57,7 @@ const SCAFFOLD = `<!doctype html>
 <script>
 var S = { screen: 'home' };
 function icon(n){ return '<svg class="icon" data-icon="' + n + '"></svg>'; }
+function homeName(){ return 'Home'; }   /* the page of Home its way back is named for */
 function e(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
   .replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function md(t){ return e(t).replace(/!\\[([^\\]]*)\\]\\(refimg:\\/\\/([^)]+)\\)/g,
@@ -123,7 +124,7 @@ try {
        verify-echo brings them: the real src/core/actions.js, filled into its slot, and ACTIONS as the page writes it,
        installed on the document. */
     actions: cut('app/systole.html', '@@SLOT[src:src/core/actions.js]@@', 'Actions.install(document,ACTIONS);', { inclusive: true }),
-    css: cutStylesheet('.echo-studio{', '/* ── glass — why, in app/systole.html "Glass" ── */'),
+    css: cutStylesheet('.ns-screen{', '/* ── glass — why, in app/systole.html "Glass" ── */'),
   };
 } catch (e) { cutError = e.message; }
 

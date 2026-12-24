@@ -1,0 +1,203 @@
+/* ═══ ECHO STUDIO (src/ui/echo.js, src/ui/echoview.js) ═══
+   The last sheet in the page, and nothing outside Echo uses it: the split build takes it out of the shell and puts it in
+   Echo's own script, which adds it when it is loaded (scripts/build-pwa.js), so it must stay last to cascade the same in both.
+
+   One living picture on a calm ground: an ultrasound screen, black in every theme, and round it plain controls in the theme's
+   own ink. The picture stays in sight while its signs are read: held under the bar in one column, and in the left of two on
+   an iPad on its side. */
+.echo-studio{padding:20px max(0px,calc(var(--sar) - 16px)) 40px max(0px,calc(var(--sal) - 16px));max-width:var(--measure);margin:0 auto;
+  --echo-top:calc(var(--navh) + var(--sat) + 8px)}
+/* In portrait the page's column scrolls under the bar, not the window (apex.css). */
+@media(min-width:700px) and (orientation:portrait){.echo-studio{--echo-top:8px}}
+
+.echo-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.echo-tab{font:inherit;min-height:44px;box-sizing:border-box;padding:8px 18px;border-radius:999px;cursor:pointer;
+  background:var(--card);color:var(--muted);border:1px solid var(--border)}
+/* The selected tab is the accent ink with the page's colour on it, which clears 4.5:1 in every theme (verify-ink); not --card,
+   which the glass makes translucent. The glass gives it no sheen: a white gradient would sit under its light letters. */
+.echo-tab.on{background:var(--teal-ink);color:var(--bg);border-color:var(--teal-ink)}
+
+/* ── the diagnoses, and the views: rows of names, one chosen ── */
+.echo-list,.echo-views{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.echo-pick,.echo-key{font:inherit;font-size:14px;font-weight:600;line-height:1.25;min-height:44px;min-width:44px;box-sizing:border-box;padding:8px 14px;
+  cursor:pointer;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:12px;
+  touch-action:manipulation;transition:background-color .18s,color .18s,border-color .18s,transform .18s var(--glide)}
+.echo-pick{border-radius:999px}
+.echo-pick:active,.echo-key:active{transform:scale(.97)}
+@media(hover:hover){.echo-pick:hover,.echo-key:hover{border-color:var(--teal-ink)}}
+.echo-pick.on,.echo-key[aria-pressed="true"]{border-color:var(--teal-ink);color:var(--teal-ink);box-shadow:inset 0 0 0 1px var(--teal-ink)}
+.echo-key .icon{margin-right:8px;vertical-align:-3px}
+@media(max-width:599px){
+  .echo-list,.echo-views{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-left:-16px;margin-right:-16px;padding:2px 16px}
+  .echo-list::-webkit-scrollbar,.echo-views::-webkit-scrollbar{display:none}
+  .echo-pick,.echo-views .echo-key{flex:none}
+}
+
+/* ── the picture ── */
+.echo-stage{display:contents}
+.echo-screen{position:relative;overflow:hidden;border-radius:18px;background:var(--echo-image-bg);
+  width:100%;max-width:calc((100vh - var(--navh) - var(--sat) - 40px) * 1.32);margin:0 auto}
+.echo-screen::before{content:"";display:block;padding-top:75.5%}
+.echo-canvas{position:absolute;top:0;left:0;width:100%;height:100%;cursor:ew-resize;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+/* Held in sight. The ring of page colour covers what passes behind its round corners. */
+@media(min-height:700px){#shell:not(.ai-open) .echo-screen{position:-webkit-sticky;position:sticky;top:var(--echo-top);z-index:2;box-shadow:0 0 0 8px var(--bg)}}
+
+.echo-console{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:14px 0 18px}
+.echo-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.echo-bar:first-child{flex-wrap:nowrap}
+.echo-play{flex:none;min-width:104px}
+.echo-seg{display:inline-flex;border:1px solid var(--border);border-radius:12px;background:var(--card);overflow:hidden}
+.echo-seg .echo-key{border:0;border-radius:0;background:transparent;min-height:42px}
+.echo-seg .echo-key+.echo-key{border-left:1px solid var(--border)}
+.echo-seg .echo-key[aria-pressed="true"]{background:var(--teal-ink);color:var(--bg);box-shadow:none}
+.echo-seg .echo-key:active{transform:none}
+.echo-say{margin:0;min-height:3em;max-width:72ch;color:var(--muted);font-size:var(--t-meta);line-height:1.5}
+
+/* The beat, drawn along its slider: the lit stretches are where the ventricles eject. Its ends are half a thumb in, as the
+   thumb's own middle is. Drawn only where a slider's parts can be; anywhere else it is the device's own. */
+.echo-cine{flex:1 1 120px;min-width:0;height:44px;margin:0;cursor:pointer;touch-action:pan-y}
+@supports selector(::-webkit-slider-thumb){
+  .echo-cine{-webkit-appearance:none;background:transparent}
+  .echo-cine::-webkit-slider-runnable-track{height:6px;border-radius:3px;background-color:var(--border3);
+    background-image:linear-gradient(90deg,transparent 27%,var(--teal-ink) 27%,var(--teal-ink) 63%,transparent 63%);background-size:calc((100% - 26px) / var(--beats)) 100%;background-position:13px 0}
+  .echo-cine::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;border:3px solid var(--card);background:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+}
+
+/* ── beside it: what to look for, the numbers, and how the view is obtained ── */
+.echo-notes,.echo-panel,.echo-out,.echo-answers,.echo-inputs{min-width:0}
+.echo-notes h2,.echo-answers h2,.echo-visual-card h2{margin:20px 0 4px;font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:var(--t-h4);line-height:1.2;color:var(--text)}
+.echo-notes h3,.echo-measured h3{margin:20px 0 10px;font-size:var(--t-tiny);font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.echo-notes p,.echo-quant li{line-height:1.6;max-width:68ch}
+.echo-qual{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.echo-sign{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:56px;box-sizing:border-box;padding:10px 14px;text-align:left;
+  font:inherit;line-height:1.5;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:14px;cursor:pointer;
+  touch-action:manipulation;transition:border-color .18s,box-shadow .18s,transform .18s var(--glide)}
+.echo-sign:active{transform:scale(.99)}
+@media(hover:hover){.echo-sign:hover{border-color:var(--teal-ink)}}
+.echo-sign[aria-pressed="true"]{border-color:var(--teal-ink);box-shadow:inset 0 0 0 1px var(--teal-ink)}
+.echo-find{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:var(--t-meta);font-weight:600;color:var(--teal-ink)}
+.echo-quant{margin:0 0 14px;padding-left:20px}
+.echo-quant li{margin:6px 0}
+.echo-get{display:grid;grid-template-columns:minmax(96px,136px) minmax(0,1fr);gap:18px;align-items:center;padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--card)}
+.echo-chest{display:block;width:100%;height:auto;overflow:visible}
+.echo-body,.echo-ribs{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.echo-ribs{stroke-width:1;opacity:.55}
+/* A new view, and the probe goes to it: across the chest, and round to where its index mark points. */
+.echo-probe{fill:var(--teal-ink);transition:transform .6s var(--glide)}
+.echo-slice{stroke:var(--teal-ink);stroke-width:1.2;stroke-dasharray:3 3}
+.echo-view>b{display:block;margin:0 0 8px}
+.echo-view dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:14px;line-height:1.5}
+.echo-view dt{color:var(--muted)}
+.echo-view dd{margin:0}
+
+.echo-measured{margin-top:24px}
+.echo-measures{display:block;width:100%;overflow-x:auto;border-collapse:collapse;font-size:14px}
+.echo-measures th,.echo-measures td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--border)}
+.echo-measures th{font-size:var(--t-meta);font-weight:600;color:var(--muted)}
+.echo-note{margin:2px 0 0;color:var(--muted);font-size:var(--t-meta);line-height:1.5}
+.echo-sex,.echo-ref{color:var(--muted);font-size:var(--t-meta)}
+
+/* An iPad on its side: the picture in one column, what is read of it in the other. */
+@media(min-width:1000px) and (orientation:landscape){
+  #shell:not(.ai-open) .echo-studio{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:24px;align-items:end}
+  #shell:not(.ai-open) .echo-studio>*{grid-column:1/-1}
+  #shell:not(.ai-open) .echo-studio>.sb-back{justify-self:start}
+  #shell:not(.ai-open) .echo-studio>.page-head{grid-column:1}
+  #shell:not(.ai-open) .echo-studio>.echo-tabs{grid-column:2;margin:0 0 18px}
+  #shell:not(.ai-open) .echo-live{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);column-gap:26px;align-items:start}
+  #shell:not(.ai-open) .echo-stage{display:block;position:-webkit-sticky;position:sticky;top:var(--echo-top)}
+  #shell:not(.ai-open) .echo-stage .echo-screen{position:relative;top:auto;box-shadow:none}
+  #shell:not(.ai-open) .echo-notes>.echo-views{margin-top:0}
+}
+
+/* ── the calculator: what is measured, and beside it what follows ── */
+.echo-calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:start}
+.echo-inputs>.echo-key{margin:12px 0 0}
+.echo-group{min-width:0;margin:16px 0 0;padding:12px 14px 14px;border:1px solid var(--border);border-radius:16px}
+.echo-group legend{padding:0 8px;font-weight:600}
+.echo-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.echo-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:baseline;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
+.echo-label{grid-column:1/-1;font-size:var(--t-meta);font-weight:600}
+.echo-field input{grid-column:1;min-width:0;width:100%;min-height:44px;box-sizing:border-box;padding:0;font:600 18px/1.2 var(--font-mono);color:var(--text);background:transparent;border:0;border-bottom:1px solid var(--border3);border-radius:0}
+.echo-units{grid-column:2}
+.echo-units,.echo-where{color:var(--muted);font-size:var(--t-meta)}
+.echo-where{grid-column:1/-1}
+.echo-answers>h2{margin-top:0}
+.echo-results{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.echo-res{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.echo-res.has-hole{grid-template-columns:48px minmax(0,1fr) auto}
+.echo-name{font-size:14px;font-weight:600;line-height:1.35}
+.echo-value{font-family:var(--font-mono);font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.echo-hole{width:48px;height:48px}
+.echo-tract{fill:none;stroke:var(--border3);stroke-width:1.5;stroke-dasharray:3 3}
+.echo-opening{fill:var(--teal-ink)}
+/* The scale is one ink, deeper the worse it is; the band the value is in is the one that is lit. */
+.echo-scale{grid-column:1/-1;position:relative;margin:12px 2px 20px}
+.echo-bands{display:flex;height:8px}
+.echo-bands i{position:relative;box-sizing:border-box;border-right:2px solid var(--card)}
+.echo-bands i:last-child{border-right:0}
+.echo-bands i::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:2px;background:var(--teal-ink);opacity:.18;opacity:calc(.12 + .3 * var(--worse))}
+.echo-bands i.here::before{opacity:1}
+.echo-bands em{position:absolute;right:0;top:12px;transform:translateX(50%);font:500 var(--t-tiny)/1 var(--font-mono);color:var(--muted)}
+.echo-pin{position:absolute;top:-5px;left:0;right:0;height:18px;pointer-events:none;transform:translateX(var(--to));animation:echo-pin .55s var(--glide)}
+.echo-pin::before{content:"";position:absolute;top:0;left:-2px;width:4px;height:18px;border-radius:2px;background:var(--text);box-shadow:0 0 0 2px var(--card)}
+@keyframes echo-pin{from{transform:translateX(var(--from))}}
+.echo-foot{grid-column:1/-1;line-height:1.5}
+.echo-grade{font-weight:700;text-transform:capitalize}
+.echo-empty,.echo-missing{color:var(--muted)}
+.echo-missing{margin-top:16px;font-size:14px}
+.echo-missing summary{cursor:pointer;min-height:44px;line-height:44px}
+.echo-missing li{margin:4px 0;line-height:1.5}
+.echo-warning{padding:12px 14px;border:1px solid var(--amber-b);border-radius:12px;background:var(--amber-bg);color:var(--amber-ink);line-height:1.5}
+.echo-cautions{margin:18px 0 0;padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:var(--card);font-size:14px}
+.echo-cautions p{margin:8px 0 0;line-height:1.6}
+@media(max-width:699px){.echo-calc{grid-template-columns:minmax(0,1fr)}}
+
+/* ── the visual guide ── */
+.echo-visual-card{margin:24px 0 0;padding:18px 20px 20px;border:1px solid var(--border);border-radius:18px;background:var(--card)}
+.echo-visual-card h2{margin:0 0 14px}
+.echo-image-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;margin-top:12px}
+.echo-image-grid figure{margin:0;min-width:0}
+.echo-image-grid figure>.echo-key{width:100%;margin-top:10px}
+.echo-image-grid figcaption{padding:12px 0;line-height:1.6;font-size:14px}
+.echo-image-grid figcaption p{margin:6px 0}
+.echo-image-grid a,.echo-guidance a{color:var(--teal-ink);text-decoration:underline}
+.echo-teaching-image{display:block;width:100%;height:auto;aspect-ratio:1.5;object-fit:contain;background:var(--echo-image-bg);border-radius:12px}
+.echo-flow{list-style:none;margin:0;padding:0;counter-reset:echo-step}
+.echo-flow>li{position:relative;counter-increment:echo-step;padding:0 0 22px 50px;line-height:1.6}
+.echo-flow>li:last-child{padding-bottom:0}
+.echo-flow>li::before{content:counter(echo-step);position:absolute;left:0;top:-2px;width:32px;height:32px;box-sizing:border-box;border:1.5px solid var(--teal-ink);border-radius:50%;
+  text-align:center;font-weight:700;line-height:29px;color:var(--teal-ink)}
+.echo-flow>li:not(:last-child)::after{content:"";position:absolute;left:15px;top:34px;bottom:6px;width:2px;background:var(--border)}
+.echo-flow strong,.echo-flow span{display:block;margin-bottom:4px}
+.echo-flow-branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.echo-flow-branches p{margin:6px 0 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px}
+.echo-flow-branches b{display:block;color:var(--teal-ink)}
+
+.echo-guidance{margin:24px 0 0;padding:4px 18px;border:1px solid var(--border);border-radius:14px}
+.echo-guidance summary{cursor:pointer;font-weight:600;min-height:44px;line-height:44px}
+.echo-guidance article{padding:10px 0;border-top:1px solid var(--border)}
+.echo-guidance p{line-height:1.6}
+
+.echo-tab:focus-visible,.echo-pick:focus-visible,.echo-key:focus-visible,.echo-sign:focus-visible,.echo-cine:focus-visible,.echo-field input:focus-visible,.echo-guidance summary:focus-visible,.echo-missing summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.echo-seg .echo-key:focus-visible{outline-offset:-4px}
+.echo-seg .echo-key[aria-pressed="true"]:focus-visible{outline-color:var(--bg)}
+@media(prefers-reduced-motion:reduce){
+  .echo-probe,.echo-pick,.echo-key,.echo-sign{transition:none}
+  .echo-pick:active,.echo-key:active,.echo-sign:active{transform:none}
+  .echo-pin{animation:none}
+}
+/* On a phone: a mark for the play button's word, which is still read out, and the table a list, each measurement with its lines under it. */
+@media(max-width:599px){
+  .echo-tabs{gap:6px}
+  .echo-tab{flex:1 1 auto;padding:8px 10px;font-size:15px}
+  .echo-play{min-width:44px;padding:8px 12px}
+  .echo-play span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .echo-play .icon{margin-right:0}
+  .echo-get{grid-template-columns:minmax(0,1fr)}
+  .echo-get .echo-chest{max-width:128px;margin:0 auto}
+  .echo-measures thead{display:none}
+  .echo-measures tbody,.echo-measures tr,.echo-measures td{display:block;border:0;padding:0}
+  .echo-measures tr{padding:10px 0;border-bottom:1px solid var(--border)}
+  .echo-measures td+td{margin-top:2px;color:var(--muted)}
+}

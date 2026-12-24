@@ -274,7 +274,7 @@ function drawWorld({ screen = 'home', q = null, zoomed = -1, aiOpen = false, zon
     get figCache() { return book.figCache; }, set figCache(v) { book.figCache = v; },
     get offlineJob() { return { counted: false, busy: false }; }, renderQ: () => q, todayISO: () => '2026-12-22' };
   for (const n of ['buildNav', 'gnavSync', 'buildScreen', 'offlinePaint', 'display', 'syncApexBrain', 'attachEvents',
-    'mountHero', 'mountHomePager', 'mountBrainLive', 'mountPhysio', 'mountLab', 'mountPractice', 'mountInk', 'mockMount', 'mountChapterBars',
+    'mountHero', 'mountHomePager', 'mountBrainLive', 'mountPhysio', 'mountLab', 'mountPractice', 'mountEcho', 'mountInk', 'mockMount', 'mountChapterBars',
     'mountRefPager', 'mountScrollReveal', 'applyFocus', 'buildAI', 'setInert', 'settleEntrances'])
     env[n] = () => { log.push(n); return n === 'buildNav' ? '<nav>' : n === 'buildScreen' ? '<screen>' : undefined; };
   env.withScreenTitle = h => { log.push('withScreenTitle'); return '<h1>' + h; };
@@ -285,7 +285,7 @@ function drawWorld({ screen = 'home', q = null, zoomed = -1, aiOpen = false, zon
   const w = drawWorld();
   P.renderNow(w.env);
   const ORDER = ['buildNav', 'gnavSync', 'buildScreen', 'withScreenTitle', 'display', 'syncApexBrain', 'attachEvents', 'mountHero',
-    'mountHomePager', 'mountBrainLive', 'mountPhysio', 'mountLab', 'mountPractice', 'mountInk', 'mockMount', 'mountChapterBars', 'mountRefPager',
+    'mountHomePager', 'mountBrainLive', 'mountPhysio', 'mountLab', 'mountPractice', 'mountEcho', 'mountInk', 'mockMount', 'mountChapterBars', 'mountRefPager',
     'mountScrollReveal', 'applyFocus', 'raf'];
   ok('the bar, the screen with its title, the display settings, the Apex brain, the events, the mounts, the scroll reveal and focus, in order',
      J(w.log) === J(ORDER), J(w.log));

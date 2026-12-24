@@ -19,7 +19,7 @@
  *     added from the form is at the top; one note opened from its source link is one card and no button, and
  *     if that note is deleted while it is looked at, the library that is left still pages;
  *   · nothing keeps watching the end of a list once the screen is left, and nothing throws;
- *   · Cancel, Import, Export, Back, Back to study and Show all notes each reach their function when tapped.
+ *   · Cancel, Import, Export, the way back to Labs, Back to study and Show all notes each reach their function when tapped.
  */
 'use strict';
 const path = require('path');
@@ -389,7 +389,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const tapErrors = []; p.on('pageerror', e => { errors.push(e.message); tapErrors.push(e.message); });
     await p.goto(URL, { waitUntil: 'load', timeout: 200000 });
     await booted(p);
-    const NAMES = ['refCancel', 'refImportText', 'refExport', 'goHome', 'goRefs'];
+    const NAMES = ['refCancel', 'refImportText', 'refExport', 'goHome', 'goLabs', 'goRefs'];
     const one = await p.evaluate(() => REF[0] && REF[0].id);
     const draw = (editing, viewing) => p.evaluate(([editing, viewing]) => { refEditing = editing; refViewing = viewing; S.screen = 'refs'; render(); }, [editing, viewing]);
     const set = await p.evaluate(names => {
@@ -408,18 +408,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       [await tap('.ref-new button:has-text("Cancel")'), 'refCancel', 'with a note edited, Cancel stops editing'],
       [await tap('.ref-new button:has-text("Import")'), 'refImportText', 'Import reads a file'],
       [await tap('.ref-new button:has-text("Export notes")'), 'refExport', 'Export writes the notes'],
-      /* At 1194px the header's capsule is up, so the Notes screen's Back is set aside (app/css/gnav.css) and the capsule's
-         Labs, which Notes lights, goes home to the Labs page through the same goHome. */
-      [await p.evaluate(() => { const b = document.querySelector('.ref-new [data-action="goHome"]'); return !!b && !b.getClientRects().length; })
-        .then(aside => aside ? tap('#gnav .gnav-it[data-go="labs"]') : { made: false, taps: ['the Notes screen\'s Back is still drawn'] }),
-        'goHome', 'Back goes home: the capsule\'s Labs, the screen\'s own Back set aside'],
+      /* At 1194px the header's capsule is up, and the screen keeps its own way back beside its heading. */
+      [await tap('#app .sb-back'), 'goLabs', 'the way back goes to Labs'],
     ];
     await draw(null, one);
     await onScreen(p, 'refs', { marker: '.ref-btns .chip' }); await quiet(p);
-    /* Back to study goes home too, so it is set aside with Back while the capsule is up. */
-    rows.push([await p.evaluate(() => { const b = [...document.querySelectorAll('.ref-btns .chip')].find(c => /Back to study/.test(c.textContent));
-      return !!b && !b.getClientRects().length; }).then(aside => aside ? tap('#gnav .gnav-it[data-go="labs"]') : { made: false, taps: ['Back to study is still drawn'] }),
-      'goHome', 'with one note looked at, Back to study is set aside with Back, the capsule\'s Labs going there']);
+    rows.push([await tap('.ref-btns .chip:has-text("Back to study")'), 'goHome', 'with one note looked at, Back to study goes home, where the session is taken up again']);
     rows.push([await tap('.ref-btns .chip:has-text("Show all notes")'), 'goRefs', 'and Show all notes opens the whole library']);
     for (const [r, want, label] of rows) ok(label + ', by one call with nothing, and no other', r.made && JSON.stringify(r.taps) === JSON.stringify([[want]]), (r.made ? '' : 'the tap could not be made; ') + JSON.stringify(r.taps));
     ok('and nothing throws on that page', tapErrors.length === 0, tapErrors.slice(0, 3).join(' | '));
