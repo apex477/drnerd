@@ -481,16 +481,19 @@ async function heapAfterBoot(page, url) {
     /* THE WRITE MUST OUTLIVE respondWith's OWN PROMISE. Once the function
        handling a fetch event returns its response, that promise settles, and
        nothing else is telling the browser this worker still has work
-       in-flight — c.put() started but not yet finished is exactly the kind
+       in-flight — a write started but not yet finished is exactly the kind
        of work a terminated worker drops silently. iOS Safari evicts service
        workers more aggressively than desktop browsers, and this app is built
        for an iPad: a figure that renders once and is never actually
        persisted for offline use is a real, not theoretical, failure mode
        here. Every call site — figures and shell files the cache lacks —
        must wrap their cache write in e.waitUntil(), not call it bare. */
-    const waitUntilWrites = (fetchSrc.match(/e\.waitUntil\(c\.put\(req, res\.clone\(\)\)\)/g) || []).length;
+    const waitUntilWrites = (fetchSrc.match(/e\.waitUntil\(store\(c, req, res\.clone\(\)\)\)/g) || []).length;
     ok('fetch cache writes are kept alive with e.waitUntil',
        waitUntilWrites === 3, waitUntilWrites + ' of 3 wrapped');
+    /* store() looks for the file once it is written: WebKit can lose one written over (scripts/build-pwa.js). */
+    const putsOutside = require('./_source.js').blankComments(swSrc).replace(/async function store\(cache, req, res\) \{[\s\S]*?\n\}/, '').match(/\b\w+\.put\(/g) || [];
+    ok('and every write in the worker goes through store(), which sees the file stored', /async function store\(cache, req, res\) \{/.test(swSrc) && putsOutside.length === 0, putsOutside.join(' ') || 'none outside');
 
     /* INSTALL IS THE PATH THAT MATTERED, and it was the one without the check.
        cache.addAll() stores whatever comes back, so a Cloudflare Access
