@@ -904,7 +904,7 @@ function setPhysioPlaying(on){ RhythmLabScreen.setPlaying(LAB,on,LAB_ENV); }
 function physioNoteHtml(){ return RhythmLabScreen.noteHtml({view:physioView,lesion:physioLesion,iv:physioIv,
   Physio:typeof Physio!=='undefined'?Physio:undefined,LESIONS:PHYSIO_LESIONS,NOTES:PHYSIO_LESION_NOTE,e,
   cycle:()=>physio&&physio.cycle&&physio.cycle(),phase:()=>physioPhaseNow()}); }
-/* The cycle's diagrams (src/ui/wiggers.js), which the split build lifts into vendor/ and names in WIG_SRC (scripts/
+/* The cycle's diagrams (src/ui/wiggers.js) and the 12-lead, which the split build lifts into vendor/ and names in WIG_SRC (scripts/
    build-pwa.js, 3.748). Resolves true once Wiggers is there, loading it the first time it is asked for; false where it
    cannot be had. Shared by the cycle panel and ambient mode, so it is loaded once. A failed load is not remembered. */
 function loadWiggers(){ return Lazy.wiggers(); }
@@ -1230,7 +1230,7 @@ var AMBIENT = (function(){
      (synthetic-webkit: eleven evictions in twenty visits). verify-ambient counts the
      contexts. Rebuilt only after a real loss, which no reattachment can revive. */
   var heart = null, heartCanvas = null;
-  var dwell = 0, closing = 0, moved = 0, lastX = null, lastY = null, lastScreen = null;
+  var asked = false, dwell = 0, closing = 0, moved = 0, lastX = null, lastY = null, lastScreen = null;
 
   function shellOpen(){ var sh = document.getElementById('shell'); return !!(sh && sh.classList.contains('ai-open')); }
   function reduced(){ try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(_) { return false; } }
@@ -1285,9 +1285,9 @@ var AMBIENT = (function(){
       else if (v === 'heart' && typeof loadHeart3d === 'function') loadHeart3d();
       else if (v === 'ecg' && window.ECG12) live = ECG12.mount(cv, { kind: 'sinus', hr: 68, dark: true });
       else if (v === 'pvloop' && window.Wiggers) live = Wiggers.mount(cv, { view: 'pv', dark: true, hr: 68 });
-      /* The split build lifts the diagrams (loadWiggers): asked for the loop before they are there, ambient mode
-         starts them loading and moves on, as it does from any view it cannot draw, and draws the loop on its next turn. */
-      else if (v === 'pvloop' && typeof loadWiggers === 'function') loadWiggers();
+      /* The split build lifts the diagrams and the 12-lead (loadWiggers): asked for either before they are there, ambient
+         mode starts them loading and moves on, as it does from any view it cannot draw, and draws it on its next turn. */
+      else if ((v === 'pvloop' || v === 'ecg') && typeof loadWiggers === 'function') loadWiggers();
     }
     view = v;
     el.setAttribute('data-view', v);
@@ -1350,7 +1350,12 @@ var AMBIENT = (function(){
        let throws.) */
     if (lastScreen === null) lastScreen = sc;
     else if (sc !== lastScreen) { lastScreen = sc; last = n; }
-    if (!active) { if (LD.shouldEnter(n - last, sc, opts())) enter(); }
+    if (!active) {
+      if (!LD.shouldEnter(n - last, sc, opts())) return;
+      /* The split build may have none of the three views yet. Its file is asked for once, and ambient mode opens at the next look, with it or without. */
+      if (!asked && !window.ECG12 && typeof loadWiggers === 'function') { asked = true; loadWiggers(); return; }
+      enter();
+    }
     else if (!LD.eligible(screenNow(), opts())) exit();
   }
 

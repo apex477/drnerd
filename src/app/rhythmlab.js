@@ -378,7 +378,8 @@ function paintNote(st,env){
                              and its caption; where Wiggers is not there yet, mounted when it is, if the canvas is still
                              the panel's
      mountTwelve(st, env)    the 12-lead on its canvas, the lead selected kept, a tap on a lead selecting it or letting
-                             it go, and its card drawn again
+                             it go, and its card drawn again; where ECG12 is not there yet, loaded and then mounted
+                             (env.loadWiggers: the one file has both), if the canvas is still the panel's
      mountLab(st, env)       the monitor stopped, and on the Lab the monitor and the two diagrams started again */
 function mountPhysio(st,env){
   const doc=env.doc, cv=doc.getElementById('physioCanvas'), W=env.libs().Wiggers;
@@ -436,7 +437,18 @@ function mountPhysio(st,env){
 }
 function mountTwelve(st,env){
   const cv=env.doc.getElementById('twelveCanvas'), E=env.libs().ECG12;
-  if(!cv||!E){ st.twelve=null; return; }
+  if(!cv||!E){
+    st.twelve=null;
+    /* The split build ships the 12-lead with the cycle's diagrams: drawn when they are there, with the card of the lead
+       chosen, which the screen had nothing to write from, if this canvas is still the panel's. */
+    if(cv) env.loadWiggers().then(()=>{
+      if(!env.libs().ECG12||env.doc.getElementById('twelveCanvas')!==cv) return;
+      const card=env.doc.getElementById('leadCard');
+      if(card) card.innerHTML=env.leadCardHtml(st.lead);
+      mountTwelve(st,env);
+    });
+    return;
+  }
   const dark=env.dark();
   st.twelve=E.mount(cv,{kind:env.lead12(st.kind)||'sinus',hr:env.RHYTHMS[st.kind].hr||68,dark});
   if(!st.twelve) return;

@@ -880,11 +880,11 @@ async function heapAfterBoot(page, url) {
     /* The circulation engine leaves app.js too (build-pwa, 3.747), and the cycle's diagrams (3.748): nothing has loaded either yet. */
     ok('the circulation engine is not in app.js, and nothing has loaded it before it is needed', await page.evaluate(() =>
       typeof Circulation === 'undefined' && typeof window.CIRC_SRC === 'string' && !document.querySelector('script[src="' + window.CIRC_SRC + '"]')));
-    ok('nor are the cycle\'s diagrams', await page.evaluate(() =>
-      typeof Wiggers === 'undefined' && typeof window.WIG_SRC === 'string' && !document.querySelector('script[src="' + window.WIG_SRC + '"]')));
+    ok('nor are the cycle\'s diagrams or the 12-lead, which ship in one file', await page.evaluate(() =>
+      typeof Wiggers === 'undefined' && typeof ECG12 === 'undefined' && typeof Leads12 === 'undefined' && typeof window.WIG_SRC === 'string' && !document.querySelector('script[src="' + window.WIG_SRC + '"]')));
     /* Ambient was entered from Echo, where its idle tick can close it before the diagram is requested.
-       Go Home first. Drive ECG → PV → ECG through the actual view selector so the first PV request loads
-       the offline diagram and falls back to ECG, regardless of WebGL availability. */
+       Go Home first. The first idle look finds neither the ECG nor the loop there and asks for their file; the next opens,
+       and ECG → PV goes through the actual view selector, regardless of WebGL availability. */
     await page.evaluate(() => goHome());
     await settled(page, () => S.screen === 'home' && document.body.classList.contains('on-home'), { label: 'Home before ambient mode' });
     /* Ambient mode's heart, before anything else has loaded the 3D heart (build-pwa, HEART3D_SRC; E1). Home draws the
@@ -914,13 +914,18 @@ async function heapAfterBoot(page, url) {
       const nextView = LivingDiagram.nextView;
       LivingDiagram.nextView = current => nextView(current, undefined, () => current === 'ecg' ? 0.9 : 0.5);
       try {
-        if (enter) { AMBIENT.enter(); AMBIENT.tick(); }
+        if (enter) AMBIENT.tick(Date.now() + LivingDiagram.IDLE_MS + 1000);
         if (AMBIENT.view() !== 'pvloop') AMBIENT.next();
+        return { view: AMBIENT.view(), live: AMBIENT.live() };
       } finally { LivingDiagram.nextView = nextView; }
     }, enter);
-    await advanceAmbient(true);
+    const idleLook = () => page.evaluate(() => {
+      const nextView = LivingDiagram.nextView; let tried = 0; LivingDiagram.nextView = (...a) => { tried++; return nextView(...a); };
+      try { AMBIENT.tick(); AMBIENT.tick(Date.now() + LivingDiagram.IDLE_MS + 1000); return { active: AMBIENT.active(), tried }; } finally { LivingDiagram.nextView = nextView; } });
+    const early = await idleLook();
     await settled(page, () => typeof Wiggers !== 'undefined', { timeout: 30000 }).catch(() => {});
-    await advanceAmbient(false);
+    const opened = await advanceAmbient(true);
+    ok('idle with none of its views there, ambient mode asks for the diagrams\' file and opens at its next look, drawing', early.active === false && early.tried === 0 && opened.live === true, JSON.stringify({ early, opened }));
     const ambientLoop = await page.evaluate(() => AMBIENT.view() === 'pvloop' && AMBIENT.live() === true);
     ok('ambient mode\'s pressure-volume loop loads the diagrams from their own file, offline, and draws', ambientLoop === true,
        JSON.stringify(await page.evaluate(() => ({ view: AMBIENT.view(), live: AMBIENT.live(), wig: typeof Wiggers }))));
@@ -947,6 +952,9 @@ async function heapAfterBoot(page, url) {
     await page.evaluate(() => document.querySelector('[data-physio-lesion="as"]').click());
     const circDrawn = await settled(page, () => !!physio.cycle() && physio.cycle().preset === 'as', { timeout: 30000 }).then(() => true, () => false);
     ok('and a lesion tapped in the cycle panel then draws its beat, offline', circDrawn === true, JSON.stringify({ circDrawn }));
+    ok('the 12-lead, in the diagrams\' file, is drawn in the Rhythm Lab offline', await page.evaluate(() => {
+      const c = document.getElementById('twelveCanvas'); if (!c || !c.width || !LAB.twelve) return false;
+      return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v > 0); }));
     ok('and the cycle panel draws from the diagrams\' own file', await page.evaluate(() =>
       typeof Wiggers !== 'undefined' && !!physio && !!document.querySelector('script[src="' + window.WIG_SRC + '"]')));
     /* The 3D heart leaves app.js too (build-pwa, HEART3D_SRC; E1) and loads when a heart is first drawn. Home draws the

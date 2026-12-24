@@ -1040,16 +1040,24 @@ step('lift the circulation engine out of the app code', () => {
    loop, and nothing else reads it; in app.js it held the shell at 287 KB of
    its 288. It leaves app.js as 3.746 and 3.747 lift theirs: its own file
    without its comments, precached with the shell; what stays names the file
-   (WIG_SRC), and loadWiggers() loads it the first time a diagram is drawn. */
-step('lift the cycle\'s diagrams out of the app code', () => {
-  const block = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'wiggers.js'), 'utf8');
-  const at = appCode.indexOf(block);
-  if (at < 0 || appCode.indexOf(block, at + 1) >= 0) throw new Error('the cycle\'s diagrams are not in the app code exactly once');
+   (WIG_SRC), and loadWiggers() loads it the first time a diagram is drawn.
+   The 12-lead (src/core/leads12.js, src/ui/ecg12.js) goes in the same file: the
+   same two places draw it, and the cycle's ECG strip is read from its model. So do
+   the conduction wave and the coronary tree, which only the diagrams draw. */
+const WIG_FILES = ['src/ui/wiggers.js', 'src/core/leads12.js', 'src/ui/ecg12.js', 'src/ui/conductionWave.js', 'src/ui/coronaryTree.js'];
+step('lift the cycle\'s diagrams and the 12-lead out of the app code', () => {
+  const texts = WIG_FILES.map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')), block = texts.join('\n');
+  texts.forEach((t, i) => {
+    const p = appCode.indexOf(t);
+    if (p < 0 || appCode.indexOf(t, p + 1) >= 0) throw new Error(WIG_FILES[i] + ' is not in the app code exactly once');
+    if (i) appCode = appCode.slice(0, p) + appCode.slice(p + t.length);
+  });
+  const at = appCode.indexOf(texts[0]);
   psw.wig = 'vendor/wiggers-' + crypto.createHash('sha256').update(block).digest('hex').slice(0, 12) + '.js';
   const lean = require('./strip-comments.js').strip(block);
   new (require('vm').Script)(lean, { filename: psw.wig });
   psw.wigBytes = Buffer.from(lean, 'utf8');
-  appCode = appCode.slice(0, at) + `window.WIG_SRC=${JSON.stringify(psw.wig)};` + appCode.slice(at + block.length);
+  appCode = appCode.slice(0, at) + `window.WIG_SRC=${JSON.stringify(psw.wig)};` + appCode.slice(at + texts[0].length);
 });
 
 /* Echo Studio uses these modules together when its screen opens. The split build
@@ -1096,7 +1104,7 @@ step('ship src/\'s modules without their comments', () => {
     .filter(([name]) => !(psw.labBytes && name.startsWith('src/lab/')))   // lifted to vendor/ (3.746), stripped there
     .filter(([name]) => !(psw.circBytes && name === 'src/core/circulation.js'))   // and this one (3.747)
     .filter(([name]) => !Object.values(onDemandModules).some(modules => modules.includes(name)))
-    .filter(([name]) => !(psw.wigBytes && name === 'src/ui/wiggers.js'));  // and this one (3.748)
+    .filter(([name]) => !(psw.wigBytes && WIG_FILES.includes(name)));  // and these (3.748)
   strippedModules = stripEmbedded(appCode, mods);
   appCode = strippedModules.code;
   console.log(`  comments out of ${strippedModules.stripped.length} src/ modules` +
