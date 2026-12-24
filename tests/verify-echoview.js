@@ -164,6 +164,14 @@ const HELPERS = () => {
     ok('a sign in 2D is ringed and named on the picture, and tapped again the ring goes', ring.marked > 0.01 && ring.lit === 0, J(ring));
     const ghost = await page.evaluate(async () => { const a = __echo.grid(), b = document.querySelector('[data-echo-do="ghost"]'); b.click(); await __echo.wait(150); await __echo.still(); const on = [__echo.differs(a, __echo.grid()), b.getAttribute('aria-pressed')]; b.click(); await __echo.wait(150); await __echo.still(); return { on, off: [__echo.differs(a, __echo.grid()), b.getAttribute('aria-pressed')] }; });
     ok('the normal outline is laid over it and taken off again', ghost.on[0] > 0.004 && ghost.on[1] === 'true' && ghost.off[0] === 0 && ghost.off[1] === 'false', J(ghost));
+    /* The place in the beat is the reader's once they have stopped it: a sign has a moment of its own, taken when the sign is, and
+       the outline, the colour and the screen drawn again all leave the picture where it was stopped after that. */
+    const hit = (what, value) => press(page, what, value).then(() => page.evaluate(async () => { await __echo.wait(60); await __echo.still(); const s = __echo.st(); return { t: +s.t.toFixed(3), phase: s.phase, spoken: document.querySelector('.echo-cine').getAttribute('aria-valuetext') }; }));
+    await hit('stop', 'empty'); const own = await hit('sign', 0), end = await hit('stop', 'empty'), left = [await hit('ghost'), await hit('mode', 'colour')];
+    await page.evaluate(() => render()); await quiet(page); left.push(await hit('speed', 1)); const other = await hit('sign', 1), sam = await page.evaluate(() => [EchoSigns.SIGNS.hcm[0].at, EchoSigns.SIGNS.hcm[1].at]);
+    ok('a sign has its own moment, and the outline, the colour or the screen drawn again leaves a picture where it was stopped after it', own.t === sam[0] && other.t === sam[1] && end.t > 0.5 && left.every(x => x.t === end.t), J([own.t, end.t, left.map(x => x.t), other.t]));
+    ok('and the slider says the moment a sign goes to, not the one it left', own.phase !== end.phase && own.spoken.startsWith(own.phase + ', beat ') && end.spoken.startsWith(end.phase + ', beat '), J([own.spoken, end.spoken]));
+    await hit('ghost'); await hit('sign', 1); await hit('mode', '2d');
     /* From where the button is, down the page, so that "at the top" is somewhere it was taken. */
     const low = await page.evaluate(() => { const a = document.getElementById('app'); a.style.scrollBehavior = 'auto'; a.scrollTop = 500; const was = a.scrollTop; document.querySelector('[data-echo-do="measure"]').click(); return was; }); await quiet(page);
     const calc = await page.evaluate(() => ({ tab: document.querySelector('.echo-tab.on').getAttribute('data-echo-tab'), rows: document.querySelectorAll('.echo-res').length, ef: document.querySelector('[data-echo-field="edv"]').value, top: document.getElementById('app').scrollTop + scrollY, on: __echo.st().drawing, has: !!__echo.canvas() }));
@@ -178,6 +186,30 @@ const HELPERS = () => {
       for (const beat of [0, 2, 4, 7]) { EchoControls.view().seek(beat + 0.1); document.querySelector('[data-echo-do="stop"][data-value="empty"]').click(); await __echo.still(); const t = __echo.st().t, at = x => EchoHeart.read(b, 'vlv', x); let least = Infinity; for (let f = 0; f < 1; f += 1 / 128) least = Math.min(least, at(beat + f)); out.push([id, beat, +t.toFixed(3), +(at(t) - least).toFixed(2)]); } } return out; });
     ok('in tamponade and constriction it stops in the beat it is in, where the ventricle is smallest in that beat', ends.length === 8 && ends.every(([, beat, t, over]) => Math.floor(t) === beat && t - beat > 0.5 && t - beat < 0.7 && Math.abs(over) < 1), J(ends));
     await page.evaluate(() => document.querySelector('[data-echo-disease="hcm"]').click()); await quiet(page); await page.evaluate(() => document.querySelector('[data-echo-tab="calculator"]').click()); await quiet(page);
+  }
+
+  head('the clicks of a valve');
+  {
+    /* Read off the picture. The line at nought starts where the strip does, and just under it, on the side a stenosed mitral valve
+       sends no blood, only the clicks are lit, and the line that says now, which is put at the end. Two beats lie between the first
+       time the valve shuts and the third, which is the scale they are all read by. */
+    await page.evaluate(() => document.querySelector('[data-echo-tab="reference"]').click()); await quiet(page);
+    await page.evaluate(() => document.querySelector('[data-echo-disease="ms"]').click()); await quiet(page); await press(page, 'mode', 'doppler');
+    const heard = await page.evaluate(async () => { EchoControls.view().play(false); EchoControls.view().seek(2.97); await __echo.wait(400); await __echo.still();
+      const c = __echo.canvas(), k = c.width / c.getBoundingClientRect().width, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, at = (x, y) => d[(y * c.width + x) * 4 + 1];
+      let line = { n: 0 }; for (let y = Math.round(c.height * 0.55); y < c.height * 0.86; y++) { let n = 0, from = -1; for (let x = 0; x < c.width; x++) if (at(x, y) > 45) { n++; if (from < 0) from = x; } if (n > line.n) line = { n, y, from }; }
+      const all = []; for (let x = line.from; x < c.width - 40 * k; x++) { let s = 0; for (let i = 3; i < 13; i++) s += at(x, line.y + Math.round(i * k)); all.push(s / 10); }
+      const top = Math.max(...all), lit = []; all.forEach((v, x) => { if (v < top * 0.4) return; const last = lit[lit.length - 1]; if (last && x - last[1] < 6 * k) last[1] = x; else lit.push([x, x]); });
+      const mid = lit.map(q => (q[0] + q[1]) / 2), beat = (mid[4] - mid[0]) / 2;
+      const b = EchoHeart.beat('ms'), open = t => EchoHeart.read(b, 'zmv', t) > 0.05, moves = []; for (let i = 0; i < 3 * 256; i++) if (open(i / 256) !== open((i + 1) / 256)) moves.push((i + 0.5) / 256);
+      return { line: line.n / c.width, lit: mid.map(m => +(m / beat).toFixed(3)), moves: moves.map(m => +m.toFixed(3)) }; });
+    ok('in mitral stenosis the trace has a click where the mitral valve shuts and one where it opens, each beat, and no other', heard.line > 0.8 && heard.moves.length === 6 && heard.lit.length === 7 && heard.moves.every((t, i) => Math.abs(t - heard.lit[i]) < 0.015) && heard.lit[6] > 2.9, J(heard));
+    const beside = await page.evaluate(async () => { const c = __echo.canvas(), k = c.width / c.getBoundingClientRect().width, scale = async t => { EchoControls.view().seek(t); await __echo.wait(60); await __echo.still(); return c.getContext('2d').getImageData(Math.round(c.width - 46 * k), Math.round(c.height * 0.55), Math.round(46 * k), Math.round(c.height * 0.3)).data; };
+      const a = await scale(1.5), b = await scale(2.995); let lit = 0, gone = 0; for (let i = 0; i < a.length; i += 4) { if (a[i + 1] > 60) lit++; if (a[i + 1] !== b[i + 1]) gone++; } return { lit, gone }; });
+    ok('and the scale beside it is whole wherever the sweep is', beside.lit > 40 && beside.gone === 0, J(beside));
+    const read = await page.evaluate(async () => { const real = EchoSigns.read, a = __echo.st().t; let n = 0; EchoSigns.read = (...x) => { n++; return real(...x); }; EchoControls.view().play(true); await __echo.wait(600); EchoControls.view().play(false); await __echo.still(); const played = n, beats = +(__echo.st().t - a).toFixed(2); document.querySelector('[data-echo-do="sign"][data-value="0"]').click(); document.querySelector('[data-echo-do="mode"][data-value="doppler"]').click(); EchoSigns.read = real; return { beats, played, chosen: n - played }; });
+    ok('the trace is read when it is chosen, and not again at each frame it plays', read.beats > 0.3 && read.played === 0 && read.chosen > 0, J(read));
+    await page.evaluate(() => document.querySelector('[data-echo-disease="hcm"]').click()); await quiet(page); await press(page, 'mode', '2d'); await page.evaluate(() => document.querySelector('[data-echo-tab="calculator"]').click()); await quiet(page);
   }
 
   head('the calculator\'s scale');
@@ -210,6 +242,12 @@ const HELPERS = () => {
     ok('scrolled out of sight it asks for no frame, though it has not been stopped', (gone.bottom <= 0 ? away : await until(page, () => __echo.canvas().getBoundingClientRect().bottom < 0 && !__echo.st().drawing)) && (await st(page)).playing, J(gone));
     await page.evaluate(() => { document.getElementById('app').scrollTop = 0; });
     ok('and scrolled back it goes on', await until(page, () => __echo.st().drawing));
+    /* One finger on the picture and another on a tab: the picture goes, and is never told that the first finger lifted. */
+    await page.evaluate(() => { const c = __echo.canvas(), r = c.getBoundingClientRect(), send = (type, x) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, button: 0, clientX: r.left + x, clientY: r.top + 60 })); send('pointerdown', 100); send('pointermove', 130); send('pointermove', 160); });
+    const under = await page.evaluate(async () => { const a = __echo.st().t; await __echo.wait(200); return __echo.st().t === a; });
+    await page.evaluate(() => document.querySelector('[data-echo-tab="calculator"]').click()); await quiet(page); await page.evaluate(() => document.querySelector('[data-echo-tab="reference"]').click()); await quiet(page);
+    const freed = await page.evaluate(async () => { const a = __echo.st().t; await __echo.wait(500); return { moved: +(__echo.st().t - a).toFixed(2), playing: __echo.st().playing }; });
+    ok('a tab changed with a finger still on the picture lets it go: come back to, it is playing', under && freed.playing && freed.moved > 0.1, J([under, freed]));
     await page.evaluate(() => goLabs()); await onScreen(page, 'home', { marker: '#homePage2' }); await quiet(page);
     const home = await page.evaluate(() => ({ drawing: __echo.st().drawing, canvas: document.querySelectorAll('canvas.echo-canvas').length }));
     ok('on another screen there is no canvas and no frame', !home.drawing && home.canvas === 0, J(home));
@@ -254,6 +292,9 @@ const HELPERS = () => {
     ok('a new diagnosis is there at once, with nothing between', once.settled && once.id === 'hcm', J(once));
     await press(calm.page, 'play');
     ok('and Play still plays it, since it was asked to', await until(calm.page, () => __echo.st().playing && __echo.st().drawing));
+    for (const tab of ['calculator', 'reference']) { await calm.page.evaluate(t => document.querySelector('[data-echo-tab="' + t + '"]').click(), tab); await quiet(calm.page); }
+    const again = await calm.page.evaluate(async () => { const s = await __echo.still(); return { s, playing: __echo.st().playing, word: document.querySelector('.echo-play').textContent.trim() }; });
+    ok('come back to, it is still, as it is for a reader who turned Reduce Motion on while they were away', again.s && !again.playing && again.word === 'Play', J(again));
     await calm.context.close();
   }
 

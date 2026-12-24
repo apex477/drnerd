@@ -63,12 +63,11 @@ function create(env) {
   }
   function stripOf(w, h) {
     const key = [now.id, now.trace, w, h].join(); if (strip && strip.key === key) return strip;
-    const c = doc.createElement('canvas'), g = c.getContext('2d'), T = S.TRACES[now.trace], R = scale(now.trace), n = span(), N = Scan.noise();
+    const c = doc.createElement('canvas'), g = c.getContext('2d'), T = S.TRACES[now.trace], R = scale(now.trace), n = span(), N = Scan.noise(), clicks = S.clicks(now.id, now.trace, n);
     const cw = c.width = Math.max(1, Math.round(Math.min(720, w * 1.4))), ch = c.height = Math.max(1, Math.round(h * 1.4)), im = g.createImageData(cw, ch), out = new Uint32Array(im.data.buffer), y0 = R.up / (R.up - R.down) * ch, k = ch / (R.up - R.down);
     for (let x = 0; x < cw; x++) {
-      const at = x / cw * n, v = T.v(now.id, H.state(now.id, at), at), a = Math.abs(v), f = mod(at, 1), dir = v < 0 ? 1 : -1;
-      /* A valve's own click, where it opens and shuts. */
-      const click = T.kind === 'CW' ? Math.max(0, 1 - Math.min(Math.abs(f - 0.27), Math.abs(f - 0.635)) / 0.006) : 0;
+      const at = x / cw * n, v = T.v(now.id, H.state(now.id, at), at), a = Math.abs(v), dir = v < 0 ? 1 : -1;
+      const click = Math.max(0, 1 - clicks.reduce((d, c) => Math.min(d, Math.abs(at - c)), 1) / 0.006);     // the valve's own, as it opens and as it shuts
       for (let y = 0; y < ch; y++) {
         const s = (y + 0.5 - y0) * dir / k, r = a > 0.02 * (R.up - R.down) ? s / a : -1; let e = 0;
         if (r > 0 && r < 1.05) {
@@ -173,7 +172,7 @@ function create(env) {
       const every = Math.max(1, Math.ceil(16 / (R.step / (R.up - R.down) * d.h))); for (let i = Math.round(R.down / R.step); i <= Math.round(R.up / R.step); i++) { if (i % every) continue; const v = i * R.step, y = Y(v); ctx.strokeStyle = FAINT; ctx.beginPath(); ctx.moveTo(d.x + d.w, y); ctx.lineTo(d.x + d.w + 4, y); ctx.stroke(); if (y > d.y + 4 && y < d.y + d.h - 1) put(R.step < 1 ? v.toFixed(1) : String(v), d.x + d.w + 7, y + 4, '500 10px ' + MONO, DIM); }
       put(s.T.unit, d.x + d.w + 30, d.y + 6, '500 10px ' + SANS, DIM, 'right');
       if (s.say.slope) { const b = s.say.slope, len = 0.42; ctx.strokeStyle = MARK; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(X(b.t), Y(b.v)); ctx.lineTo(X(b.t) + len / n * d.w, Y(b.v + b.per * len)); ctx.stroke(); }
-      ctx.fillStyle = GROUND; ctx.fillRect(X(t) + 1, d.y, 10, d.h); ctx.strokeStyle = 'rgba(232,240,248,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(t), d.y); ctx.lineTo(X(t), d.y + d.h); ctx.stroke();
+      ctx.fillStyle = GROUND; ctx.fillRect(X(t) + 1, d.y, Math.max(0, Math.min(10, d.x + d.w - X(t) - 1)), d.h); ctx.strokeStyle = 'rgba(232,240,248,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(t), d.y); ctx.lineTo(X(t), d.y + d.h); ctx.stroke();
       ctx.font = '600 12px ' + SANS; ctx.fillStyle = 'rgba(3,6,11,.72)'; ctx.fillRect(d.x + 2, d.y + 3, ctx.measureText(s.T.name).width + 9, 17); put(s.T.name, d.x + 6, d.y + 15, '600 12px ' + SANS, INK);
       s.say.marks.forEach(m => { const mx = X(m.t), my = Y(m.v), up = m.v >= 0; ctx.strokeStyle = MARK; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(mx - 5, my); ctx.lineTo(mx + 5, my); ctx.moveTo(mx, my - 5); ctx.lineTo(mx, my + 5); ctx.stroke(); put(m.text, Math.min(d.x + d.w - 26, mx + 8), Math.max(d.y + 12, Math.min(d.y + d.h - 3, up ? my - 5 : my + 14)), '600 12px ' + MONO, INK); });
     }
@@ -192,9 +191,10 @@ function create(env) {
     fctx.putImageData(image, 0, 0); ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0); ctx.fillStyle = GROUND; ctx.fillRect(0, 0, L.w, L.h);
     ctx.imageSmoothingEnabled = true; ctx.drawImage(film, L.film.x, L.film.y, L.film.w, L.film.h);
     if (sweep < 1) { const a = (ease(sweep) * 2 - 1) * Scan.HALF, z = L.film.w / W, x = L.film.x + G.ox * z, y = L.film.y + G.oy * z, r = G.depth * G.px * z; ctx.strokeStyle = 'rgba(125,211,252,.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(a) * r, y + Math.cos(a) * r); ctx.stroke(); }
-    write(L, G, pose); traces(L); name(); dirty = false; if (env.moved) env.moved(state()); cost = cost * 0.8 + (win.performance.now() - from) * 0.2;
+    write(L, G, pose); traces(L); dirty = false; if (env.moved) env.moved(state()); cost = cost * 0.8 + (win.performance.now() - from) * 0.2;
   }
-  /* What the picture is, for a reader who does not see it. */
+  /* What the picture is, for a reader who does not see it. Said when what it shows is changed, and not at every frame: a trace
+     is read from end to end for it. */
   function name() {
     const say = [now.place, now.title, now.mode === 'doppler' ? S.TRACES[now.trace].name + ', ' + S.read(now.id, now.trace, root.Echo).note : now.sign ? now.sign.say : ''].filter(Boolean).join('. ');
     if (say !== spoken) { spoken = say; canvas.setAttribute('aria-label', 'Simulated echocardiogram. ' + say); }
@@ -232,8 +232,10 @@ function create(env) {
     if (was.view !== now.view && host) { sweep = still ? 1 : 0; morph = 1; before = null; }
     else if (other && heart && host) { before = heart; morph = still ? 1 : 0; }
     if (still || !host) split = now.mode === 'doppler' ? 1 : 0;
-    if (o.at !== undefined && !playing) t = o.at;
-    dirty = true; wake();
+    /* A sign's own moment, when it is the sign just chosen. After that the place in the beat is the reader's: the outline, the
+       colour, or the screen drawn again leaves the picture where they stopped it. */
+    if (o.at !== undefined && was.sign !== now.sign && !playing) t = o.at;
+    name(); dirty = true; wake();
   }
   function play(on) { if (playing === !!on) return; playing = !!on; idle(); dirty = true; wake(); tell(); }
   function seek(x) { t = mod(x, 60); dirty = true; wake(); tell(); }
@@ -251,13 +253,14 @@ function create(env) {
   function attach(el) {
     if (host === el && el.contains(canvas)) { dirty = true; wake(); return; }
     if (sizes) sizes.disconnect(); if (sight) sight.disconnect();
-    if (!host && !env.reduced()) sweep = 0;                 // the first picture, and the first after another screen
-    host = el; seen = true; el.appendChild(canvas); idle(); measure(); if (sizes) sizes.observe(el); if (sight) sight.observe(canvas); dirty = true; wake();
+    if (!host) { if (env.reduced()) playing = false; else sweep = 0; }     // the first picture, and the first after another screen: swept in, or still where that was asked for since
+    drop(); host = el; seen = true; el.appendChild(canvas); idle(); measure(); if (sizes) sizes.observe(el); if (sight) sight.observe(canvas); dirty = true; wake();
   }
-  function detach() { if (raf) win.cancelAnimationFrame(raf); raf = 0; if (sizes) sizes.disconnect(); if (sight) sight.disconnect(); host = null; if (canvas.parentNode) canvas.parentNode.removeChild(canvas); }
+  function detach() { drop(); if (raf) win.cancelAnimationFrame(raf); raf = 0; if (sizes) sizes.disconnect(); if (sight) sight.disconnect(); host = null; if (canvas.parentNode) canvas.parentNode.removeChild(canvas); }
 
   /* ── the finger ── */
   let grip = null;
+  const drop = () => { grip = null; held = false; };        // a canvas that is moved loses its finger, and is never told that it lifted
   canvas.addEventListener('pointerdown', e => { if (e.button) return; grip = { id: e.pointerId, x: e.clientX, y: e.clientY, t, moved: false }; });
   canvas.addEventListener('pointermove', e => {
     if (!grip || e.pointerId !== grip.id) return; const dx = e.clientX - grip.x, dy = e.clientY - grip.y;

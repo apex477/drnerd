@@ -16,7 +16,8 @@
                            typing in a field: its number kept, or the field forgotten when it holds none, and the
                              results alone drawn again, so the field typed in is not rebuilt under the caret
      repaint(doc, env)   the results block (.echo-out) drawn again from the fields, where there is one, with the fields as
-                         they were before the last change (echo.was), for where each scale's pin slides from
+                         they were before the last change (echo.was), for where each scale's pin slides from; and the Clear
+                         button, which is outside it, on or off with them
      mount(doc, env)     at the end of every draw of the page: the live picture put back on the screen, or taken off it,
                          by EchoControls once it is there
 
@@ -48,8 +49,9 @@
 'use strict';
 
 function repaint(doc, env){
-  var out = doc.querySelector('.echo-out');
+  var out = doc.querySelector('.echo-out'), clear = doc.querySelector('[data-echo-do="clear"]');
   if (out) out.innerHTML = env.ui().resultsHtml(env.echo().fields, env.echo().was);
+  if (clear) clear.disabled = !Object.keys(env.echo().fields).length;
 }
 
 function mount(doc, env){

@@ -13,9 +13,10 @@
                               trace   the Doppler trace that shows it
                               set     the shape changed to show it: the same stenosis with two cusps for three
                               strain  the wall coloured by how much each part shortens
-     TRACES               the Doppler traces: { kind, name, view, gate, unit, max, min, v(id, s, t) }. kind is CW, PW or
-                          TDI; gate the mark it is taken at; v the speed at time t with the heart in state s, toward the
-                          probe above nought, in unit
+     TRACES               the Doppler traces: { kind, name, view, gate, valve, unit, v(id, s, t) }. kind is CW, PW or TDI;
+                          gate the mark it is taken at; valve the one a CW runs through, by its name in the beat; v the
+                          speed at time t with the heart in state s, toward the probe above nought, in unit
+     clicks(id, trace, n)   when that valve opens and shuts in n beats of that heart: a CW hears each as a click
      traceOf(disease)     the one its Doppler button opens
      read(id, trace, E)   what a reader measures on it: [{ t, v, text }], and a line for under the picture. E is Echo
                           (src/core/echo.js), whose formulas and bands it uses: no cutoff is written here
@@ -90,17 +91,23 @@ function dagger(f) {
 const part = t => ((t % 1) + 1) % 1;
 const TRACES = {
   inflow: { kind: 'PW', name: 'Mitral inflow', view: 'a4c', gate: 'mv', unit: 'm/s', v: (id, s) => Math.max(0, s.umv) },
-  stenosis: { kind: 'CW', name: 'Mitral inflow', view: 'a4c', gate: 'mv', unit: 'm/s', v: (id, s) => Math.max(0, s.umv) },
-  aortic: { kind: 'CW', name: 'Aortic valve', view: 'a5c', gate: 'av', unit: 'm/s', v: (id, s) => -s.uav },
-  leak: { kind: 'CW', name: 'Mitral regurgitation', view: 'a4c', gate: 'mv', unit: 'm/s', v: (id, s) => s.umv },
-  outflow: { kind: 'CW', name: 'LV outflow', view: 'a3c', gate: 'outflow', unit: 'm/s', v: (id, s, t) => -dagger(part(t)) },
-  tricuspid: { kind: 'CW', name: 'Tricuspid regurgitation', view: 'a4c', gate: 'tv', unit: 'm/s', v: (id, s) => -s.utr },
+  stenosis: { kind: 'CW', name: 'Mitral inflow', view: 'a4c', gate: 'mv', valve: 'zmv', unit: 'm/s', v: (id, s) => Math.max(0, s.umv) },
+  aortic: { kind: 'CW', name: 'Aortic valve', view: 'a5c', gate: 'av', valve: 'zav', unit: 'm/s', v: (id, s) => -s.uav },
+  leak: { kind: 'CW', name: 'Mitral regurgitation', view: 'a4c', gate: 'mv', valve: 'zmv', unit: 'm/s', v: (id, s) => s.umv },
+  outflow: { kind: 'CW', name: 'LV outflow', view: 'a3c', gate: 'outflow', valve: 'zav', unit: 'm/s', v: (id, s, t) => -dagger(part(t)) },
+  tricuspid: { kind: 'CW', name: 'Tricuspid regurgitation', view: 'a4c', gate: 'tv', valve: 'ztv', unit: 'm/s', v: (id, s) => -s.utr },
   annulus: { kind: 'TDI', name: 'Medial annulus', view: 'a4c', gate: 'annulus', unit: 'cm/s',
     v: (id, s, t) => { const f = part(t), k = Object.assign({}, H.SHAPE, H.CASES[id]).tissue; return k[2] * hump(f, 0.25, 0.31, 0.38, 0.62) - k[0] * hump(f, 0.685, 0.735, 0.745, 0.83) - k[1] * hump(f, 0.02, 0.08, 0.095, 0.17) + 2.4 * hump(f, 0.205, 0.225, 0.23, 0.25); } },
   hepatic: { kind: 'PW', name: 'Hepatic vein', view: 'ivc', gate: 'hv', unit: 'm/s', v: (id, s) => -s.hv },
 };
 const OPENS = { normal: 'inflow', as: 'aortic', mr: 'leak', ms: 'stenosis', hcm: 'outflow', amyloid: 'inflow', tamponade: 'inflow', constriction: 'annulus', 'rv-strain': 'tricuspid', hfpef: 'annulus' };
 const traceOf = id => OPENS[id] || OPENS.normal;
+
+function clicks(id, name, n) {
+  const valve = TRACES[name].valve, b = H.beat(id), open = i => H.read(b, valve, i / 256) > 0.05, out = [];
+  if (valve) for (let i = 0; i < n * 256; i++) if (open(i) !== open(i + 1)) out.push((i + 0.5) / 256);
+  return out;
+}
 
 /* The highest point of |v| between a and b of beat n. */
 function peak(id, name, n, a, b) {
@@ -112,8 +119,8 @@ const one = x => Math.abs(x).toFixed(1);
 function read(id, name, E) {
   const T = TRACES[name], out = [];
   if (name === 'inflow' || name === 'stenosis') {
-    const e = peak(id, name, 0, 0.66, 0.95), a = peak(id, name, 1, 0, 0.22);
-    out.push({ t: e.t, v: e.v, text: 'E ' + one(e.v) }); if (Math.abs(a.v) > 0.12) out.push({ t: a.t, v: a.v, text: 'A ' + one(a.v) });
+    const e = peak(id, name, 0, 0.66, 0.95), a = peak(id, name, 1, 0, 0.22), kick = Math.abs(a.v) > 0.12 && a.t > 1;   // a flow that only falls through the window has its most at the start of it, and no A wave
+    out.push({ t: e.t, v: e.v, text: 'E ' + one(e.v) }); if (kick) out.push({ t: a.t, v: a.v, text: 'A ' + one(a.v) });
     if (name === 'stenosis') {                                   // the slope before the atrium's kick, carried on to where the gradient has halved
       let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
       for (let f = e.t + 0.02; f < 1.0; f += 1 / 128) { const v = T.v(id, H.state(id, f), f), x = f - e.t; n++; sx += x; sy += v; sxx += x * x; sxy += x * v; }
@@ -124,7 +131,7 @@ function read(id, name, E) {
       const all = [0, 1, 2, 3, 4].map(n => peak(id, name, n, 0.66, 0.95)), hi = all.reduce((x, y) => y.v > x.v ? y : x), lo = all.reduce((x, y) => y.v < x.v ? y : x);
       return { marks: [{ t: hi.t, v: hi.v, text: one(hi.v) }, { t: lo.t, v: lo.v, text: one(lo.v) }], note: 'The E wave falls ' + Math.round((1 - lo.v / hi.v) * 100) + '% from its tallest beat to its smallest.' };
     }
-    return { marks: out, note: Math.abs(a.v) > 0.12 ? 'E over A is ' + (e.v / a.v).toFixed(1) + '.' : 'All of it early: hardly an A wave.' };
+    return { marks: out, note: kick ? 'E over A is ' + (e.v / a.v).toFixed(1) + '.' : 'All of it early: hardly an A wave.' };
   }
   if (name === 'annulus') {
     const e = peak(id, name, 0, 0.66, 0.90);
@@ -158,5 +165,5 @@ function measure(id, E) {
 /* A normal wall shortens by about a fifth from end to end. Spared, only the apex does. */
 const strainAt = (s, spare) => mix(20, 5 + 15 * smooth((s - 0.35) / 0.5), spare);
 
-root.EchoSigns = { SIGNS, TRACES, traceOf, read, measure, strainAt, dagger, DAGGER };
+root.EchoSigns = { SIGNS, TRACES, traceOf, clicks, read, measure, strainAt, dagger, DAGGER };
 })(typeof window !== 'undefined' ? window : module.exports);

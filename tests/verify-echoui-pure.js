@@ -126,7 +126,8 @@ head('what a tap leads to');
   ok('the visual guide shows the normal heart with no sign on it, whatever is picked on the reference tab, in every view', visual.id === 'normal' && visual.sign === null && visual.view === 'a4c' && U.viewsOf('normal').length === H.POSES.length, visual.id);
   const m = U.step(at({ disease: 'as', fields: { hr: 60 } }), 'measure', 'as'), c = U.step(Object.assign({}, m), 'clear');
   ok('"Measure this heart" fills the calculator with that heart\'s own measurements and goes to it, and Clear empties it',
-     m.tab === 'calculator' && m.from === 'as' && J(m.fields) === J(G.measure('as', E)) && U.calculatorHtml(m.fields, m.from).includes('measurements for aortic stenosis') && J(c.fields) === '{}' && c.from === null && !U.calculatorHtml(c.fields, c.from).includes('data-echo-do="clear"'), J(m.fields));
+     m.tab === 'calculator' && m.from === 'as' && J(m.fields) === J(G.measure('as', E)) && U.calculatorHtml(m.fields, m.from).includes('measurements for aortic stenosis') && J(c.fields) === '{}' && c.from === null && !U.calculatorHtml(c.fields, c.from).includes('measurements for'), J(m.fields));
+  ok('Clear is there from the start, for a reader who types their own, and off while there is nothing to clear', U.calculatorHtml({}, null).split('data-echo-do="clear" disabled>').length === 2 && U.calculatorHtml({ hr: 60 }, null).split('data-echo-do="clear">').length === 2);
   const wrong = all.filter(Boolean).filter(id => !U.FIELDS.length || Object.keys(G.measure(id, E)).some(k => !U.FIELDS.some(f => f.id === k)));
   ok('every measurement a heart gives is a field the calculator has', wrong.length === 0, wrong.join(' '));
   const marks = E.VIEWS.map(v => [v.id, U.probeAt(v.id)]), turn = id => U.probeAt(id).turn;

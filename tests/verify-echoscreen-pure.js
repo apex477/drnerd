@@ -163,6 +163,9 @@ head('repaint()');
   const s = screen(); s.ECHO.fields = { lvotD: 2, vti: 20 }; s.ECHO.was = { lvotD: 2 };
   const r = run(() => E.repaint(s.doc, s.env));
   ok('the results block is drawn from the fields as they are now, and as they were', r === undefined && s.cls('echo-out').innerHTML === 'results {"lvotD":2,"vti":20} after {"lvotD":2}', J([r, s.cls('echo-out').innerHTML]));
+  const c = screen(), clear = { attrs: { 'data-echo-do': 'clear' }, disabled: 'as drawn' }; c.els().push(clear);
+  const on = [{ hr: 60 }, {}, { hr: 0 }].map(f => { c.ECHO.fields = f; run(() => E.repaint(c.doc, c.env)); return clear.disabled; });
+  ok('and Clear, which is outside it, is on while there is something to clear and off when there is not', J(on) === J([false, true, false]), J(on));
   const n = screen({ noOut: true }), rn = run(() => E.repaint(n.doc, Object.assign({}, n.env, { ui: () => { throw new Error('asked'); } })));
   ok('with no results block, nothing is drawn and EchoUI is not asked', rn === undefined, String(rn));
 }

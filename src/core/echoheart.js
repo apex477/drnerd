@@ -131,6 +131,8 @@ function state(id, t, set) {
   const rv = Math.max(8, at('vrv')) / top('vrv'), systole = hump(f, 0.21, 0.33, 0.55, 0.70);
   const kick = 1 - 0.42 * hump(f, 0.80, 0.88, 0.95, 1.05);     // the valves drift half shut before the atrium kicks
   const dias = 1 - systole;
+  /* utr below: the beat has the speed that the pressures either side of the tricuspid valve would drive, valve or none. What
+     leaks back is what a shut one lets through. */
   const s = {
     D, L, pull: Lm - L, squeeze: sq,
     tS: C.tS * (1 + 1.25 * sq * C.thicken), tP: C.tP * (1 + 1.35 * sq),
@@ -143,7 +145,7 @@ function state(id, t, set) {
     la: 3.7 * Math.pow(Math.max(18, at('vla')) / 106, 0.48) * C.laK, ra: 3.8 * Math.pow(Math.max(18, at('vra')) / 120, 0.5),
     rvD: 3.6 * Math.pow(top('vrv') / 150, 0.8) * Math.sqrt(rv), rvBow: (0.55 + 0.25 * C.rvBig) * rv + 0.05,
     tapse: (C.rvStill ? 0.55 : 1) * 3.2 * (1 - rv), rvApexIn: C.rvStill * 0.38 * systole,
-    insp, umv: at('umv'), uav: at('uav'), upv: at('upv'), utr: C.rvBig ? at('utr') : 0, utv: 0.45 * at('ztv') * hump(f, 0.68, 0.74, 0.80, 1.0),
+    insp, umv: at('umv'), uav: at('uav'), upv: at('upv'), utr: C.rvBig ? at('utr') * smooth(1 - 2 * at('ztv')) : 0, utv: 0.45 * at('ztv') * hump(f, 0.68, 0.74, 0.80, 1.0),
     sam: C.sam * hump(f, 0.30, 0.44, 0.56, 0.64), rvIn: C.rvIn * hump(f, 0.68, 0.74, 0.82, 0.94), raIn: C.raIn * hump(f, 0.16, 0.24, 0.34, 0.48),
     flat: C.flat * mix(0.62, 0.95, systole),
     ivcD: C.ivc[0], ivcC: C.ivc[1], hv: hepatic(C, f, insp), vein: C.prol || C.teth ? mix(0.45, -0.55, systole) : mix(0.42, 0.50, systole),

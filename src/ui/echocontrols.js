@@ -48,7 +48,7 @@ function follow() {
   const card = at('.echo-view'), probe = at('.echo-probe');
   if (card) card.outerHTML = ui.viewCardHtml(o.view);
   if (probe) probe.setAttribute('style', ui.probeMove(o.view));
-  live.show(o);
+  live.show(o); changed(live.state());                       // a sign has its own moment, and the slider says which that is
 }
 
 function tap(e) {

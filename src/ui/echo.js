@@ -461,7 +461,7 @@
       return '<fieldset class="echo-group"><legend>' + esc(g.title) + '</legend>' + fieldsHtml(fields, g.ids) + '</fieldset>';
     }).join('');
     return '<div class="echo-calc"><div class="echo-inputs"><p class="echo-note">' + (d ? 'These are the model heart’s measurements for ' + esc(d.name.toLowerCase()) + '. Change any of them and watch what follows. ' : 'Enter measured magnitudes in the displayed units. Blank means not measured. Results update as you type.') + '</p>' +
-      (Object.keys(fields || {}).length ? '<button type="button" class="echo-key" data-echo-do="clear">Clear all fields</button>' : '') + groups + '</div>' +
+      '<button type="button" class="echo-key" data-echo-do="clear"' + (Object.keys(fields || {}).length ? '' : ' disabled') + '>Clear all fields</button>' + groups + '</div>' +
       '<div class="echo-answers"><h2>What follows</h2><div class="echo-out" aria-live="polite" aria-atomic="true">' + resultsHtml(fields) + '</div>' +
       '<aside class="echo-cautions"><strong>Interpret together</strong><p>Valve bands describe one measurement, not an integrated severity diagnosis. Check flow, acquisition quality and discordant measurements.</p><p>PASP assumes no RV outflow or pulmonary valve obstruction. IVC-based RA pressure assumes spontaneous breathing. PISA assumes hemispheric convergence; its displayed bands are for primary MR. Pressure half-time can be unreliable after valvuloplasty or with significant AR.</p></aside></div></div>';
   }

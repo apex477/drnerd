@@ -64,7 +64,9 @@ It is computed, not filmed, and says so on the screen.
   shown at its place, in its view, at its moment. One curve is drawn rather than
   computed, the late-peaking outflow trace of hypertrophic cardiomyopathy,
   because the engine has no outflow tract that narrows as it empties. The tissue
-  Doppler of the annulus is drawn from three speeds given for each heart.
+  Doppler of the annulus is drawn from three speeds given for each heart. The
+  clicks on a continuous wave are its own valve's, where the beat has it open
+  and shut.
 
 `tests/verify-echoheart-pure.js` holds the picture to the tables beside it: what
 is measured on the model is graded by the same bands, and passes the numbers the
