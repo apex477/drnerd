@@ -5,7 +5,7 @@ Build the standalone app, then extract its content before verifying the split PW
 ```bash
 npm run build -- path/to/ACCSAP_12_export.html      # → build/systole.html
 node scripts/extract-content.js build/systole.html # refresh content for the split build
-node scripts/verify.js --pwa                           # → 7282 + 155 checks
+node scripts/verify.js --pwa                           # → 14087 + 198 checks
 ```
 
 Open `build/systole.html` in a browser. That single file is the whole app.
@@ -110,8 +110,8 @@ mkdir -p source && cp ~/Downloads/ACCSAP*.html source/       # dropped in source
   python -m pip install Pillow numpy
   ```
 
-  Without it that one suite refuses with the install command and the other 157
-  run normally — it is 35 of the 7282 checks. The suite tries `python3`,
+  Without it that one suite refuses with the install command and the other 259
+  run normally — it is 36 of the 14087 checks. The suite tries `python3`,
   `python` and `py -3` in turn, so the Windows spelling is covered, and it
   checks both libraries before running rather than dying halfway through.
 
@@ -493,7 +493,7 @@ into CI leaves the quick laptop run the same day. The full run repeats on your
 real bank what GitHub already ran on the invented one, which is why it is the
 occasional run rather than the routine one.
 
-Across 158 suites, 7282 checks, plus 155 more on the split build. Those numbers are
+Across 260 suites, 14087 checks, plus 198 more on the split build. Those numbers are
 not typed here by hand — `scripts/verify.js` writes `tests/test-stats.json`
 from a run where every registered suite passed — and `verify-stats`
 fails if this sentence, the README or the CI header disagrees with it. They used to be maintained from memory in three files,
@@ -833,8 +833,8 @@ set that has been reaching the fellow.
 
 ### Public CI
 
-Of the 7282 checks in `node scripts/verify.js` plus 155 more under `--pwa`, this workflow runs 7199.
-The other 238 all drive the licensed bank or the split build made from it.
+Of the 14087 checks in `node scripts/verify.js` plus 198 more under `--pwa`, this workflow runs 14004.
+The other 281 all drive the licensed bank or the split build made from it.
 GitHub builds an invented bank for browser tests, including split-build
 checks over HTTP. Those extra synthetic split-build checks have their own
 results. The published count uses the split build measured from the licensed
@@ -1175,7 +1175,7 @@ src/core/     heart3d · physio · leads12 · fsrs · vision · profile · rhyth
 src/ui/       wiggers · ecg12 · apex · pencil · heroRhythm · echo
 app/          systole.html · css/*.css          (the app, payloads as slots)
 scripts/      assemble-app · verify · build-pwa · serve · shots
-tests/        158 suites · 172 in the logic job · + pwa
+tests/        260 suites · 172 in the logic job · + pwa
 docs/         BUILD · BUILD-PLAN · REFERENCE-GUIDE · reference-examples/
 ```
 

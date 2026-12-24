@@ -27,7 +27,7 @@
  *                  that reused anything writes no counts. Off by default: a
  *                  private run is a measurement unless you ask otherwise.
  *
- * WHY THIS EXISTS. There are 158 suites and roughly 7282 checks, and they
+ * WHY THIS EXISTS. There are 260 suites and roughly 14087 checks, and they
  * were only ever runnable by remembering both the file name and that Playwright
  * lives in the global node_modules. One command now runs the lot and prints a
  * table, so "is the build good?" has an answer rather than a procedure.
@@ -682,26 +682,15 @@ const SUITES = [
    owner's laptop at c324c21, three suites at a time (6930 checks across 152
    suites, the Memorizer half kept as recorded at 28a8df4), which measured the
    one that had been waiting: pearlbake-pure. The split-build figure is still
-   134; the record does not say whether this run measured it again. */
+   134; the record does not say whether this run measured it again.
+
+   Emptied a fourteenth time by the full green Chromium run with --pwa in a
+   cloud container at ec92df9, one suite at a time (14087 checks across
+   260 suites), on a build whose bank, figures and notes were carried over
+   from the owner's own built app. It measured the 102 that had been waiting,
+   and the split build again: 198. */
 /* The complete Systole family run at 391f7c5 also measured reader-assets-pure. */
-/* Waiting since roadmap E1's ranker left the shell: ranker-pure; Apex's tools: apextools-pure; its context: apexcontext-pure; its session summary: apexsummary-pure; the pen's layer: ink-pure; the pearl's current and the hero's heart: pearlcurrent-pure, heroheart-pure; the library's importer: refimporter-pure; the figure viewer: figviewer-pure; Apex's setup panel: apexsetup-pure; the pen's rail and notes: rail-pure; the live brain: brainlive-pure; the pearl's card, fitted: pearlfit-pure; and the self-test: selftest-pure; and Gemini's retries: geminifetch-pure; and a Gemini turn: geminiturn-pure. And since the owner's Home of December 2026: dailyq-pure, bullseye-pure. And since E1's text leaves: textkit-pure; and the review log's row: reviewlog-pure; and Apex's one-shot request: oneshot-pure; and a quiz's deck: quizdeck-pure; and the models a key can reach: geminimodels-pure. */
-/* Waiting since roadmap A6, batch work on the owner's notes: notesbatch-pure. */
-/* Waiting since roadmap S11, what the day starts with on Home: homestart, nextstep-pure. */
-/* Waiting since Memorizer's miss-comes-back rules came to the question screen: weaklist-pure. */
-/* Waiting since the question screen's session brain: sessionbrain-pure. */
-/* Waiting since roadmap E1's related-question card left the shell: peek-pure. */
-/* Waiting since roadmap E1, part 7a, the design for what is left of the shell: e1done-pure; and 7c, the lazy loaders: lazy-pure; and 7d, the trace monitor: ecgmonitor-pure; and 7f, several windows: shared-pure; and 7h, the Settings sheet: settings-pure; and 7o, the voice session: voicesession-pure. */
-/* Waiting since roadmap T06, the offline Worker policy checker: workerpolicy-pure. */
-/* Waiting since the review of roadmap T13 (#745): bankidentity-pure. */
-/* Waiting since roadmap T05, a key kept for the session: aikeys-pure, aikeys. */
-/* Waiting since roadmap E1, part 4b, what every screen calls of the page itself: page-pure. */
-/* Waiting since roadmap E1's progress record left the shell: progress-pure. */
-/* Waiting since roadmap E1's first moves: providererror-pure, reviewqueue-pure, apexwire-pure, apexturn-pure, apexloop-pure;
-   and since its screens: results-pure, memoryscreen-pure, rhythmlab-pure, annotations-pure, mockreport-pure,
-   search-pure, study-pure, refs-pure, quiz-pure, mock-pure,
-   sessions-pure, statsscreen-pure, homescreen-pure, apexpanel-pure. And since roadmap E5: framemeter-pure, frames. And since roadmap E2: actions-pure. And since E1's leaves: refimport-pure, progressdata-pure, stroke-pure; and its readers: progressstats-pure. And since E7's review: backupcrypto-pure. And since figures were written with their size: imagesize-pure. And since E1's tokenizer: terms-pure; and the pearl's card: pearl-pure; and the fence: fence-pure; and the themes: themes-pure; and the notes seeding: refseed-pure; and resuming a deck: resume-pure; and the figure viewer's zoom row: figzoom-pure; and the sign-in page told from a reply: accessgate-pure. And since the UI revamp's CSS-variable lint: cssvars-pure; and its header capsule: gnav-pure; and its glass budget: glassbudget. And since E1's screens' wiring: echoscreen-pure, notesearchscreen-pure. And since roadmap D1's colour lint: hexcolours-pure. And since the design review's Auto and focus lint: cssstates-pure. */
-/* Waiting since the public build (docs/PUBLIC-APP.md): public-pure, and its step 2: bankimport-pure. */
-const PENDING_RECORD = ['homestart', 'nextstep-pure', 'dailyretention-pure', 'releaseevidence-pure', 'offlineready-pure', 'offline', 'nosend', 'workerpolicy-pure', 'bankidentity-pure', 'aikeys-pure', 'aikeys', 'corpus-pure', 'heartasset-pure', 'assetlinks-pure', 'publicbudget-pure', 'bankimport-pure', 'public-pure', 'voicesession-pure', 'settings-pure', 'shared-pure', 'ecgmonitor-pure', 'lazy-pure', 'e1done-pure', 'progress-pure', 'page-pure', 'peek-pure', 'notereviews-pure', 'groundaudit-pure', 'geminimodels-pure', 'quizdeck-pure', 'oneshot-pure', 'reviewlog-pure', 'textkit-pure', 'dailyq-pure', 'bullseye-pure', 'geminiturn-pure', 'geminifetch-pure', 'cssstates-pure', 'selftest-pure', 'pearlfit-pure', 'brainlive-pure', 'rail-pure', 'apexsetup-pure', 'figviewer-pure', 'refimporter-pure', 'pearlcurrent-pure', 'heroheart-pure', 'ink-pure', 'apexsummary-pure', 'apexcontext-pure', 'apextools-pure', 'ranker-pure', 'notesbatch-pure', 'apex-cache-usage', 'apex-eval-offline', 'sessionbrain-pure', 'glassbudget', 'gnav-pure', 'framemeter-pure', 'frames', 'cssvars-pure', 'backupcrypto-pure', 'accessgate-pure', 'figzoom-pure', 'resume-pure', 'refseed-pure', 'themes-pure', 'fence-pure', 'pearl-pure', 'terms-pure', 'imagesize-pure', 'backupcrypto', 'progressstats-pure', 'stroke-pure', 'progressdata-pure', 'refimport-pure', 'providererror-pure', 'reviewqueue-pure', 'apexwire-pure', 'apexturn-pure', 'apexloop-pure', 'results-pure', 'memoryscreen-pure', 'rhythmlab-pure', 'annotations-pure', 'mockreport-pure', 'search-pure', 'study-pure', 'refs-pure', 'quiz-pure', 'mock-pure', 'sessions-pure', 'statsscreen-pure', 'homescreen-pure', 'apexpanel-pure', 'actions-pure', 'confusable-pure', 'circulation-pure', 'echoscreen-pure', 'hexcolours-pure', 'notesearchscreen-pure', 'weaklist-pure'];
+const PENDING_RECORD = [];
 
 /* ── suites deleted since the record was last written ───────────────────────
    The mirror of PENDING_RECORD. A suite removed from the registry is still in
