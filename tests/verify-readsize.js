@@ -33,7 +33,7 @@
 const path = require('path');
 const { launch, isEngineNoise } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
-const { booted, quiet, onScreen, afterRender } = require('./_render.js');
+const { booted, quiet, onScreen, afterRender, atRest } = require('./_render.js');
 
 const target = process.argv[2];
 if (!target) { console.error('usage: node tests/verify-readsize.js <build.html>'); process.exit(1); }
@@ -387,13 +387,15 @@ const FACTORS = [1, 1.125, 1.25, 1.4];
 
   head('how many letters a line holds');
   /* Counted, not read from the CSS: a ch is the figure 0, much wider than a letter, and "80ch" was over 100 letters. The
-     prose is invented and ordinary, since the bank's filler repeats itself. The last line, which stops short, is left out. */
+     prose is invented and ordinary, since the bank's filler repeats itself. The last line, which stops short, is left out.
+     Counted at rest: letters are sorted into lines by their top, and in WebKit the card's entrance (riseIn) can move it
+     while they are read, so one line was counted as two and a line of 67 came out as 61 or 56. */
   {
-    const lettersIn = (page, sels) => page.evaluate(sels => sels.map(sel => {
+    const lettersIn = async (page, sels) => { await atRest(page, { label: 'the card to come to rest' }); return page.evaluate(sels => sels.map(sel => {
       const walk = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT), lines = {};
       for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (n.parentElement.closest('.q-tag')) continue;
         for (let c = 0; c < n.length; c++) { const g = document.createRange(); g.setStart(n, c); g.setEnd(n, c + 1); const r = g.getBoundingClientRect(); if (r.width) { const k = Math.round(r.top); lines[k] = (lines[k] || 0) + 1; } } }
-      const full = Object.values(lines).slice(0, -1); return full.length < 3 ? 0 : Math.round(full.reduce((a, b) => a + b, 0) / full.length); }), sels);
+      const full = Object.values(lines).slice(0, -1); return full.length < 3 ? 0 : Math.round(full.reduce((a, b) => a + b, 0) / full.length); }), sels); };
     const PROSE = 'A 64-year-old patient with ischaemic cardiomyopathy and an ejection fraction of 28 percent returns to clinic three months after revascularisation. Despite treatment with a beta blocker and an angiotensin receptor blocker, breathlessness still limits walking to one flight of stairs. The examination shows a displaced apex and a soft systolic murmur. ';
     for (const [w, h] of [[834, 1194], [1194, 834]]) {
       const page = await open({ width: w, height: h });
