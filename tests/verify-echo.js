@@ -84,6 +84,7 @@ const SCAFFOLD = `<!doctype html>
   justify-content:space-between}
 body{margin:0}
 #app{padding:0 16px}   /* the app's column (base.css), which Echo's sliding rows run to the edge of on a phone */
+.icon{width:18px;height:18px}   /* as the app sizes them (refinements.css): an svg with no size is 300 px wide */
 </style></head><body>
 <div id="chrome"></div>
 <div id="app"></div>
@@ -378,8 +379,12 @@ const MARK = 'echomark';
       p.id === t.getAttribute('aria-controls') && p.getAttribute('aria-labelledby') === t.id;
   }));
   await page.setViewportSize({width: 375, height: 812});
-  ok('grouped calculator fits a phone viewport', await page.evaluate(() =>
-    document.querySelectorAll('.echo-group').length === 4 && document.documentElement.scrollWidth <= innerWidth));
+  /* How far past the edge the page reaches, and what does, by name, so that a failure on another machine says where to look.
+     The rows of names slide in a box of their own, so what is in them is not asked. */
+  const past = () => page.evaluate(() => ({ by: document.documentElement.scrollWidth - innerWidth,
+    who: [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5 && !e.closest('.echo-list,.echo-views')).slice(0, 4).map(e => e.tagName.toLowerCase() + '.' + (e.getAttribute('class') || '')) }));
+  const calcFits = await past();
+  ok('grouped calculator fits a phone viewport', await $('.echo-group').count() === 4 && calcFits.by <= 0, JSON.stringify(calcFits));
   await page.click('[data-echo-tab="visual"]');
   ok('the visual guide has the live picture, named for a reader who does not see it, and a branched study flow',
     await $('.echo-screen canvas[role="img"][aria-label]').count() === 1 &&
@@ -394,8 +399,8 @@ const MARK = 'echomark';
       document.querySelector('.echo-image-grid').textContent.includes('Kjetil Lenes') &&
       !!document.querySelector('a[href="https://creativecommons.org/licenses/by/2.5/"]');
   }));
-  ok('the visual guide fits a phone viewport', await page.evaluate(() =>
-    !!document.querySelector('.echo-visual') && document.documentElement.scrollWidth <= innerWidth));
+  const guideFits = await past();
+  ok('the visual guide fits a phone viewport', await $('.echo-visual').count() === 1 && guideFits.by <= 0, JSON.stringify(guideFits));
   if (process.env.SYSTOLE_ECHO_SCREENSHOT) await page.screenshot({path: process.env.SYSTOLE_ECHO_SCREENSHOT, fullPage: true});
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);

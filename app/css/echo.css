@@ -32,6 +32,8 @@
   .echo-list::-webkit-scrollbar,.echo-views::-webkit-scrollbar{display:none}
   .echo-pick,.echo-views .echo-key{flex:none}
 }
+/* The page's own margins are narrower there (tablet.css). */
+@media(max-width:380px){.echo-list,.echo-views{margin-left:-12px;margin-right:-12px;padding:2px 12px}}
 
 /* ── the picture ── */
 .echo-stage{display:contents}
@@ -140,7 +142,10 @@
 .echo-bands i::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:2px;background:var(--teal-ink);opacity:.18;opacity:calc(.12 + .3 * var(--worse))}
 .echo-bands i.here::before{opacity:1}
 .echo-bands em{position:absolute;right:0;top:12px;transform:translateX(50%);font:500 var(--t-tiny)/1 var(--font-mono);color:var(--muted)}
-.echo-pin{position:absolute;top:-5px;left:0;right:0;height:18px;pointer-events:none;transform:translateX(var(--to));animation:echo-pin .55s var(--glide)}
+/* The pin is an element as wide as the scale, so that moving it by a share of itself is moving it by that share of the
+   scale; the track it is in cuts off what of it passes the end, which would otherwise widen the page. */
+.echo-track{position:absolute;top:-7px;left:-4px;right:-4px;height:22px;overflow:hidden;pointer-events:none}
+.echo-pin{position:absolute;top:2px;left:4px;right:4px;height:18px;transform:translateX(var(--to));animation:echo-pin .55s var(--glide)}
 .echo-pin::before{content:"";position:absolute;top:0;left:-2px;width:4px;height:18px;border-radius:2px;background:var(--text);box-shadow:0 0 0 2px var(--card)}
 @keyframes echo-pin{from{transform:translateX(var(--from))}}
 .echo-foot{grid-column:1/-1;line-height:1.5}

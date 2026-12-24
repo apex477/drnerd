@@ -81,10 +81,11 @@ const HELPERS = () => {
   head('the picture is on the screen');
   {
     await page.evaluate(() => homeGo(2, false));
-    await page.evaluate(() => document.querySelector('#homePage2 [data-action="goEcho"]').click());
-    await onScreen(page, 'echo', { marker: '.echo-screen canvas' });
-    ok('opened from the Labs card, the first picture is swept in from its left', await page.evaluate(async () => { for (let i = 0; i < 120; i++) { const l = __echo.lit(0.2, 0.4, 0.4, 0.7), r = __echo.lit(0.6, 0.4, 0.8, 0.7); if (l > 25 && r < 12) return true; await new Promise(r2 => requestAnimationFrame(r2)); } return false; }));
-    await quiet(page); await page.evaluate(() => __echo.wait(500));
+    /* Looked at from the tap itself: the sweep is under half a second, and may be over before another call reaches the page. */
+    const swept = await page.evaluate(async () => { document.querySelector('#homePage2 [data-action="goEcho"]').click(); let half = false, whole = false;
+      for (let i = 0; i < 400 && !whole; i++) { const l = __echo.lit(0.2, 0.4, 0.4, 0.7), r = __echo.lit(0.6, 0.4, 0.8, 0.7); if (l > 25 && r < 12) half = true; if (l > 25 && r > 25) whole = true; await new Promise(next => requestAnimationFrame(next)); } return { half, whole }; });
+    ok('opened from the Labs card, the first picture is swept in from its left', swept.half && swept.whole, J(swept));
+    await onScreen(page, 'echo', { marker: '.echo-screen canvas' }); await quiet(page); await page.evaluate(() => __echo.wait(500));
     const box = await page.evaluate(() => { const c = __echo.canvas(), h = document.querySelector('.echo-screen'), r = h.getBoundingClientRect(); return { n: document.querySelectorAll('canvas.echo-canvas').length, w: c.width, h: c.height, cw: r.width, ch: r.height, dpr: Math.min(2, devicePixelRatio) }; });
     ok('one canvas fills its place, as sharp as the screen', box.n === 1 && Math.abs(box.w - box.cw * box.dpr) <= 2 && Math.abs(box.h - box.ch * box.dpr) <= 2 && box.cw > 700, J(box));
     const lit = await page.evaluate(() => ({ fan: __echo.lit(0.35, 0.3, 0.65, 0.8), corner: __echo.lit(0.02, 0.2, 0.12, 0.5) }));
@@ -181,8 +182,8 @@ const HELPERS = () => {
 
   head('the calculator\'s scale');
   {
-    const slid = await page.evaluate(async () => { const f = document.querySelector('[data-echo-field="avVmax"]'), set = v => { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); }, pin = () => document.querySelector('[data-echo-res="avGrad"] .echo-pin'), x = p => p.getBoundingClientRect().left; set('2'); await __echo.wait(700); const a = x(pin()); set('4.7'); const b = x(pin()); await __echo.wait(200); const mid = x(pin()); await __echo.wait(700); const c = x(pin()); return { a, b, mid, c, grade: document.querySelector('[data-echo-res="avGrad"] .echo-grade').textContent }; });
-    ok('a value typed over another slides its pin from the old place to the new one, and names the new grade', Math.abs(slid.b - slid.a) < 3 && slid.mid > slid.a + 5 && slid.c > slid.mid && slid.grade === 'severe', J(slid));
+    const slid = await page.evaluate(async () => { const f = document.querySelector('[data-echo-field="avVmax"]'), set = v => { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); }, pin = () => document.querySelector('[data-echo-res="avGrad"] .echo-pin'), x = p => p.getBoundingClientRect().left; set('2'); await __echo.wait(700); const a = x(pin()); set('4.7'); const b = x(pin()), way = []; for (const t0 = performance.now(); performance.now() - t0 < 1500;) { await new Promise(next => requestAnimationFrame(next)); way.push(x(pin())); } const c = x(pin()); return { a, b, c, between: way.filter(v => v > a + 5 && v < c - 5).length, grade: document.querySelector('[data-echo-res="avGrad"] .echo-grade').textContent }; });
+    ok('a value typed over another slides its pin from the old place to the new one, and names the new grade', Math.abs(slid.b - slid.a) < 3 && slid.between > 0 && slid.c > slid.a + 50 && slid.grade === 'severe', J(slid));
   }
 
   head('nobody looking');
@@ -222,6 +223,14 @@ const HELPERS = () => {
       ok(`${name}: every control is at least 44 px`, at.small.length === 0, at.small.join(', '));
     }
     ok('and on the phone, where only its mark is drawn, the play button still has its name', await page.getByRole('button', { name: /^(Play|Pause)$/ }).count() === 1 && await page.evaluate(() => document.querySelector('.echo-play span').getBoundingClientRect().width) <= 1);
+    /* Every tab, the calculator with values on its scales, at the narrowest phone and at both of the iPad's. How far the page
+       reaches past its edge, in the window or in the column that scrolls. */
+    const tabs = [];
+    for (const [w, h] of [[375, 812], [834, 1194], [1194, 834]]) { await resized(page, w, h, { quiet: true });
+      for (const tab of ['calculator', 'visual', 'reference']) { await page.evaluate(t => document.querySelector('[data-echo-tab="' + t + '"]').click(), tab); await quiet(page);
+        tabs.push(await page.evaluate(([w, t]) => { const app = document.getElementById('app'), c = document.querySelector('.echo-cine'); return { w, tab: t, by: Math.max(document.documentElement.scrollWidth - innerWidth, app.scrollWidth - app.clientWidth), rows: new Set([...document.querySelectorAll('.echo-tab')].map(b => Math.round(b.getBoundingClientRect().top))).size, slider: c ? Math.round(c.getBoundingClientRect().width) : null, pins: document.querySelectorAll('.echo-pin').length }; }, [w, tab])); } }
+    const over = tabs.filter(t => !(t.by <= 0 && t.rows === 1 && (t.tab === 'calculator' ? t.pins > 0 : t.slider > 150)));
+    ok('on a 375 px phone and an iPad either way up, each of the three tabs fits across, their names on one row, with room for the slider', tabs.length === 9 && over.length === 0, J(over.length ? over : tabs.map(t => t.slider)));
   }
   await context.close();
 
