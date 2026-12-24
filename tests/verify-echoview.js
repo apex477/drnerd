@@ -169,6 +169,16 @@ const HELPERS = () => {
     ok('"Measure this heart" fills the calculator from it, at the top of the screen, and the picture there is none of', low > 100 && calc.tab === 'calculator' && calc.rows > 0 && +calc.ef > 0 && calc.top === 0 && !calc.on && !calc.has, J([low, calc]));
   }
 
+  head('end-systole in a heart that the breath changes');
+  {
+    /* Tamponade and constriction are five beats long, each beat its own: the moment is this beat's smallest, not the breath's. */
+    await page.evaluate(() => document.querySelector('[data-echo-tab="reference"]').click()); await quiet(page);
+    const ends = await page.evaluate(async () => { const out = []; for (const id of ['tamponade', 'constriction']) { document.querySelector('[data-echo-disease="' + id + '"]').click(); const b = EchoHeart.beat(id);
+      for (const beat of [0, 2, 4, 7]) { EchoControls.view().seek(beat + 0.1); document.querySelector('[data-echo-do="stop"][data-value="empty"]').click(); await __echo.still(); const t = __echo.st().t, at = x => EchoHeart.read(b, 'vlv', x); let least = Infinity; for (let f = 0; f < 1; f += 1 / 128) least = Math.min(least, at(beat + f)); out.push([id, beat, +t.toFixed(3), +(at(t) - least).toFixed(2)]); } } return out; });
+    ok('in tamponade and constriction it stops in the beat it is in, where the ventricle is smallest in that beat', ends.length === 8 && ends.every(([, beat, t, over]) => Math.floor(t) === beat && t - beat > 0.5 && t - beat < 0.7 && Math.abs(over) < 1), J(ends));
+    await page.evaluate(() => document.querySelector('[data-echo-disease="hcm"]').click()); await quiet(page); await page.evaluate(() => document.querySelector('[data-echo-tab="calculator"]').click()); await quiet(page);
+  }
+
   head('the calculator\'s scale');
   {
     const slid = await page.evaluate(async () => { const f = document.querySelector('[data-echo-field="avVmax"]'), set = v => { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); }, pin = () => document.querySelector('[data-echo-res="avGrad"] .echo-pin'), x = p => p.getBoundingClientRect().left; set('2'); await __echo.wait(700); const a = x(pin()); set('4.7'); const b = x(pin()); await __echo.wait(200); const mid = x(pin()); await __echo.wait(700); const c = x(pin()); return { a, b, mid, c, grade: document.querySelector('[data-echo-res="avGrad"] .echo-grade').textContent }; });

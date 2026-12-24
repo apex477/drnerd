@@ -218,10 +218,12 @@ function create(env) {
   function idle() { last = 0; }                             // the clock does not count the time it was stopped for
   const tell = () => { if (env.changed) env.changed(state()); };
   const state = () => ({ t, playing, speed, phase: phase(), beats: span(), drawing: !!raf, shown: Object.assign({}, now) });
-  /* The R wave, and the moment the left ventricle is smallest, in the beat it is in. */
+  /* The R wave, and the moment the left ventricle is smallest, in the beat it is in: a heart the breath changes is five beats
+     long, each its own. */
   function stop(which) {
-    const a = H.beat(H.CASES[now.id] ? now.id : 'normal').ch.vlv.a; let i = 0; for (let k = 1; k < a.length; k++) if (a[k] < a[i]) i = k;
-    if (playing) { playing = false; idle(); } seek(Math.floor(t) + (which === 'empty' ? i / a.length : R_WAVE));
+    const b = H.beat(H.CASES[now.id] ? now.id : 'normal'), a = b.ch.vlv.a, N = b.n / b.beats, from = Math.floor(t) % b.beats * N; let i = from;
+    for (let k = from + 1; k < from + N; k++) if (a[k] < a[i]) i = k;
+    if (playing) { playing = false; idle(); } seek(Math.floor(t) + (which === 'empty' ? (i - from) / N : R_WAVE));
   }
 
   function show(o) {
