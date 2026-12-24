@@ -36,6 +36,11 @@
  * comparison had one pixel in about forty-one thousand differ in three runs of the ten, always the same translucent pixel (alpha 102
  * against 118). So the picture is held to a thousandth of the pixels painted. The smallest defect injected differs by more than a
  * thousand in the highlighter's band, so the allowance is not what lets one by.
+ *
+ * THE LIVE STROKE IS HELD TWICE. Handed the same path, transform, colour and alpha, WebKit fills it differently on a move and on a
+ * repaint, at some sizes of the card and the same way each time: 1 to 4 edge pixels of about 4,800, at 11 of 112 sizes tried (24
+ * December 2026). So what the page hands the canvas is compared exactly, and the pixels to the same thousandth. A move that does not
+ * clear first differs by hundreds.
  */
 'use strict';
 const path = require('path');
@@ -68,6 +73,17 @@ const INIT = () => {
       const cls = this.canvas ? String(this.canvas.className) : '';
       const on = cls.indexOf('ink-canvas') >= 0 ? 'canvas' : cls.indexOf('ink-live') >= 0 ? 'live' : null;
       if (on) window.__paints[on][m]++;
+      if (on === 'live' && m === 'fill') { const t = this.getTransform();
+        window.__liveFill = [window.__livePath, [t.a, t.b, t.c, t.d, t.e, t.f].join(), this.fillStyle, this.globalAlpha, this.globalCompositeOperation].join('|'); }
+      return orig.apply(this, arguments);
+    };
+  }
+  /* The path being made on the live canvas, call by call: what fill() above is about to be handed. */
+  window.__livePath = ''; window.__liveFill = '';
+  for (const m of ['beginPath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'closePath']) {
+    const orig = CanvasRenderingContext2D.prototype[m];
+    CanvasRenderingContext2D.prototype[m] = function () {
+      if (this.canvas && String(this.canvas.className).indexOf('ink-live') >= 0) window.__livePath = (m === 'beginPath' ? '' : window.__livePath) + m + Array.from(arguments).join() + ';';
       return orig.apply(this, arguments);
     };
   }
@@ -174,14 +190,16 @@ const INIT = () => {
        last one, and the antialiased edge, painted again, darkens. Compared with the same stroke drawn fresh by a repaint. */
     const relive = await page.evaluate(() => {
       const c = document.querySelector('.q-card .ink-live'); if (!c) return null;
-      const g = c.getContext('2d'), a = g.getImageData(0, 0, c.width, c.height).data;
+      const g = c.getContext('2d'), a = g.getImageData(0, 0, c.width, c.height).data, moved = window.__liveFill;
+      window.__liveFill = '';
       document.querySelector('.q-card').__redraw();
       const b = g.getImageData(0, 0, c.width, c.height).data;
       let n = 0, painted = 0; for (let i = 0; i < a.length; i += 4) { if (b[i + 3]) painted++;
         if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) n++; }
-      return { n, painted };
+      return { n, painted, path: moved.length, same: moved === window.__liveFill };
     });
-    ok('the live canvas holds the stroke drawn once, as a fresh draw of it does', !!relive && relive.painted > 100 && relive.n === 0, JSON.stringify(relive));
+    ok('a move hands the live canvas the very outline a repaint does: path, transform, colour and alpha', !!relive && relive.path > 1000 && relive.same, JSON.stringify(relive));
+    ok('and the live canvas holds the stroke drawn once, as a fresh draw of it does', !!relive && relive.painted > 100 && relive.n <= Math.floor(relive.painted * NOISE), JSON.stringify(relive));
     const below = await paintedIn('.q-card .ink-canvas'), live = await paintedIn('.q-card .ink-live');
     ok('while it is written the canvas below is as it was, and the stroke is on the live canvas', below === before && live > 100,
        `${before} → ${below} pixels painted below in the upper half; ${live} on the live canvas`);
