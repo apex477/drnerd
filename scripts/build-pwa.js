@@ -1645,6 +1645,22 @@ const NICE_TO_HAVE = ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-ma
                       ${JSON.stringify(fontAssets.map(([n]) => 'fonts/' + n)).slice(1, -1)},
                       ${JSON.stringify(heroAssets).slice(1, -1)}];
 
+/* STORED, AND SEEN TO BE. WebKit can take a file written over one of the same name, say it is stored, and hold neither:
+   14 of 240 updates over a stored build lost app.js that way (CI's WebKit, 24 December 2026), and writing it again did
+   nothing, so "Save for offline again" could not mend it. Deleting the entry first always did. An update writes over
+   the last one whenever the shell is the same and the commit is not (a change to tests, to the Worker or to the bank).
+   So each file is looked for once it is written, and deleted and written again if it is not there. It is not deleted
+   beforehand, which would leave nothing if the worker were stopped in between. Not there even then is a failure:
+   install refuses, and the browser tries again. */
+async function store(cache, req, res) {
+  const again = res.clone();
+  await cache.put(req, res);
+  if (await cache.match(req)) return;
+  await cache.delete(req);
+  await cache.put(req, again);
+  if (!(await cache.match(req))) throw new Error('not stored: ' + req.url);
+}
+
 /* INSTALL CHECKS WHAT IT IS STORING, because addAll does not. The note further
    down about authenticating proxies — Access answering 200 OK with a sign-in
    page for any URL — was acted on in the fetch handler and nowhere else, and
@@ -1672,14 +1688,14 @@ self.addEventListener('install', e => {
        some from one build and some from the other, and nothing after install would put that right. */
     const got = u => fresh.find(f => f[0] === u)[1].clone(), pin = await pinOf(got('app.js'));
     for (const u of PAGE_AND_CODE) if (u !== 'app.js' && !(await pageOk(got(u), pin))) throw new Error('precache refused: ' + u + ' and app.js are not both this build');
-    await Promise.all(fresh.map(([u, res]) => (isContent(u) ? cc : c).put(new Request(u), res)));
+    await Promise.all(fresh.map(([u, res]) => store(isContent(u) ? cc : c, new Request(u), res)));
     await Promise.all(NICE_TO_HAVE.map(async u => {
       try {
         const req = new Request(u);
         const cache = isContent(req.url) ? cc : c;
         if (await cache.match(req)) return;
         const res = await fetch(req);
-        if (keepable(req, res)) await cache.put(req, res);
+        if (keepable(req, res)) await store(cache, req, res);
       } catch (_) {} // optional artwork must never block an offline install
     }));
     await self.skipWaiting();
@@ -1755,7 +1771,7 @@ async function repair() {
     for (const g of pair) if (g[0] !== 'app.js' && !(await pageOk(g[1].clone(), pin))) pairOk = false;
   }
   const keep = got.filter(g => g && (PAGE_AND_CODE.indexOf(g[0]) < 0 || pairOk));
-  await Promise.all(keep.map(([u, res]) => (isContent(u) ? cc : c).put(new Request(u), res)));
+  await Promise.all(keep.map(([u, res]) => store(isContent(u) ? cc : c, new Request(u), res)));
 }
 async function offlineReport() {
   const c = await caches.open(SHELL), cc = await caches.open(CONTENT);
@@ -1798,7 +1814,7 @@ self.addEventListener('fetch', e => {
       const hit = await c.match(req);
       if (hit) return hit;
       const res = await fetch(req);
-      if (keepable(req, res)) e.waitUntil(c.put(req, res.clone()));
+      if (keepable(req, res)) e.waitUntil(store(c, req, res.clone()));
       return res;
     }));
     return;
@@ -1816,7 +1832,7 @@ self.addEventListener('fetch', e => {
          promise that keeps running after res is returned; without waitUntil
          wrapping it, the fellow sees the figure once, the worker is killed
          before the write lands, and it is never actually offline. */
-      if (keepable(req, res)) e.waitUntil(c.put(req, res.clone()));
+      if (keepable(req, res)) e.waitUntil(store(c, req, res.clone()));
       return res;
     }));
     return;
@@ -1835,7 +1851,7 @@ self.addEventListener('fetch', e => {
        outlive respondWith's own promise. */
     let res; try { res = await fetch(req); } catch (_) {}
     if (res) {
-      if (keepable(req, res)) e.waitUntil(c.put(req, res.clone()));
+      if (keepable(req, res)) e.waitUntil(store(c, req, res.clone()));
       return res;
     }
     /* A NAVIGATION MUST NEVER RESOLVE TO undefined: Safari then shows its

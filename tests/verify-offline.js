@@ -23,6 +23,7 @@
  */
 const fs = require('fs');
 const http = require('http');
+const { createHash } = require('crypto');
 const path = require('path');
 const { launchOptions, engineName } = require('./_engine.js');
 const { booted, resolved } = require('./_render.js');
@@ -77,6 +78,15 @@ async function bootedOr(pg, server) {
   }
 }
 
+/* The page as another build's deploy would serve it: its build's name, and the policy's hash of the script that carries it.
+   With the old hash the browser refuses the loader, and a page that reloaded into this one stayed on its splash for good. */
+function pageOf(page, from, to) {
+  const stamp = b => "var SHELL_BUILD_ID = '" + b + "'", hash = t => createHash('sha256').update(t).digest('base64');
+  const loader = page.split('<script>').slice(1).map(t => t.slice(0, t.indexOf('</script>'))).filter(t => t.includes(stamp(from)));
+  if (loader.length !== 1 || !page.includes(hash(loader[0]))) throw new Error('the page has not one loader its policy names');
+  const next = loader[0].replace(stamp(from), stamp(to));
+  return page.replace(loader[0], () => next).split(hash(loader[0])).join(hash(next));
+}
 /* Settings' rows, once the offline row has its verdict. The wait is a precondition: what is there is reported. */
 async function offlineRow(pg) {
   for (let i = 0; ; i++) {
@@ -195,13 +205,17 @@ async function untilWorker(pg, b) {
     const other = 'f'.repeat(16) === build ? 'e'.repeat(16) : 'f'.repeat(16);
     /* The whole deploy, page and worker: install refuses a worker whose server still answers another build's page. This page
        stays as it is, as one that reloaded for an update less than half a minute ago does (the loader's reloadedLately()). */
-    const page = fs.readFileSync(path.join(dist, 'index.html'), 'utf8'), stamp = b => "var SHELL_BUILD_ID = '" + b + "'";
+    const page = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
     server.rules.set('/sw.js', sw.replace("const BUILD_ID  = '" + build + "'", "const BUILD_ID  = '" + other + "'"));
     await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
     await installSettled(pg);
     ok('a new worker beside the last build\'s page is not installed, and the one it had still serves', await untilWorker(pg, build) && await workerBuild(pg) === build);
-    server.rules.set('/index.html', page.replace(stamp(build), stamp(other)));
-    await pg.evaluate(() => sessionStorage.setItem('accsap12.swreloaded', String(Date.now())));
+    server.rules.set('/index.html', pageOf(page, build, other));
+    /* The loader's note of its last reload, answered from the page and not from storage: WebKit on CI lost the page's session
+       storage to an error of its own ("WebKit encountered an internal error"), the loader found no note and rightly
+       reloaded, and the page this step is about was gone (22 and 23 December 2026). */
+    await pg.evaluate(() => { const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (k) { return k === 'accsap12.swreloaded' ? String(Date.now()) : read.call(this, k); }; });
     await pg.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => null)).catch(() => null);
     const took = await untilWorker(pg, other);
     await pg.waitForLoadState('load').catch(() => null);
