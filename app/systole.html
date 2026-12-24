@@ -1106,6 +1106,7 @@ const QUIZ_WAY_ENV={S:()=>S,ALL_Q:()=>ALL_Q,render:()=>render(),toTop:()=>toTop(
   get closePeek(){ return typeof closePeek==='function'?closePeek:undefined; },clearResume:(ch,mode)=>clearResume(ch,mode),startQuiz:(ch,mode)=>startQuiz(ch,mode)};
 function startAdhocQuiz(qs,ch,picked){ QuizScreen.startAdhocQuiz(qs,ch,QUIZ_WAY_ENV,picked); }
 function jumpTo(id,picked){ QuizScreen.jumpTo(id,QUIZ_WAY_ENV,picked); }
+function retrySession(){ QuizScreen.retrySession(QUIZ_WAY_ENV); }
 
 /* ── the reference library screen ─────────────────────────────────────────── */
 let refEditing=null, refViewing=null;
@@ -2373,6 +2374,7 @@ const ACTIONS={
   /* the results screen (src/app/results.js). Restart reads the chapter when it is tapped, as its handler did, and is
      told only whether to use it (a review of what is due has none) and the mode to start again in. */
   retryMissed:()=>startQuiz(null,'missed'),
+  retrySession:()=>retrySession(),
   askApexMisses:()=>askApexMisses(),
   restartQuiz:el=>startQuiz(el.dataset.scope==='chapter'?S.chapter:null,el.dataset.mode),
   /* the annotations screen (src/app/annotations.js) */
@@ -3207,7 +3209,7 @@ const QUIZ_KEYS_ENV={state:()=>S,viewer:()=>figPs,mockKey:ev=>mockKey(ev),flag:(
 /* The results screen is src/app/results.js. This hands it the page's state, the bank's chapters and their
    accents, and the four helpers its markup uses; the handlers its buttons name stay here. */
 @@SLOT[src:src/app/results.js]@@
-function buildResults(){ return ResultsScreen.screenHtml(S,CHAPTERS,CH_COLORS,{chIcon,e,icon,semText,sessionName:()=>QuizScreen.sessionName(S)}); }
+function buildResults(){ return ResultsScreen.screenHtml(S,CHAPTERS,CH_COLORS,{chIcon,e,icon,semText,sessionName:()=>QuizScreen.sessionName(S),sessionMisses:()=>QuizScreen.sessionMisses(S)}); }
 
 function attachEvents(){ Page.attachEvents(DRAW_ENV); }
 

@@ -13,7 +13,7 @@
  *     on the page, a card, the raised surface and its own tint; the green ink stays clear of every theme's accent;
  *   · real text the shell colours itself clears 4.5:1 against what is under it in every one of those, and is written in
  *     its ink: an option's peer figure, right and wrong, the Flag button on, and on a quiz's results the score, a
- *     chapter's figure and Retry Missed, filled after a miss and red after none. The mock report writes its score and chapter figures through the same semText,
+ *     chapter's figure and the retry, the session's filled after a miss and the list's red after none. The mock report writes its score and chapter figures through the same semText,
  *     and is not opened here;
  *   · the correct option's letter badge is still white on the deep green;
  *   · the accent as text takes --teal-ink, the same way: no rule or inline style is written color:var(--teal),
@@ -216,9 +216,9 @@ const TOOLS = () => {
   const res = await page.waitForFunction(() => S.screen === 'results' && !!document.querySelector('.score-pct'), null, { timeout: 8000 }).then(() => true, () => false);
   await quiet(page);
   ok('the results are up (precondition)', res);
-  await sweep([['the score', '.score-pct', 'red'], ['a chapter\'s figure', '.chp-pct', 'red'], ['Retry Missed, filled after a miss', 'button.btn-next[data-action="retryMissed"]', '--on-primary']], 'results');
+  await sweep([['the score', '.score-pct', 'red'], ['a chapter\'s figure', '.chp-pct', 'red'], ['Retry This Session\'s Misses, filled', 'button.btn-next[data-action="retrySession"]', '--on-primary']], 'results');
   /* After a session with no miss the button is not the filled one, and is written in the red ink. */
-  await page.evaluate(() => { S.quizCorrect = S.quizTotal; render(); });
+  await page.evaluate(() => { const q = S.questions[0]; S.answers[0].selected = q.ci; S.quizCorrect = S.quizTotal; render(); });
   await page.waitForFunction(() => S.screen === 'results' && !!document.querySelector('.btn-next[data-action="goHome"]'), null, { timeout: 8000 }).catch(() => {});
   await quiet(page);
   await sweep([['Retry Missed', 'button[data-action="retryMissed"]:not(.btn-next)', 'red']], 'results, no miss');

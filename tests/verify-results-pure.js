@@ -17,8 +17,8 @@
  *     the same percent;
  *   - a row for every chapter answered at all, in the bank's order, changing colour at 70 and 50, with
  *     the chapter's accent, its name escaped and its percent in ink;
- *   - "Retry Missed" and "Explain my misses" only when something is missed, first and filled only when this session
- *     had a miss; what the last button says and
+ *   - "Retry Missed" and "Explain my misses" only when something is missed, and the session's own misses before them, first and filled, when
+ *     it had any; what the last button says and
  *     restarts, by mode; and that the chapter's name is never written into a button, which names actions and carries
  *     no inline handler (docs/ROADMAP.md, E2);
  *   - the eight names of the state it reads, and that it changes nothing it is given;
@@ -53,7 +53,7 @@ const KIT = Object.freeze({
 });
 const state = o => Object.assign({ quizTotal: 0, quizCorrect: 0, sessionTotal: 0, sessionCorrect: 0, chStats: {}, missed: new Set(), mode: 'all', chapter: null }, o);
 /* A module that throws says so in the markup, so the check that asked says FAIL and the run goes on. */
-const draw = (S, chapters, colors, kit) => { try { return String(R.screenHtml(S, chapters || [], colors || {}, kit || KIT)); } catch (err) { return 'THREW ' + err.message; } };
+const draw = (S, chapters, colors, kit, mine) => { try { return String(R.screenHtml(S, chapters || [], colors || {}, Object.freeze(Object.assign({ sessionMisses: () => mine || [] }, kit || KIT)))); } catch (err) { return 'THREW ' + err.message; } };
 
 /* The parts of the markup a reader sees. Each returns something comparable when the part is missing. */
 const g = (html, re) => (html.match(re) || []).slice(1);
@@ -168,18 +168,23 @@ head('what the buttons offer');
   const clean = buttonsOf(draw(state({ quizTotal: 4, quizCorrect: 4 })));
   ok('"Back to Home" is first, and goes home', J(clean[0]) === J(['goHome', '[icon arrow-left icon-sm] Back to Home']), J(clean[0]));
   ok('with nothing missed there is that and the restart, and no more', clean.length === 2 && !clean.some(b => /Missed|misses/.test(b[1])), clean.map(b => b[1]).join(' | '));
-  const three = buttonsOf(draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a', 'b', 'c']) })));
-  ok('with three missed, "Retry Missed (3)" is first, and names the retryMissed action', J(three[0]) === J(['retryMissed', '[icon repeat icon-sm] Retry Missed (3)']), J(three[0]));
-  ok('and "Explain my misses" names askApexMisses', J(three[1]) === J(['askApexMisses', '[icon zap icon-sm] Explain my misses']), J(three[1]));
-  ok('four buttons then, Home third and the restart last', three.length === 4 && /^restartQuiz /.test((three[3] || [''])[0]) && three[2][0] === 'goHome', three.map(b => b[0]).join(' | '));
+  const M = ids => ids.split('').map(id => ({ id }));   // the session's own misses, as the quiz module hands them
+  const three = buttonsOf(draw(state({ quizTotal: 4, quizCorrect: 2, missed: new Set(['a', 'b', 'c']) }), 0, 0, 0, M('ab')));
+  ok('after a session that missed two, those two are first: "Retry This Session\'s Misses (2)" names the retrySession action', J(three[0]) === J(['retrySession', '[icon repeat icon-sm] Retry This Session’s Misses (2)']), J(three[0]));
+  ok('then the whole list, "Retry All Missed (3)", which names retryMissed', J(three[1]) === J(['retryMissed', '[icon repeat icon-sm] Retry All Missed (3)']), J(three[1]));
+  ok('and "Explain my misses" names askApexMisses', J(three[2]) === J(['askApexMisses', '[icon zap icon-sm] Explain my misses']), J(three[2]));
+  ok('five buttons then, Home fourth and the restart last', three.length === 5 && /^restartQuiz /.test((three[4] || [''])[0]) && three[3][0] === 'goHome', three.map(b => b[0]).join(' | '));
   /* The list holds every miss not yet graduated, so it alone does not say that this session had one. */
   const old = { missed: new Set(['a', 'b', 'c']) };
-  const order = o => buttonsOf(draw(state(Object.assign({}, old, o)))).map(b => b[0].split(' ')[0]).join(' ');
+  const order = (o, mine) => buttonsOf(draw(state(Object.assign({}, old, o)), 0, 0, 0, mine)).map(b => b[0].split(' ')[0]).join(' ');
   ok('a session with no miss leads with Home, though the missed list is not empty; so does one of nothing answered',
      order({ quizTotal: 4, quizCorrect: 4 }) === 'goHome retryMissed askApexMisses restartQuiz' && order({}) === 'goHome retryMissed askApexMisses restartQuiz', order({ quizTotal: 4, quizCorrect: 4 }));
-  ok('with no quiz answered, the session\'s own misses decide it, as they do the score', order({ sessionTotal: 8, sessionCorrect: 6 }).startsWith('retryMissed ') && order({ sessionTotal: 8, sessionCorrect: 8 }).startsWith('goHome '), order({ sessionTotal: 8, sessionCorrect: 6 }));
-  const filled = o => [...draw(state(Object.assign({}, old, o))).matchAll(/<button class="btn btn-next"([^>]*)>/g)].map(m => (/ style=/.test(m[1]) ? 'styled ' : '') + attrOf(m[1], 'data-action')).join(' ');
-  ok('the first button is the one filled button, either way', filled({ quizTotal: 4, quizCorrect: 1 }) === 'retryMissed' && filled({ quizTotal: 4, quizCorrect: 4 }) === 'goHome', filled({ quizTotal: 4, quizCorrect: 1 }) + ' / ' + filled({ quizTotal: 4, quizCorrect: 4 }));
+  const oldSays = buttonsOf(draw(state(Object.assign({ quizTotal: 4, quizCorrect: 4 }, old))))[1][1];
+  ok('and there the list keeps its plain name, "Retry Missed (3)"', oldSays === '[icon repeat icon-sm] Retry Missed (3)', oldSays);
+  ok('when the list is the session\'s misses and no more, they are offered once', order({ quizTotal: 4, quizCorrect: 1 }, M('abc')) === 'retrySession askApexMisses goHome restartQuiz', order({ quizTotal: 4, quizCorrect: 1 }, M('abc')));
+  ok('when it is as long but not the same questions, both are offered', order({ quizTotal: 4, quizCorrect: 1 }, M('abz')) === 'retrySession retryMissed askApexMisses goHome restartQuiz', order({ quizTotal: 4, quizCorrect: 1 }, M('abz')));
+  const filled = (o, mine) => [...draw(state(Object.assign({}, old, o)), 0, 0, 0, mine).matchAll(/<button class="btn btn-next"([^>]*)>/g)].map(m => (/ style=/.test(m[1]) ? 'styled ' : '') + attrOf(m[1], 'data-action')).join(' ');
+  ok('the first button is the one filled button, either way', filled({ quizTotal: 4, quizCorrect: 1 }, M('a')) === 'retrySession' && filled({ quizTotal: 4, quizCorrect: 4 }) === 'goHome', filled({ quizTotal: 4, quizCorrect: 1 }, M('a')) + ' / ' + filled({ quizTotal: 4, quizCorrect: 4 }));
 
   /* [mode, chapter, what the button says, the action, whether it uses the chapter, and its mode] */
   const RESTART = [
@@ -199,7 +204,7 @@ head('what the buttons offer');
   const hostile = draw(state({ quizTotal: 4, quizCorrect: 4, mode: 'all', chapter: 'x\'),alert(1),(\'' }));
   ok('the chapter\'s name is never written into a button: Restart says only "chapter"',
      !hostile.startsWith('THREW') && (buttonsOf(hostile).pop() || [])[0] === 'restartQuiz chapter all' && ![...hostile.matchAll(/<button\b[^>]*>/g)].some(m => m[0].includes('alert(1)')), (buttonsOf(hostile).pop() || [])[0]);
-  const every = ['due', 'flagged', 'missed', 'all'].map(mode => draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a']), mode, chapter: 'Alpha' }))).join('');
+  const every = ['due', 'flagged', 'missed', 'all'].map(mode => draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a', 'b']), mode, chapter: 'Alpha' }), 0, 0, 0, M('a'))).join('');
   ok('and the screen carries no inline handler, with every button it can show', every.length > 400 && inlineOf(every).length === 0, inlineOf(every).join(' ') || 'none');
 }
 
@@ -241,8 +246,8 @@ head('the page hands over its own state and helpers');
   const raw = fs.readFileSync(path.join(__dirname, '..', 'app', 'systole.html'), 'utf8');
   const page = blankComments(raw);
   const count = text => page.split(text).length - 1;
-  const LINE = 'function buildResults(){ return ResultsScreen.screenHtml(S,CHAPTERS,CH_COLORS,{chIcon,e,icon,semText,sessionName:()=>QuizScreen.sessionName(S)}); }';
-  ok('buildResults() is one line: the state, the chapters, their accents, the four helpers and the quiz\'s name for the session', count(LINE) === 1 && count('function buildResults(') === 1, `${count(LINE)} such line(s), ${count('function buildResults(')} declaration(s)`);
+  const LINE = 'function buildResults(){ return ResultsScreen.screenHtml(S,CHAPTERS,CH_COLORS,{chIcon,e,icon,semText,sessionName:()=>QuizScreen.sessionName(S),sessionMisses:()=>QuizScreen.sessionMisses(S)}); }';
+  ok('buildResults() is one line: the state, the chapters, their accents, the four helpers, the quiz\'s name for the session and its misses', count(LINE) === 1 && count('function buildResults(') === 1, `${count(LINE)} such line(s), ${count('function buildResults(')} declaration(s)`);
   const slot = page.indexOf('@@SLOT[src:src/app/results.js]@@');
   ok('the module is written into the page once, above that line', slot >= 0 && count('@@SLOT[src:src/app/results.js]@@') === 1 && page.indexOf(LINE) > slot, slot < 0 ? 'no slot' : 'slot at ' + slot);
   ok('and the screen\'s own words are no longer in the page', count('Cumulative Chapter Performance') === 0 && count('Back to Home') === 0 && count('Retry Missed') === 0,
@@ -251,14 +256,14 @@ head('the page hands over its own state and helpers');
   /* Every action the markup can name, over every button it can show. */
   const named = new Set();
   for (const mode of ['due', 'flagged', 'missed', 'all'])
-    for (const b of buttonsOf(draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a']), mode, chapter: 'Alpha' })))) named.add(b[0].split(' ')[0]);
+    for (const b of buttonsOf(draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a', 'b']), mode, chapter: 'Alpha' }), 0, 0, 0, [{ id: 'a' }]))) named.add(b[0].split(' ')[0]);
   const handlers = [...named].sort();
-  ok('its buttons name four actions', J(handlers) === J(['askApexMisses', 'goHome', 'restartQuiz', 'retryMissed']), handlers.join(' '));
-  const TABLE = { goHome: 'goHome:()=>goHome(),', retryMissed: 'retryMissed:()=>startQuiz(null,\'missed\'),', askApexMisses: 'askApexMisses:()=>askApexMisses(),',
+  ok('its buttons name five actions', J(handlers) === J(['askApexMisses', 'goHome', 'restartQuiz', 'retryMissed', 'retrySession']), handlers.join(' '));
+  const TABLE = { goHome: 'goHome:()=>goHome(),', retryMissed: 'retryMissed:()=>startQuiz(null,\'missed\'),', askApexMisses: 'askApexMisses:()=>askApexMisses(),', retrySession: 'retrySession:()=>retrySession(),',
     restartQuiz: 'restartQuiz:el=>startQuiz(el.dataset.scope===\'chapter\'?S.chapter:null,el.dataset.mode),' };
   const table = (page.match(/const ACTIONS=\{([\s\S]*?)\n\};/) || [])[1] || '';
-  ok('each is in the page\'s ACTIONS table once, over the page\'s goHome(), startQuiz() and askApexMisses(), each declared once, and the listener is installed',
-     handlers.length === 4 && handlers.every(n => table.split(TABLE[n]).length === 2) && ['goHome', 'startQuiz', 'askApexMisses'].every(n => count('function ' + n + '(') === 1) && count('Actions.install(document,ACTIONS);') === 1,
+  ok('each is in the page\'s ACTIONS table once, over the page\'s goHome(), startQuiz(), retrySession() and askApexMisses(), each declared once, and the listener is installed',
+     handlers.length === 5 && handlers.every(n => table.split(TABLE[n]).length === 2) && ['goHome', 'startQuiz', 'retrySession', 'askApexMisses'].every(n => count('function ' + n + '(') === 1) && count('Actions.install(document,ACTIONS);') === 1,
      handlers.map(n => n + ':' + (table.split(TABLE[n] || '\u0000').length - 1)).join(' ') + ' · ' + ['goHome', 'startQuiz', 'askApexMisses'].map(n => n + ':' + count('function ' + n + '(')).join(' '));
 
   /* A tap, as the page takes it: the real src/core/actions.js on a stand-in document, the page's own ACTIONS table over
@@ -268,16 +273,16 @@ head('the page hands over its own state and helpers');
   const calls = [];
   const tctx = { calls, S: { chapter: 'Beta' } }; tctx.window = tctx; vm.createContext(tctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'actions.js'), 'utf8')
-    + '\nfunction goHome(){ calls.push("goHome"); }\nfunction startQuiz(ch, mode){ calls.push("startQuiz " + JSON.stringify(ch) + " " + mode); }\nfunction askApexMisses(){ calls.push("askApexMisses"); }\n'
+    + '\nfunction goHome(){ calls.push("goHome"); }\nfunction startQuiz(ch, mode){ calls.push("startQuiz " + JSON.stringify(ch) + " " + mode); }\nfunction askApexMisses(){ calls.push("askApexMisses"); }\nfunction retrySession(){ calls.push("retrySession"); }\n'
     + 'function setLab(){} function memForget(){} function memForgetAll(){}\n'
     + (page.match(/const ACTIONS=\{[\s\S]*?\n\};/) || ['const ACTIONS={};'])[0].replace(/^const /, 'var ') + '\nvar listeners=[]; var doc={ addEventListener:(t,f)=>listeners.push([t,f]), removeEventListener(){}, contains:()=>true };\nActions.install(doc,ACTIONS);', tctx);
   const tap = html => { calls.length = 0; for (const m of html.matchAll(/<button\b([^>]*)>/g)) {
     const at = Object.fromEntries([...m[1].matchAll(/([a-z-]+)="([^"]*)"/g)].map(x => [x[1], x[2]])); if (!('data-action' in at)) continue;
     const el = { nodeType: 1, getAttribute: k => (k in at ? at[k] : null), dataset: { scope: at['data-scope'], mode: at['data-mode'] }, closest: sel => (sel === '[data-action]' ? el : null) };
     tctx.listeners.filter(l => l[0] === 'click').forEach(l => l[1]({ target: el })); } return calls.slice(); };
-  const missedTaps = tap(draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a']), mode: 'all', chapter: 'Alpha' })));
-  ok('tapped through the real Actions and the page\'s table: Retry Missed starts the missed, Explain asks Apex, Back goes home, and Restart starts the chapter as it stands when tapped',
-     J(missedTaps) === J(['startQuiz null missed', 'askApexMisses', 'goHome', 'startQuiz "Beta" all']), J(missedTaps));
+  const missedTaps = tap(draw(state({ quizTotal: 4, quizCorrect: 1, missed: new Set(['a', 'b']), mode: 'all', chapter: 'Alpha' }), 0, 0, 0, [{ id: 'a' }]));
+  ok('tapped through the real Actions and the page\'s table: the session\'s misses are retried, Retry All Missed starts the missed, Explain asks Apex, Back goes home, and Restart starts the chapter as it stands when tapped',
+     J(missedTaps) === J(['retrySession', 'startQuiz null missed', 'askApexMisses', 'goHome', 'startQuiz "Beta" all']), J(missedTaps));
   const dueTaps = tap(draw(state({ quizTotal: 4, quizCorrect: 4, mode: 'due', chapter: 'Alpha' })));
   ok('and a review of what is due starts again with no chapter', J(dueTaps) === J(['goHome', 'startQuiz null due']), J(dueTaps));
 

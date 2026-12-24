@@ -622,8 +622,12 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     return page.evaluate(() => new Promise(res => {
       document.querySelector('#gnav [data-go="brain"]').click();
       requestAnimationFrame(() => { const ind = document.querySelector('#gnav .gnav-ind'), btn = document.querySelector('#gnav [data-go="brain"]');
+        /* Where the slide starts, not where it has got to: on a busy runner this frame came late, and it had arrived. */
+        const slides = ind.getAnimations(), moving = slides.map(a => a.transitionProperty || a.animationName || 'animation'), at = slides.find(a => a.transitionProperty === 'transform');
+        if (at) { at.pause(); at.currentTime = 0; }
         const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(ind).transform), x = m ? +m[1].split(',')[4] : null;
-        res({ moving: ind.getAnimations().map(a => a.transitionProperty || a.animationName || 'animation'), x: x === null ? null : Math.round(x), to: btn.offsetLeft }); });
+        if (at) at.finish();
+        res({ moving, x: x === null ? null : Math.round(x), to: btn.offsetLeft }); });
     }));
   };
   const moved = await slide();
