@@ -19,7 +19,7 @@
 
 /* ── the diagnoses, and the views: rows of names, one chosen ── */
 .echo-list,.echo-views{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
-.echo-pick,.echo-key{font:inherit;font-size:14px;font-weight:600;line-height:1.25;min-height:44px;min-width:44px;box-sizing:border-box;padding:8px 14px;
+.echo-pick,.echo-key{font:inherit;font-size:var(--t-meta);font-weight:600;line-height:1.25;min-height:44px;min-width:44px;box-sizing:border-box;padding:8px 14px;
   cursor:pointer;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:12px;
   touch-action:manipulation;transition:background-color .18s,color .18s,border-color .18s,transform .18s var(--glide)}
 .echo-pick{border-radius:999px}
@@ -86,15 +86,16 @@
 .echo-probe{fill:var(--teal-ink);transition:transform .6s var(--glide)}
 .echo-slice{stroke:var(--teal-ink);stroke-width:1.2;stroke-dasharray:3 3}
 .echo-view>b{display:block;margin:0 0 8px}
-.echo-view dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:14px;line-height:1.5}
+.echo-view dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:var(--t-meta);line-height:1.5}
 .echo-view dt{color:var(--muted)}
 .echo-view dd{margin:0}
 
 .echo-measured{margin-top:24px}
-.echo-measures{display:block;width:100%;overflow-x:auto;border-collapse:collapse;font-size:14px}
+.echo-measures{display:block;width:100%;overflow-x:auto;border-collapse:collapse;font-size:var(--t-meta)}
 .echo-measures th,.echo-measures td{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--border)}
 .echo-measures th{font-size:var(--t-meta);font-weight:600;color:var(--muted)}
 .echo-note{margin:2px 0 0;color:var(--muted);font-size:var(--t-meta);line-height:1.5}
+.echo-out>.echo-note{margin-top:10px}
 .echo-sex,.echo-ref{color:var(--muted);font-size:var(--t-meta)}
 
 /* An iPad on its side: the picture in one column, what is read of it in the other. */
@@ -118,7 +119,7 @@
 .echo-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .echo-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:baseline;padding:8px 12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
 .echo-label{grid-column:1/-1;font-size:var(--t-meta);font-weight:600}
-.echo-field input{grid-column:1;min-width:0;width:100%;min-height:44px;box-sizing:border-box;padding:0;font:600 18px/1.2 var(--font-mono);color:var(--text);background:transparent;border:0;border-bottom:1px solid var(--border3);border-radius:0}
+.echo-field input{grid-column:1;min-width:0;width:100%;min-height:44px;box-sizing:border-box;padding:0;font:600 var(--t-lead)/1.2 var(--font-mono);color:var(--text);background:transparent;border:0;border-bottom:1px solid var(--border3);border-radius:0}
 .echo-units{grid-column:2}
 .echo-units,.echo-where{color:var(--muted);font-size:var(--t-meta)}
 .echo-where{grid-column:1/-1}
@@ -126,8 +127,8 @@
 .echo-results{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .echo-res{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
 .echo-res.has-hole{grid-template-columns:48px minmax(0,1fr) auto}
-.echo-name{font-size:14px;font-weight:600;line-height:1.35}
-.echo-value{font-family:var(--font-mono);font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.echo-name{font-size:var(--t-meta);font-weight:600;line-height:1.35}
+.echo-value{font-family:var(--font-mono);font-size:var(--t-lead);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .echo-hole{width:48px;height:48px}
 .echo-tract{fill:none;stroke:var(--border3);stroke-width:1.5;stroke-dasharray:3 3}
 .echo-opening{fill:var(--teal-ink)}
@@ -145,11 +146,11 @@
 .echo-foot{grid-column:1/-1;line-height:1.5}
 .echo-grade{font-weight:700;text-transform:capitalize}
 .echo-empty,.echo-missing{color:var(--muted)}
-.echo-missing{margin-top:16px;font-size:14px}
+.echo-missing{margin-top:16px;font-size:var(--t-meta)}
 .echo-missing summary{cursor:pointer;min-height:44px;line-height:44px}
 .echo-missing li{margin:4px 0;line-height:1.5}
 .echo-warning{padding:12px 14px;border:1px solid var(--amber-b);border-radius:12px;background:var(--amber-bg);color:var(--amber-ink);line-height:1.5}
-.echo-cautions{margin:18px 0 0;padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:var(--card);font-size:14px}
+.echo-cautions{margin:18px 0 0;padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:var(--card);font-size:var(--t-meta)}
 .echo-cautions p{margin:8px 0 0;line-height:1.6}
 @media(max-width:699px){.echo-calc{grid-template-columns:minmax(0,1fr)}}
 
@@ -159,7 +160,7 @@
 .echo-image-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;margin-top:12px}
 .echo-image-grid figure{margin:0;min-width:0}
 .echo-image-grid figure>.echo-key{width:100%;margin-top:10px}
-.echo-image-grid figcaption{padding:12px 0;line-height:1.6;font-size:14px}
+.echo-image-grid figcaption{padding:12px 0;line-height:1.6;font-size:var(--t-meta)}
 .echo-image-grid figcaption p{margin:6px 0}
 .echo-image-grid a,.echo-guidance a{color:var(--teal-ink);text-decoration:underline}
 .echo-teaching-image{display:block;width:100%;height:auto;aspect-ratio:1.5;object-fit:contain;background:var(--echo-image-bg);border-radius:12px}
@@ -190,7 +191,7 @@
 /* On a phone: a mark for the play button's word, which is still read out, and the table a list, each measurement with its lines under it. */
 @media(max-width:599px){
   .echo-tabs{gap:6px}
-  .echo-tab{flex:1 1 auto;padding:8px 10px;font-size:15px}
+  .echo-tab{flex:1 1 auto;padding:8px 8px}
   .echo-play{min-width:44px;padding:8px 12px}
   .echo-play span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
   .echo-play .icon{margin-right:0}
