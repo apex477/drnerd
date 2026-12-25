@@ -2,17 +2,19 @@
 /*
  * Real-content layout check, numbers only.
  *
- *   node scripts/private-layout-check.js [build/systole.html] [--pearls 60] [--engine webkit]
+ *   node scripts/private-layout-check.js [build/systole.html] [--pearls 60] [--engine chromium]   (WebKit, unless told)
  *
  * Public CI draws the app around an invented bank (scripts/synthetic-export.js),
  * whose notes are shaped like the owner's but are not them. This is the check
  * that runs on the owner's own build, before a deploy, where the licensed notes
- * are: it walks the first N pearls at six iPad windows and says whether Home,
- * Brain or Labs scrolls, and how the pearl headings were found.
+ * are: it walks the first N pearls at six iPad windows and says whether Home or
+ * Labs scrolls, whether Brain's overview fits the window (its Progress is below
+ * it, and that page scrolls to it: verify-homepager holds both), whether Another
+ * pearl gives one that is cut, and how the pearl headings were found.
  *
  * It prints counts and pixels, never a word of a note or a question (AGENTS.md:
  * suite output can quote licensed text; this is written so it cannot). Exit 1
- * when any window scrolls, so a deploy script can stop on it.
+ * when any of that is wrong, naming the window, so a deploy script can stop on it.
  */
 'use strict';
 const path = require('path');
@@ -29,7 +31,7 @@ const SIZES = [[834, 1100], [1194, 770], [1024, 1260], [1366, 950], [744, 1000],
 (async () => {
   const pw = require('playwright');
   const browser = await pw[ENGINE].launch();
-  let worst = 0;
+  const wrong = [];
   for (const [w, h] of SIZES) {
     const page = await browser.newPage({ viewport: { width: w, height: h } });
     await page.goto(pathToFileURL(file).href, { waitUntil: 'load', timeout: 300000 });
@@ -56,26 +58,29 @@ const SIZES = [[834, 1100], [1194, 770], [1024, 1260], [1366, 950], [744, 1000],
         if (wrap && wrap.firstElementChild && wrap.firstElementChild.offsetHeight > wrap.clientHeight + 1) cut++;
         if (document.getElementById('pearlFig')) { figs++; if (card.classList.contains('pearl-figthumb')) thumbs++; }
       }
-      /* What Home shows: it passes over a pearl of its own choosing that does not fit (pearlPicked), so the walk above,
-         which forces each pearl, counts the ones too long for this window, and this, Home choosing for itself, counts
-         what a reader could be shown cut. */
+      /* The walk above forces each pearl, so it counts the ones too long for this window. This is what a reader is given,
+         asking for another: one that does not fit is passed over (pearlNext in src/app/home.js), so a pearl cut here is one
+         a reader is shown cut. */
       let shownCut = 0;
       const nap = () => new Promise(res => setTimeout(res, 120));
       for (let k = 0; k < 30; k++) {
-        pearlNext();
-        for (let w = 0; w < 30 && pearlSkips > 0 && pearlCurrent === pearlPicked; w++) await nap();
-        await nap();
+        pearlNext(); await nap();
         const wrap = document.getElementById('pearlBody');
-        const over = () => { const w = document.getElementById('pearlBody'); return !!(w && w.firstElementChild && w.firstElementChild.offsetHeight > w.clientHeight + 1); };
-        /* Read once Home has settled: a pearl being passed over is cut for the frame before it is replaced. */
-        if (over()) { for (let w = 0; w < 20 && (pearlSkips > 0 || over()); w++) await nap(); }
-        if (wrap && over()) shownCut++;
+        if (wrap && wrap.firstElementChild && wrap.firstElementChild.offsetHeight > wrap.clientHeight + 1) shownCut++;
       }
-      const pages = [1, 2].map(i => { const pg = document.getElementById('homePage' + i); return pg ? pg.scrollHeight - pg.clientHeight : -1; });
-      return { pearls: all.length, tried, scrolled, worstPx: px, brain: pages[0], labs: pages[1], cut, figs, thumbs, shownCut };
+      /* Each page as it is when it is the one shown. Brain's overview ends with its last chapter. */
+      const page = async i => { homeGo(i, false); await nap(); await nap(); return document.getElementById('homePage' + i); };
+      const b = await page(1), last = b.querySelector('.brain-ch:last-child');
+      const brain = last ? Math.max(0, Math.round(last.getBoundingClientRect().bottom - b.getBoundingClientRect().top + b.scrollTop - b.clientHeight)) : -1;
+      const l = await page(2);
+      return { pearls: all.length, tried, scrolled, worstPx: px, brain, labs: l.scrollHeight - l.clientHeight, cut, figs, thumbs, shownCut };
     }, PEARLS);
-    worst = Math.max(worst, r.worstPx, r.brain, r.labs, r.shownCut);
-    console.log(`${w}x${h}  home: ${r.scrolled}/${r.tried} pearls scroll, worst ${r.worstPx}px  brain: ${r.brain}px  labs: ${r.labs}px` +
+    const at = `${w}x${h}`;
+    if (r.worstPx > 0) wrong.push(`${at}: Home scrolls by ${r.worstPx}px`);
+    if (r.brain !== 0) wrong.push(r.brain < 0 ? `${at}: Brain has no overview` : `${at}: Brain's overview is ${r.brain}px too tall`);
+    if (r.labs > 0) wrong.push(`${at}: Labs scrolls by ${r.labs}px`);
+    if (r.shownCut > 0) wrong.push(`${at}: Another pearl gave ${r.shownCut} of 30 cut`);
+    console.log(`${at}  home: ${r.scrolled}/${r.tried} pearls scroll, worst ${r.worstPx}px  brain's overview: ${r.brain}px over  labs: ${r.labs}px` +
       `  too long for this window: ${r.cut}  shown cut: ${r.shownCut}/30  figures as thumbnails: ${r.thumbs}/${r.figs}`);
     await page.close();
   }
@@ -100,6 +105,7 @@ const SIZES = [[834, 1100], [1194, 770], [1024, 1260], [1366, 950], [744, 1000],
   console.log('step names: ' + Object.entries(h.labels).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', '));
   console.log(`headings: ${h.pearls} pearls, ${h.fromPassage} named from the passage, ${h.fallback} "From your notes", ${h.fragment} fragments, ${h.citeLeft} with a reference number left, ${h.stepOpensWithOr} with a step opening "or"`);
   await browser.close();
-  console.log(worst > 0 ? `FAIL  something scrolls or is cut (worst ${worst})` : 'PASS  nothing scrolls at any window, and no pearl is cut inside its card');
-  process.exit(worst > 0 || h.fragment > 0 ? 1 : 0);
+  if (h.fragment > 0) wrong.push(`${h.fragment} pearl headings are fragments`);
+  console.log(wrong.length ? 'FAIL  ' + wrong.join('; ') : 'PASS  Home and Labs do not scroll at any window, Brain\'s overview fits, and no pearl a reader is given is cut');
+  process.exit(wrong.length ? 1 : 0);
 })().catch(e => { console.error(e.message.split('\n')[0]); process.exit(2); });

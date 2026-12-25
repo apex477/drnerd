@@ -678,16 +678,19 @@ Public CI draws the app around invented notes shaped like the owner's
 machine, with the export built, one more gate runs on the real thing:
 
 ```sh
-node scripts/private-layout-check.js build/systole.html [--pearls N] [--engine webkit]
+node scripts/private-layout-check.js build/systole.html [--pearls N] [--engine chromium]
 ```
 
-It walks the first pearls at a set of iPad windows, portrait and landscape, and
-reports, per window, how many pearls make Home scroll and by how much,
-whether Brain or Labs scroll, how many pearls are cut inside their card, and
-how many figures folded to a thumbnail; then how the pearl headings were found
-and how often each step name (Mechanism, Cause, Key number…) was given. It
-prints counts and pixels only, never a word of a note, and exits 1 when
-anything scrolls, a pearl is cut inside its card, or a comma-fragment heading
+It runs in WebKit unless `--engine` says otherwise. It walks the first pearls at
+a set of iPad windows, portrait and landscape, and reports, per window, how many
+pearls make Home scroll and by how much, whether Brain's overview fits (its
+Progress is below that, and the page scrolls to it), whether Labs scrolls, how
+many pearls are too long for the window, how many of those Another pearl still
+gives, and how many figures folded to a thumbnail; then how the pearl headings
+were found and how often each step name (Mechanism, Cause, Key number…) was
+given. It prints counts and pixels only, never a word of a note. It exits 1, and
+names each window and what is wrong there, when Home or Labs scrolls, Brain's
+overview is too tall, Another pearl gives a cut one, or a comma-fragment heading
 survives.
 
 ### When a screen overflows
