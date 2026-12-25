@@ -376,6 +376,24 @@ head('no wait passes its options where the argument goes');
   try { await R.booted(blank, { timeout: 700 }); } catch (e) { bootMsg = e.message; }
   ok('a page with no app never satisfies booted()', bootMsg !== '', bootMsg.slice(0, 60));
 
+  head('launch() in the last hour of the day: the page and Node are on one date, with hours of it left');
+  /* In a process of its own, since launch() moves the whole process. It is put where it is after eleven at night now, whenever this
+     runs, and its browser is told another zone, as one on Windows would be on that machine's own. */
+  const LATE = `const { launch } = require(${JSON.stringify(path.join(__dirname, '_engine.js'))});
+    const now = () => { const d = new Date(); return { day: [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-'), hour: d.getHours() }; };
+    (async () => {
+      const utc = new Date().getUTCHours(), east = 23 - utc > 14 ? -1 - utc : 23 - utc;
+      process.env.TZ = 'Etc/GMT' + (east ? (east > 0 ? '-' : '+') + Math.abs(east) : '');
+      const began = now(), browser = await launch({ env: { ...process.env, TZ: 'Asia/Tokyo' } });
+      const page = await (await browser.newContext()).newPage(), own = await (await browser.newContext({ timezoneId: 'Asia/Karachi' })).newPage();
+      const seen = { began, node: now(), page: await page.evaluate(now), own: await own.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone) };
+      await browser.close(); console.log(JSON.stringify(seen));
+    })();`;
+  const late = JSON.parse(require('child_process').execFileSync(process.execPath, ['-e', LATE], { encoding: 'utf8' }).trim().split('\n').pop());
+  ok('it was the last hour (precondition)', late.began.hour === 23, JSON.stringify(late.began));
+  ok('both are on the date it began on, at the same hour, and midnight is an hour off or more', late.node.day === late.began.day && late.page.day === late.began.day && late.node.hour === late.page.hour && late.page.hour <= 22, JSON.stringify([late.node, late.page]));
+  ok('and a context its suite gave a zone has that one', late.own === 'Asia/Karachi', late.own);
+
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

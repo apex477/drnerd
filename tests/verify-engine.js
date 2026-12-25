@@ -1011,6 +1011,22 @@ head('one WebKit page error is engine noise, and only that one');
   ok('and counts it on Chromium, and counts every other error on WebKit', cr.errors.length === 1 && ot.errors.length === 1, JSON.stringify({ cr: cr.errors, ot: ot.errors }));
 }
 
+head('a day does not end under a suite: in its last hour a suite is run further west');
+{
+  /* Every zone there is, by the quarter of an hour, at every five minutes of a day. The one furthest west, twelve hours behind, has
+     nowhere to go, and nobody living in it. */
+  const { westward } = require('./_engine.js'), clocks = {}, wrong = []; let late = 0, early = 0;
+  const there = (t, zone) => { const f = clocks[zone] || (clocks[zone] = new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' })), p = {}; f.formatToParts(t).forEach(x => { p[x.type] = x.value; }); return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour }; };
+  for (let east = -11 * 60; east <= 14 * 60; east += 15) for (let m = 0; m < 24 * 60; m += 5) {
+    const t = Date.UTC(2026, 11, 24, 0, m), here = new Date(t + east * 60000), date = here.toISOString().slice(0, 10), hour = here.getUTCHours();
+    const zone = westward({ getHours: () => hour, getTimezoneOffset: () => -east });
+    if (hour < 23) { early++; if (zone !== null) wrong.push(`${hour} o'clock moved to ${zone}`); continue; }
+    late++; let now; try { now = there(t, zone); } catch (e) { now = { date: String(e.message) }; }
+    if (now.date !== date || !(now.hour <= 22)) wrong.push(`${date} at ${hour}, ${east / 60} hours east, is ${now.date} at ${now.hour} in ${zone}`);
+  }
+  ok('from every zone it goes to one that has the same date and an hour or more of it left, and before the last hour it stays', late > 1000 && early > 20000 && wrong.length === 0, wrong.slice(0, 2).join('; ') || `${late} moved, ${early} left alone`);
+}
+
 head('clipboard permissions are asked for by engine, never by a Chromium-only name');
 {
   ok('chromium is granted read and write', JSON.stringify(E.clipboardPermissions('chromium')) === '["clipboard-read","clipboard-write"]');
