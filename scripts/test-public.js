@@ -278,7 +278,7 @@ function run(opts) {
   const measured = ran.length - splitNames.filter(n => ran.includes(n)).length;
   log('');
   const kept = cache && cache.notRemembered ? cache.notRemembered.filter(x => x.why !== 'it did not pass') : [];
-  if (failed.length) log(`  ${failed.length} of ${ran.length} suites failed: ${failed.join(', ')}` + (reused.length ? `  (${reused.length} others were REUSED, not measured now)` : ''));
+  if (failed.length) log(`  ${failed.length} of ${ran.length} suites failed: ${failed.join(', ')}` + (reused.length ? `  (${reused.length} others were REUSED, not measured now)` : '') + (notRun.length ? `. ${notRun.length} browser suites NOT run: ${notRun.join(', ')}` : ''));
   else if (notRun.length) log(`  ${ran.length} pure suites passed. ${notRun.length} browser suites NOT run: ${notRun.join(', ')}`);
   else if (reused.length)
     log(`  all ${measured + reused.length} no-export suites passed: ${measured} measured now, ${reused.length} REUSED from earlier passes whose inputs are identical` +

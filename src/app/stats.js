@@ -94,7 +94,7 @@
      confirmBackup(env)   with a backup written and not confirmed, takes its reviews off the count since the last
                           backup, keeps its time as the last backup's, saves, forgets it, draws and says so
      reset(env)           asks, then clears the scores, the practice counts, the missed list, the schedule, the streak, the days,
-                          where each quiz was left and the mock blocks, saves and goes home
+                          the exam date, the question of the day, where each quiz was left and the mock blocks, saves and goes home
      go(env)              the screen shown, drawn, and put at its top
    env is what they use of the page, each asked when it is used (STATS_ENV): state() its S; render(), top(),
    save(), toast(m) and home() its render(), toTop(), save(), toast() and goHome(); pending() and setPending(v)
@@ -420,13 +420,13 @@ function confirmBackup(env){
   env.render();env.toast('Saved backup confirmed. Keep the file somewhere safe.');
 }
 function reset(env){
-  if(!confirm('Reset all scores, the missed-question list, and your spaced-repetition schedule?'))return;
+  if(!confirm('Reset all scores, the missed-question list, your spaced-repetition schedule, the exam date, and the question of the day?'))return;
   const S=env.state();
   S.chStats={};S.missed=new Set();S.missedRight={};S.sessionCorrect=0;S.sessionTotal=0;
   env.unsummarise();
   S.quizCorrect=0;S.quizTotal=0;S.srs={};S.practice={};S.reviewStreak=0;S.lastReviewDay=null;S.daily={};
-  S.resume={};S.resumed=false;
-  S.mocks=[];S.mockLast=null;S.mock=null;env.clearMock();
+  S.resume={};S.resumed=false;S.examDate=null;
+  S.mocks=[];S.mockLast=null;S.mock=null;env.clearMock();env.clearDaily();
   env.save();env.home();
 }
 function go(env){ env.state().screen='stats'; env.render(); env.top(); }
@@ -635,15 +635,15 @@ async function exportBackup(encrypted, trigger, doc, env){
     env.flushLog();
     env.flushInk();
     const {assets,missing}=await env.refAssets().backup(B.refs.map(r=>r.body));
-    const chat=env.load('accsap12.chat',{}),stats=env.usable(env.load('accsap12.v2',{}));
+    const chat=env.load('accsap12.chat',{}),stats=env.usable(env.load('accsap12.v2',{})),daily=env.load('accsap12.dailyq',null);
     const state=env.state();
     const stale=(root.Store&&root.Store.logConflict&&root.Store.logConflict())||['sessionTotal','sessionCorrect','sinceBackup','lastBackup'].some(k=>
-      (state[k]||0)!==(stats[k]||0));
+      (state[k]||0)!==(stats[k]||0))||(state.examDate||null)!==(stats.examDate||null);
     const bank=env.bankSession?root.BankSeal.evidence(env.bankSession()):{};
     const text=JSON.stringify({v:6,bankSeal:bank.bankSeal,bankAnchor:bank.bankAnchor,ink:B.ink,notes:B.notes,assets,
       refs:B.refs,
       log:B.log,
-      chat,stats,
+      chat,stats,daily,
       mem:env.memory().all()});
     const prepared={at:env.now(),reviews:env.state().sinceBackup||0};
     const output=encrypted?JSON.stringify(await env.crypto().encrypt(text,passphrase)):text;
@@ -728,6 +728,7 @@ async function restoreRecords(d,progress,env){
     if(d.notes)managed(env.noteKey(),d.notes,B.notes);
     if(Array.isArray(d.log))managed(env.logKey(),d.log,B.log);
     if(d.chat)managed('accsap12.chat',d.chat,B.chats);
+    if(d.daily)local('accsap12.dailyq',d.daily);
     if(!await flush())throw new Error('Flush failed');
     if(images){
       const assets=env.refAssets();

@@ -120,7 +120,7 @@ const KNOWN_DIALOGS = [
   ['src/app/memory.js', 'confirm', 'Delete this memory? Apex will stop knowing it.'],
   ['src/app/memory.js', 'confirm', 'Forget everything Apex knows about you? This cannot be undone.'],
   ['src/app/refs.js', 'confirm', 'Delete this reference note?'],
-  ['src/app/stats.js', 'confirm', 'Reset all scores, the missed-question list, and your spaced-repetition schedule?'],
+  ['src/app/stats.js', 'confirm', 'Reset all scores, the missed-question list, your spaced-repetition schedule, the exam date, and the question of the day?'],
   ['src/lab/ui.js', 'confirm', 'Forget everything the Practice Lab has recorded about you?'],
 ];
 /* FIVE, NOT FOUR, and not because a fifth arrived by habit. Until the patch

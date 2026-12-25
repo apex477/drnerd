@@ -38,7 +38,9 @@ function render(t, e, refImgSrc, refImgSize) {
      a caption's own `**bold**` or `*em*` is not double-processed once the
      caption is re-inserted whole into the <figcaption>. */
   s=s.replace(/!\[([^\]]*)\]\(refimg:\/\/([^)\s]+)\)/g,(m,cap,key)=>{
-    const src=refImgSrc(key);
+    const raw=refImgSrc(key);
+    /* A figure is a data:image, a blob, or a path on this site. Any other scheme is not drawn. */
+    const src=typeof raw==='string'&&/^(?:data:image\/(?:png|jpeg|jpg|gif|webp|avif|svg\+xml);|blob:|\/?(?:content|assets)\/)/i.test(raw)?raw:'';
     if(!src) return '';
     /* The figure's own size, so the browser keeps its room before it has decoded it. Whole numbers only: they are
        written into the attributes as they are. */
@@ -46,7 +48,7 @@ function render(t, e, refImgSrc, refImgSize) {
     const dim=z&&Number.isInteger(z.w)&&Number.isInteger(z.h)&&z.w>0&&z.h>0?` width="${z.w}" height="${z.h}"`:'';
       /* The caption is the image's alt and is shown under it: the shown copy is hidden from a screen reader, which read it twice. */
   return `<div class="ref-fig" data-action="openFigureFrom" role="button" tabindex="0"
-      title="Open this figure full size"><img src="${src}" alt="${cap}"${dim} loading="lazy"><div class="ref-figcap" aria-hidden="true">${cap}</div></div>`;
+      title="Open this figure full size"><img src="${e(src)}" alt="${cap}"${dim} loading="lazy"><div class="ref-figcap" aria-hidden="true">${cap}</div></div>`;
   });
   /* Headings before inline marks, so a ## line never becomes a paragraph. */
   s=s.replace(/^####\s+(.+)$/gm,'<h4>$1</h4>');

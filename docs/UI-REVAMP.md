@@ -1,6 +1,7 @@
 # Systole UI revamp: glass Study Tools, a glass nav capsule, one design language
 
 > Approved plan, November 2026. File and line references are to commit `16911e7` and will drift; re-read the code before acting on one.
+> `verify-contrast` was removed in #603. The shell budget is 360 KiB.
 > Each task names the model and effort to run it with (see "How to run a task").
 
 **In short**

@@ -500,13 +500,10 @@ fails if this sentence, the README or the CI header disagrees with it. They used
 and they drifted: the CI header claimed both "the other 1052" and "those 1210
 checks" for the same quantity.
 
-The totals exclude suites named in `RETIRED_RECORD` while their historical
-measurements remain in the record. Memorizer moved to its own repository
-(drfahadkhan477-lab/Memorizer, copied from this one at `396a465`), and its
-suites, with `reader-assets-pure` and `study-file-check`, are named there until
-the next green run rewrites the record without them. Until then the record
-also keeps its two-half shape (Systole's and the Memorizer's provenance);
-that write drops it. The history below is of the two-half record.
+`RETIRED_RECORD` is empty. Memorizer moved to its own repository
+(drfahadkhan477-lab/Memorizer, copied from this one at `396a465`), and a later
+green run rewrote the record without Memorizer's suites. The history below is
+of the two-half record that rewrite replaced.
 
 The qualifying Memorizer run at `9bcb827`
 removed the three retired Claude suites and refreshed Memorizer's counts.

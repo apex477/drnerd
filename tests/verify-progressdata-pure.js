@@ -73,6 +73,7 @@ head('a record the app wrote restores to the state the app keeps');
   ok('and a day for a question no longer missed left out, not refused: an older copy of the app carries the map unread', show(stale.missedRight) === show({ q2: '2026-03-07' }), show(stale.missedRight));
   ok('the exam history kept', Array.isArray(s.mocks) && s.mocks.length === 1 && s.mocks[0].correct === 1, show(s.mocks));
   const bare = restore({}).state || {};
+  ok('a day the calendar does not have is not a day', ctx.FSRS.isoToLocalDate('2026-02-31') === null && ctx.FSRS.isoToLocalDate('2026-02-28') !== null);
   ok('an empty record restores to the defaults', show(bare.chStats) === '{}' && bare.sessionCorrect === 0 && bare.theme === 'auto' && bare.homeLayout === 'signal'
      && bare.lastReviewDay === null && bare.examDate === null && bare.focusMode === false && bare.missed instanceof CSet && bare.missed.size === 0 && show(bare.missedRight) === '{}', show(bare));
 }

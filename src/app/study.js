@@ -69,8 +69,8 @@
    of runsState()'s three fields, because three browser suites say those names from inside the page.
      runsState()           { key, runs, shown }: what the runs were last worked out for ('' for never), those runs, and
                            the runs the screen last drew, which run() reads through STUDY_STATE
-     runsNow(st, env)      the topic runs: worked out again only when the bank's size, the count missed or the count due
-                           differs from st.key, as TopicRun.runs over the questions not marked bad, what was missed and
+     runsNow(st, env)      the topic runs: worked out again only when the bank, the questions missed or the questions due
+                           differ from st.key, as TopicRun.runs over the questions not marked bad, what was missed and
                            what is due, four to a run and three runs at most; a TopicRun that throws gives no runs, not a
                            broken screen. Kept in st.runs and returned
      build(env)            the runs worked out first, through env.runsNow() (the page's topicRunsNow(), which a suite may
@@ -266,7 +266,7 @@ function runsState(){ return { key:'', runs:[], shown:[] }; }
 function runsNow(st,env){
   const dueIds=new Set(env.due().map(q=>q.id));
   const POOL=env.pool(), S=env.state();
-  const key=POOL.length+'|'+S.missed.size+'|'+dueIds.size;
+  const key=POOL.map(q=>q.id).join(',')+'|'+[...S.missed].sort().join(',')+'|'+[...dueIds].sort().join(',');
   if(key!==st.key){
     st.key=key;
     try{ st.runs=env.topicRun().runs({pool:POOL.filter(q=>!q.bad),missed:S.missed,due:dueIds,size:4,max:3}); }

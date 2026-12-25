@@ -41,8 +41,8 @@ const fs = require('fs');
    .gitignore is here because the two suites that read it — verify-engine.js
    ("the transcript is gitignored") and verify-leakguard.js — are both in the
    logic job, which has no `needs: changes` and so runs whatever this decides.
-   Changing it was therefore starting the public-browser matrix in three
-   engines, the synthetic job and the split build to measure nothing they can see. No
+   Changing it was therefore starting the public-browser jobs in Chromium and
+   WebKit, the synthetic job and the split build to measure nothing they can see. No
    browser suite reads it; checked by grepping tests/ for the name, as the
    lists above were. The other root dotfiles are NOT here: .node-version picks
    the runtime for every job, and .gitattributes can change what a checkout
