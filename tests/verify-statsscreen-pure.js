@@ -1089,7 +1089,7 @@ const figures = (async () => {
     const c2 = { calls2 }; vm.createContext(c2);
     const names = ['requestBackupPassphrase', 'storeReadyOrNull', 'toast', 'render', 'flushLog', 'flushInk', 'loadJSON', 'usableStats', 'validateAnnotationBackup', 'saveInkNow', 'saveJSON', 'invalidateIndex', 'applyTheme', 'todayISO', 'setTimeout', 'setInert', 'progressFromBackup'];
     vm.runInContext(names.map(n => `function ${n}(){ calls2.push('${n} ' + JSON.stringify([].slice.call(arguments))); return '${n}'; }`).join('\n')
-      + `\nvar backupBusy=false, pendingBackupSave=null, INK='I', NOTES='N', REF='R', LOG='L', CHATS='C', FOREIGN='F', S={s:1}, RefAssets='RA', Memory='ME', Store='ST', BackupCrypto='BC',
+      + `\nvar backupBusy=false, backupRestoring=false, pendingBackupSave=null, INK='I', NOTES='N', REF='R', LOG='L', CHATS='C', FOREIGN='F', S={s:1}, RefAssets='RA', Memory='ME', Store='ST', BackupCrypto='BC',
         NOTE_KEY='NK', LOG_KEY='LK', SCHEMA_KEYS=['k'], STORE_WAIT_MS=15000, URL='U', document='DOC', NoteReviews='NR', FSRS='FS'; function Blob(p,o){ this.p=p; this.o=o; } function FileReader(){ this.fr=1; } var Date={ now:()=>99 };\n` + src2, c2);
     const E = c2.BACKUP_ENV || {}, BS = c2.BACKUP_STATE || {};
     const r = f => { try { return f(); } catch (err) { return 'THREW ' + err.message; } };
@@ -1099,6 +1099,15 @@ const figures = (async () => {
        && r(() => { BS.busy = true; BS.pending = 'P'; BS.ink = 'i'; BS.notes = 'n'; BS.refs = 'r'; BS.log = 'l'; BS.chats = 'c'; BS.foreign = 'f'; return 'ok'; }) === 'ok'
        && [v('backupBusy'), v('pendingBackupSave'), v('INK'), v('NOTES'), v('REF'), v('LOG'), v('CHATS'), v('FOREIGN')].join() === 'true,P,i,n,r,l,c,f',
        [v('backupBusy'), v('pendingBackupSave'), v('INK'), v('NOTES'), v('REF'), v('LOG'), v('CHATS'), v('FOREIGN')].join());
+    ok('and it holds backupRestoring, so save() can see a restore in flight',
+       r(() => BS.restoring) === false && (vm.runInContext('backupRestoring=true', c2), r(() => BS.restoring) === true)
+       && (r(() => { BS.restoring = false; return v('backupRestoring'); }) === false),
+       String(r(() => BS.restoring)));
+    const restoreSrc = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'stats.js'), 'utf8'));
+    const restoreFn = (() => { const a = restoreSrc.indexOf('async function restoreRecords('); return a < 0 ? '' : restoreSrc.slice(a, restoreSrc.indexOf('\nfunction restorePreview', a)); })();
+    ok('restoreRecords holds backupRestoring from the first write until S has been replaced, including an early return',
+       /B\.restoring=true;/.test(restoreFn) && /finally\{\s*B\.restoring=false;\s*\}/.test(restoreFn) && restoreFn.indexOf('B.restoring=true') < restoreFn.indexOf("local('accsap12.v2'"),
+       restoreFn ? restoreFn.slice(0, 80) : 'no restoreRecords');
     ok('and the getters read what the page holds now', (vm.runInContext("INK='I2'; REF='R2'", c2), r(() => BS.ink + BS.refs)) === 'I2R2', r(() => BS.ink + BS.refs));
     const call = (k, ...args) => r(() => E[k](...args));
     const got = [call('passphrase', false, 'T'), call('storeReady'), call('toast', 'm'), call('render'), call('flushLog'), call('flushInk'), call('load', 'k', 'd'), call('usable', 'raw'),

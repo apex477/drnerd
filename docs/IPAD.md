@@ -253,9 +253,11 @@ rather than left to be rediscovered.
      Preview addresses sit behind a different Access application with a
      different tag, so the hosted key refuses requests made from a preview.
 
-   With either one set, the Worker also refuses `content/` (the questions, figures
-   and notes) to a request Access did not sign, so a missing or wrong value shows
-   as a bank that will not load, and a preview address does not serve it.
+   The Worker also refuses `content/` (the questions, figures and notes) to a
+   request Access did not sign, including when these variables are unset, so a
+   missing or wrong value shows as a bank that will not load, and a preview
+   address does not serve it. `APEX_ALLOW_UNAUTHENTICATED` does not open
+   `content/`.
 
    Redeploy once so the running Worker picks them up. Until both are set, the
    hosted key refuses every request and the refusal names the missing variable
@@ -349,7 +351,7 @@ list, or when a default below differs from the Worker's.
 | `ANTHROPIC_API_KEY` | none | The hosted Claude key (a secret). Without it, Claude is not offered. |
 | `ACCESS_TEAM_DOMAIN` | none | The Access team the Worker checks signed tokens against. |
 | `ACCESS_AUD` | none | The Access application's audience tag. |
-| `APEX_ALLOW_UNAUTHENTICATED` | unset | Exactly `yes` serves callers with no Access identity, for `wrangler dev` only. Ignored once `APEX_OWNER_EMAIL` is set. |
+| `APEX_ALLOW_UNAUTHENTICATED` | unset | Exactly `yes` serves Apex callers with no Access identity, for `wrangler dev` only. It does not open `content/`. Ignored once `APEX_OWNER_EMAIL` is set. |
 | `APEX_MODELS` | `gemini-` names | Regular expression of Gemini model IDs the Worker lists and accepts. |
 | `APEX_CLAUDE_MODELS` | `claude-` names | The same for Claude. |
 | `APEX_MAX_OUTPUT` | 4096 | Output tokens one request may ask for, for both providers. |

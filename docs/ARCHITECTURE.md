@@ -292,8 +292,8 @@ alone (`verify-flushguard`, `verify-backup`).
   asked, as `progressdata.js` does.
 - *`PROGRESS_ENV`, what it is handed:* storage (`()=>localStorage`), the `Store`,
   a getter and setter for `FOREIGN` and for `loadedSchemaVersion`,
-  `halted:()=>reloadingForRestore||Store.isRestoring()` (both halves of #600's
-  guard under one key), `SEEN`, `toast`, `warnStorage`, the timer, `applyTheme`
+  `halted:()=>reloadingForRestore||backupRestoring||Store.isRestoring()` (#600's
+  guard, and a backup import in flight), `SEEN`, `toast`, `warnStorage`, the timer, `applyTheme`
   and `notifyThemeRenderers`. Each function is an arrow into the page's name.
 - *`render` and `renderNow` into `src/app/page.js`, as `Page.render(env)` and
   `Page.renderNow(env)`, once part 4b has made `Page`:* handed `RENDER_ENV`, a

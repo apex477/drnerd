@@ -10,8 +10,8 @@
  * What is measured, rather than assumed:
  *   - save() writes the whole record, every field the schema declares and no other, in one setItem made before it
  *     returns, and marks it seen only once it is written; a failed write is said, and not marked seen;
- *   - save() writes nothing while the page restores or waits to reload into restored progress (#600), and the page's
- *     guard stops it for either half alone;
+ *   - save() writes nothing while the page restores a backup, restores the mirror, or waits to reload into restored progress (#600), and the page's
+ *     guard stops it for each half alone;
  *   - a newer copy's fields are carried through a save, under the greater version; without them, this build's own;
  *   - a record read at launch keeps its strangers and its version, says a newer one only after the splash, and a
  *     record that does not parse, or cannot be read, is read as nothing;
@@ -108,7 +108,7 @@ head('save() writes the whole record at once');
   ok('a write the storage refuses is said once, and not taken as seen', pg.warned() === 1 && pg.book.seen['accsap12.v2'] === 'before', 'warned ' + pg.warned());
 }
 
-head('save() writes nothing while the page restores or waits to reload (#600)');
+head('save() writes nothing while the page restores a backup, restores the mirror, or waits to reload (#600)');
 {
   const S = P.state(copy(GOOD));
   const pg = page({ 'accsap12.v2': '{"restored":true}' }, { halted: true });
@@ -122,14 +122,15 @@ head('save() writes nothing while the page restores or waits to reload (#600)');
   const code = blankComments(read('app/systole.html'));
   const m = code.match(/halted:(\(\)=>[^\n]*?),toast:/) || code.match(/halted:(\(\)=>.*?),\s*\n/);
   const src = m ? m[1] : null;
-  const ask = (reloading, restoring) => {
+  const ask = (reloading, restoring, backup) => {
     if (!src) return null;
-    const c = { reloadingForRestore: reloading, Store: { isRestoring: () => restoring } }; vm.createContext(c);
+    const c = { reloadingForRestore: reloading, backupRestoring: !!backup, Store: { isRestoring: () => restoring } }; vm.createContext(c);
     return vm.runInContext('(' + src + ')()', c);
   };
-  ok('the page\'s halted is true while it waits to reload into restored progress, with the store quiet', ask(true, false) === true, src || 'no halted in PROGRESS_ENV');
-  ok('and while the store restores, with the page\'s flag not yet set', ask(false, true) === true);
-  ok('and false when neither is so', ask(false, false) === false);
+  ok('the page\'s halted is true while it waits to reload into restored progress, with the store quiet', ask(true, false, false) === true, src || 'no halted in PROGRESS_ENV');
+  ok('and while the store restores, with the page\'s flag not yet set', ask(false, true, false) === true);
+  ok('and while a backup import is writing the restored record', ask(false, false, true) === true);
+  ok('and false when none of those is so', ask(false, false, false) === false);
   ok('and save() asks it first, before the record is built', /^function save\(S,env\)\{if\(env\.halted\(\)\)return;/m.test(blankComments(read('src/core/progress.js'))));
 }
 

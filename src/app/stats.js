@@ -672,6 +672,8 @@ async function exportBackup(encrypted, trigger, doc, env){
    Undo in reverse order on failure; a second storage failure can prevent undo. */
 async function restoreRecords(d,progress,env){
   const B=env.backup(),S=env.state(),undo=[];
+  B.restoring=true;
+  try{
   const flush=()=>Promise.race([env.store().flush(),new Promise(resolve=>env.later(()=>resolve(false),env.wait()))]);
   function local(key,value){
     const context=env.progressEnv(),storage=context.storage(),before=storage.getItem(key);
@@ -758,6 +760,7 @@ async function restoreRecords(d,progress,env){
     env.applyTheme();
   }
   env.toast(remaining.length?'Some sections still need recovery. Reimport the original backup.':'Annotations restored.');
+  }finally{ B.restoring=false; }
 }
 // Only labels and counts reach the dialog. An empty collection still replaces local data.
 function restorePreview(d,identity){
