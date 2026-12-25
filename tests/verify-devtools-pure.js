@@ -387,8 +387,8 @@ const node = (args, env) => spawnSync(process.execPath, args, { cwd: ROOT, encod
 
   head('Claude Code and Codex load one skill tree');
   {
-    const names = ['memory-leak-debugging', 'ponytail', 'ponytail-review', 'pwa-review',
-                   'systole-apex-review', 'systole-design-review', 'systole-ipad-review', 'systole-physiology-review'];
+    const names = ['systole-apex-review', 'systole-design-review', 'systole-ipad-review', 'systole-physiology-review'];
+    const gone = ['memory-leak-debugging', 'ponytail', 'ponytail-review', 'pwa-review'];
     const real = n => path.join(ROOT, '.agents', 'skills', n);
     const linked = n => path.join(ROOT, '.claude', 'skills', n);
     const missing = names.filter(n => !fs.existsSync(path.join(real(n), 'SKILL.md')));
@@ -401,6 +401,8 @@ const node = (args, env) => spawnSync(process.execPath, args, { cwd: ROOT, encod
       try { return fs.realpathSync(linked(n)) !== fs.realpathSync(real(n)); } catch (_) { return true; }
     });
     ok('and each symlink resolves to that same folder', drifted.length === 0, drifted.join(', ') || 'same tree');
+    const leftover = gone.filter(n => fs.existsSync(real(n)) || fs.existsSync(linked(n)));
+    ok('the removed generic skills are gone from both skill paths', leftover.length === 0, leftover.join(', ') || 'none left');
   }
 
   fs.rmSync(TMP, { recursive: true, force: true });
