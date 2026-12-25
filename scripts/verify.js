@@ -959,13 +959,13 @@ const { classify } = require(path.join(ROOT, 'tests', '_targets.js'));
 const urlIncapable = [];
 const chosen = SUITES
   .filter(([n]) => (!only.length || only.includes(n)) && !skip.includes(n))
-  .filter(([n]) => !wantTags.length || tagsFor(n).some(t => wantTags.includes(t)))
   .filter(([n]) => {
     const f = path.join(ROOT, 'tests', `verify-${n}.js`);
     if (fs.existsSync(f)) return true;
-    console.error(`  (skipping ${n}: tests/verify-${n}.js not found)`);
-    return false;
+    console.error(`missing suite file: tests/verify-${n}.js`);
+    process.exit(1);
   })
+  .filter(([n]) => !wantTags.length || tagsFor(n).some(t => wantTags.includes(t)))
   .filter(([n]) => {
     if (!TARGET_IS_URL) return true;
     const verdict = classify(n);

@@ -100,7 +100,7 @@ const ENTRY={
   daily:   [['a','c','r'],['a','c'],(v,key)=>!(v.c>v.a)&&day(key)&&reviewQueuesOk(v.reviewQueues)&&(v.sessions==null||(Number.isSafeInteger(v.sessions)&&v.sessions>=0))],
   chStats: [['correct','total'],['correct','total'],v=>!(v.correct>v.total)],  // selectOpt does st.total++, st.correct++
   practice:[['n','c','t'],['n','c'],v=>!(v.c>v.n)],                          // and pr.n++, pr.c++: a missing count is NaN
-  srs:     [['reps','lapses','ivl','stability','difficulty'],[],v=>(v.due==null||day(v.due))&&(v.last==null||day(v.last))],
+  srs:     [['reps','lapses','ivl','stability','difficulty'],['due'],v=>day(v.due)&&(v.last==null||day(v.last))],
   resume:  [['i','correct','total','ts'],[],v=>(v.ids==null||(Array.isArray(v.ids)&&v.ids.every(x=>typeof x==='string')))
     &&(v.i==null||(Number.isInteger(v.i)&&!(v.ids&&v.i>=v.ids.length)))&&(v.answers==null||record(v.answers))]};
 

@@ -210,6 +210,9 @@ head('bank-shaped exports under generic filenames');
     ['records.json', JSON.stringify(plain)],
     ['records.dat', '\uFEFF' + JSON.stringify(packed)],
     ['archive.data', serializedChoices],
+    ['lines.jsonl', JSON.stringify(plain[0]) + '\n' + JSON.stringify(plain[0]) + '\n'],
+    ['wrapped.json', JSON.stringify({ items: plain })],
+    ['page.html', '<html><body><p>Question: Invented stem</p><p>Choice A: One</p><p>Choice B: Two</p><p>Answer: A</p></body></html>'],
   ];
   for (const [file, body] of cases) {
     const r = run([write(file, body)]);

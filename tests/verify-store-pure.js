@@ -1101,6 +1101,32 @@ function reload(prev, opts) {
     }
   }
 
+  head('a write that finishes after its timeout does not land in memory');
+  {
+    /* The timeout tells the caller the write failed. If the transaction then
+       completes, landed() used to run anyway, after the caller had fallen back.
+       A later save then treated the database as current and could drop what
+       another window had written. */
+    let release; const held = new Promise(res => { release = res; });
+    let arm = false;
+    const w = idbWeb({ seed: { [KEY]: { older: { t: 'kept' } }, ['rev:' + KEY]: 1 },
+      onTransaction: t => (arm && t.mode === 'readwrite' ? (arm = false, { late: held }) : undefined) });
+    const S = loadModule(fs, path, 'src/core/store.js', w.web, { setTimeout: quick }).Store;
+    await S.ready();
+    arm = true;
+    S.set(KEY, { older: { t: 'kept' }, mine: { t: 'this window' } });
+    const r = await within(S.flush(), 2000, HUNG);
+    ok('the held write falls back instead of waiting for ever', r !== HUNG && String(w.ls.get(KEY) || '').indexOf('this window') > -1, String(r) + ' ' + w.ls.get(KEY));
+    release();
+    await new Promise(res => setTimeout(res, 80));
+    w.idb.data.set(KEY, { older: { t: 'kept' }, theirs: { t: 'the other window' } });
+    w.idb.data.set('rev:' + KEY, 99);
+    S.set(KEY, Object.assign({}, S.get(KEY, {}), { again: { t: 'saved after the other window' } }));
+    await within(S.flush(), 2000, HUNG);
+    const kept = S.get(KEY, {});
+    ok('and the next save keeps both the timed-out note and the other window\'s', !!(kept.mine && kept.theirs), JSON.stringify(kept));
+  }
+
   head('a stored key the session could not read is not overwritten by what it writes');
   {
     /* Hydration reads each key. If that read fails, the session sees the key as

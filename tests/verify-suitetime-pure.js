@@ -95,6 +95,21 @@ head('the split build alone');
   ok('and --pwa with a selection that names nothing real is still refused',
      nothing.status === 1 && /No suites selected/.test(nothing.stderr || ''), first(nothing));
 }
+{
+  const suite = path.join(ROOT, 'tests', 'verify-cause-pure.js');
+  const hidden = suite + '.hidden';
+  fs.renameSync(suite, hidden);
+  try {
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'verify.js'), '--only', 'cause-pure', '--tag', 'pure'],
+      { cwd: ROOT, encoding: 'utf8', timeout: 15000 });
+    const out = (r.stdout || '') + (r.stderr || '');
+    ok('a registered suite whose file is missing fails the run, and is not skipped',
+       r.status === 1 && /missing suite file: tests\/verify-cause-pure\.js/.test(out) && !/skipping cause-pure/.test(out),
+       ((r.stderr || '').trim().split('\n')[0] || String(r.status)).slice(0, 120));
+  } finally {
+    if (fs.existsSync(hidden)) fs.renameSync(hidden, suite);
+  }
+}
 
 (async () => {
   head('the ceiling');

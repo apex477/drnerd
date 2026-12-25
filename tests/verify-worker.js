@@ -523,11 +523,21 @@ const anonPost = (path, b) => new Request('https://systole.pages.dev' + path,
          r.status === 400 && f.calls.length === 0, String(r.status));
     }
     for (const cfg of [{ maxOutputTokens: 2000 }, { maxOutputTokens: 2000, candidateCount: 1 },
-      { maxOutputTokens: 2000, responseSchema: { type: 'OBJECT', properties: { candidateCount: { type: 'INTEGER' } } } }]) {
+      { maxOutputTokens: 2000, thinkingConfig: { thinkingBudget: 0 } }]) {
       const f = stub(), sent = body({ generationConfig: cfg });
       const r = await handleApex(post(route, sent), env, f);
-      ok('a single candidate or an unrelated nested field is forwarded intact',
+      ok('a single candidate or a thinking budget is forwarded intact',
          r.status === 200 && f.calls.length === 1 && f.calls[0].opts.body === sent, String(r.status));
+    }
+    {
+      const f = stub();
+      const r = await handleApex(post(route, body({ generationConfig: { maxOutputTokens: 2000, responseSchema: { type: 'OBJECT' } } })), env, f);
+      ok('a generationConfig field Apex does not send is refused before Google', r.status === 400 && f.calls.length === 0, String(r.status));
+    }
+    {
+      const f = stub();
+      const r = await handleApex(post(route, body({ cachedContent: 'cachedContents/demo' })), env, f);
+      ok('a top-level field Apex does not send is refused before Google', r.status === 400 && f.calls.length === 0, String(r.status));
     }
   }
 
@@ -837,8 +847,7 @@ head('the output clamp is bounded by the object, not by a character count');
      and a request carrying a perfectly good value is refused as though it
      carried none. */
   {
-    const pad = '"stopSequences":[' + Array.from({ length: 30 }, (_, i) => `"seq${i}xxxxxxxxxx"`).join(',') + '],';
-    const big = '{"systemInstruction":{},"generationConfig":{' + pad + '"maxOutputTokens":9999},"contents":[]}';
+    const big = '{"systemInstruction":{},"generationConfig":{"thinkingConfig":{"thinkingBudget":0},"maxOutputTokens":9999},"contents":[{"role":"user","parts":[{"text":"' + 'x'.repeat(500) + '"}]}]}';
     let sent = null;
     const f = async (u, init) => { sent = init && init.body; return new Response('ok', { status: 200 }); };
     const r = await handleApex(new Request(
@@ -848,7 +857,7 @@ head('the output clamp is bounded by the object, not by a character count');
     ok('and its maxOutputTokens is still clamped', /"maxOutputTokens":4096/.test(sent || ''),
        (sent || '').slice(-60));
     ok('the padding either side of it is untouched',
-       /"stopSequences"/.test(sent || '') && /"contents":\[\]/.test(sent || ''));
+       /"thinkingConfig"/.test(sent || '') && /"contents":\[/.test(sent || ''));
   }
 
   head('the clamp reads the value Google will read, or refuses');
@@ -893,13 +902,15 @@ head('the output clamp is bounded by the object, not by a character count');
     const escKey = await send(`{"generationConfig":{"maxOutputTokens":2000,"maxOutput\\u0054okens":100000},${C}}`);
     ok('and so is a second maxOutputTokens spelled that way', escKey.status === 400 && escKey.sent === null, String(escKey.status));
 
-    const schema = '"responseSchema":{"type":"object","properties":{"maxOutputTokens":5}}';
-    const nested = await send(`{"generationConfig":{${schema},"maxOutputTokens":900000},${C}}`);
-    ok('a same-named field inside a responseSchema does not stand in for the real one', nested.status === 200 && asked(nested.sent) === 4096,
+    const nestedCfg = '"thinkingConfig":{"maxOutputTokens":5}';
+    const nested = await send(`{"generationConfig":{${nestedCfg},"maxOutputTokens":900000},${C}}`);
+    ok('a same-named field inside thinkingConfig does not stand in for the real one', nested.status === 200 && asked(nested.sent) === 4096,
        `${nested.status}, sent ${asked(nested.sent)}`);
-    ok('and is itself left as written', nested.sent !== null && JSON.parse(nested.sent).generationConfig.responseSchema.properties.maxOutputTokens === 5);
-    const onlyNested = await send(`{"generationConfig":{${schema}},${C}}`);
+    ok('and is itself left as written', nested.sent !== null && JSON.parse(nested.sent).generationConfig.thinkingConfig.maxOutputTokens === 5);
+    const onlyNested = await send(`{"generationConfig":{${nestedCfg}},${C}}`);
     ok('with no real one beside it, it is refused as missing', onlyNested.status === 400 && onlyNested.sent === null, String(onlyNested.status));
+    const cached = await send(`{"cachedContent":"cachedContents/demo","generationConfig":{"maxOutputTokens":2000},${C}}`);
+    ok('cachedContent is refused and nothing is forwarded', cached.status === 400 && cached.sent === null, String(cached.status));
 
     const trailing = await send(`{"generationConfig":{"maxOutputTokens":2000},${C}}{"generationConfig":{"maxOutputTokens":100000}}`);
     ok('a second object after the first is refused', trailing.status === 400 && trailing.sent === null, String(trailing.status));

@@ -131,7 +131,7 @@ function roleQuotasEnabled(env) {
 function roleQuota(env, role) {
   return role === 'owner'
     ? { rpm: positiveInt(env.APEX_OWNER_RPM, 20), daily: positiveInt(env.APEX_OWNER_DAILY, 300) }
-    : { rpm: positiveInt(env.APEX_GUEST_RPM, 5), daily: positiveInt(env.APEX_GUEST_DAILY, 50) };
+    : { rpm: positiveInt(env.APEX_GUEST_RPM, 20), daily: positiveInt(env.APEX_GUEST_DAILY, 50) };
 }
 /* The Worker's own refusals about its quotas. src/core/providererror.js's
    site() recognises each by these words and tells the learner what it means;
@@ -355,6 +355,17 @@ function clampOutput(raw, max) {
   const n = m ? Number(m[0]) : NaN;
   if (!m || (raw[after] !== ',' && raw[after] !== '}') || !Number.isInteger(n) || n < 1)
     return { error: 'generationConfig.maxOutputTokens must be a positive whole number.' };
+  /* Apex sends contents, tools, systemInstruction and generationConfig, and
+     inside that maxOutputTokens, candidateCount and thinkingConfig. Anything
+     else, cachedContent or an audio response among them, would go out on the
+     hosted key. The body itself is still forwarded, not rebuilt: a rebuild
+     could drop an image or a thought signature. */
+  const TOP = ['contents', 'tools', 'systemInstruction', 'generationConfig'];
+  const CFG = ['maxOutputTokens', 'candidateCount', 'thinkingConfig'];
+  if (root.keys.some(k => k.name.includes('\\') || !TOP.includes(k.name)))
+    return { error: 'The request has a field the hosted Gemini relay does not send.' };
+  if (cfg.keys.some(k => k.name.includes('\\') || !CFG.includes(k.name)))
+    return { error: 'generationConfig has a field the hosted Gemini relay does not send.' };
   if (n <= max) return { body: raw };
   return { body: raw.slice(0, at) + String(max) + raw.slice(at + m[0].length) };
 }

@@ -48,7 +48,7 @@ const unsafe = r => r.findings.filter(f => f.level === 'unsafe').map(f => f.id).
   const [prod] = await run([env('production', { APEX_OWNER_EMAIL: OWNER }, { models: ['gemini-3.8-flash'] })]);
   ok('nobody without an identity is served', prod.measured.unauthenticated === 401, String(prod.measured.unauthenticated));
   ok('the owner is served twenty a minute and three hundred a day, the defaults', show(prod.measured.owner) === show({ perMinute: 20, daily: 300 }), show(prod.measured.owner));
-  ok('a guest five and fifty', show(prod.measured.guest) === show({ perMinute: 5, daily: 50 }), show(prod.measured.guest));
+  ok('a guest twenty a minute and fifty a day', show(prod.measured.guest) === show({ perMinute: 20, daily: 50 }), show(prod.measured.guest));
   ok('a second person is served after the first has spent theirs', prod.measured.identities.secondServed === true && prod.measured.identities.sameAddressRespelled === 429, show(prod.measured.identities));
   ok('the default allowlist admits the app\'s models and no other family', show(prod.measured.models.gemini.allowed) === show(['gemini-3.8-flash', 'gemini-2.5-pro']), show(prod.measured.models.gemini));
   ok('and nothing to say but that a day is capped per identity, not for the site', show(ids(prod)) === show(['per-identity-cap']) && !unsafe(prod).length, show(prod.findings));

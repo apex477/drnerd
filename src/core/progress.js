@@ -105,7 +105,11 @@ function load(env){try{
   /* Deferred past the splash, which is still up at boot. */
   if(+raw.schemaVersion>SCHEMA_VERSION)
     env.later(()=>env.toast(NEWER_NOTE),4200);
-  return raw;
+  /* Restore and another window both refuse an entry a restore would refuse.
+     Launch used to copy the stored maps straight into S, so one bad card
+     could sit in the scheduler. Drop those entries here; the strangers and
+     the version above are still read from the record as it was stored. */
+  return root.ProgressData.usable(raw);
 }catch(_){env.foreign={};env.version=SCHEMA_VERSION;return{};}}
 
 function write(k,v,env){

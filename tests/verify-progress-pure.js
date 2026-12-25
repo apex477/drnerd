@@ -177,6 +177,12 @@ head('load() at launch');
   const pg3 = page({});
   ok('an empty store is read as nothing, seen as nothing', show(P.load(pg3.env)) === '{}' && pg3.book.seen['accsap12.v2'] === null);
 }
+{
+  const raw = copy(GOOD); raw.srs.q9 = { reps: 1, due: null, last: null };
+  const pg = page({ 'accsap12.v2': JSON.stringify(raw) });
+  const boot = P.load(pg.env);
+  ok('a card a restore would refuse is left out at launch, and the good card stays', boot.srs && boot.srs.q1 && !boot.srs.q9, show(boot.srs && Object.keys(boot.srs)));
+}
 
 head('saveJSON: a write is seen, and moves the version, only when it lands');
 {

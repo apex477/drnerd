@@ -362,7 +362,7 @@ list, or when a default below differs from the Worker's.
 | `SYSTOLE_ATTRIBUTION` | unset | The older name of `APEX_OWNER_LABEL`, read only when that is unset. |
 | `APEX_OWNER_RPM` | 20 | The owner's requests a minute. |
 | `APEX_OWNER_DAILY` | 300 | The owner's model requests a UTC day. |
-| `APEX_GUEST_RPM` | 5 | Each other signed-in person's requests a minute. |
+| `APEX_GUEST_RPM` | 20 | Each other signed-in person's requests a minute. |
 | `APEX_GUEST_DAILY` | 50 | Each other signed-in person's model requests a UTC day. |
 | `APEX_DAILY_LIMIT` | unset | The same daily cap applies separately to each identity. With roles, the lower cap applies. This does not bound total site spend. Requires `APEX_DB`. |
 
@@ -384,12 +384,11 @@ How the quotas behave:
   charged before the provider answers, so one question can spend several:
   each step of a question that uses study tools is a request, and the app
   retries an overloaded Gemini (`src/core/geminifetch.js`). The guest
-  per-minute default is below the step limit of one turn
-  (`src/core/apexturn.js`), so a guest's tool-heavy question can be refused
-  partway; the guest is told that study-tool questions make several requests
-  and each counts. If guests ask such questions, set `APEX_GUEST_RPM` above
-  that step limit plus the retries. The charge stays before the answer, so
-  that a burst of parallel requests cannot all pass before any is counted.
+  per-minute default is 20, the same as the owner's, so one tool-heavy turn
+  (`src/core/apexturn.js`, up to six steps, each of which may be retried)
+  can finish inside the minute. The daily guest cap stays 50. The charge
+  stays before the answer, so that a burst of parallel requests cannot all
+  pass before any is counted.
 
 The platform limit that binds is Cloudflare Pages' per-file ceiling — labelled
 "25 MiB" but enforced at **25,000,000 bytes**. The note figures are the files
