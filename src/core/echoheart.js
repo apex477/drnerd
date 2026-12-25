@@ -321,7 +321,7 @@ function plax(p) {
 /* ── APICAL ── the apex at the top. Four chambers, the left heart on the right; `five` tips the aortic root into view
    between the septum and the mitral valve; `two` turns past the right heart altogether. */
 function apical(p, kind) {
-  const S = [], put = (k, P, dx, dy) => S.push([k, P, dx || 0, dy || 0]), two = kind === 2, five = kind === 5, H = p.D / 2, L = p.L, hr = H * (five ? 1.06 : 0.98);
+  const S = [], put = (k, P, dx, dy) => S.push([k, P, dx || 0, dy || 0]), two = kind === 2, five = kind === 5, H = p.D / 2, L = p.L, hr = H * (five ? 1.06 : 0.98), D = 17 + Math.round(p.deep);
   const apex = [two ? 0.35 : 1.0, 2.55], tilt = two ? 0 : 0.09, base = [apex[0] + Math.sin(tilt) * L + 0.35, apex[1] + Math.cos(tilt) * L];
   const prof = s => profile(s) * (1 + p.spare * p.squeeze * 0.57 * (0.55 - s));    // spared: the base stays wide, the apex shuts
   const V = ventricle({ base, apex, l: H - p.sept, r: hr, tl: p.tS, tr: p.tP, ta: Math.min(1.0, p.tP * 0.85), profile: prof, thickAt: s => 1 + p.bulge * 0.75 * Math.exp(-Math.pow((s - 0.30) / 0.24, 2)) });
@@ -345,7 +345,7 @@ function apical(p, kind) {
   put(K.MUSCLE, rim(la, 0.52)); if (!two) { put(K.MUSCLE, rim(ra, 0.50)); put(K.MUSCLE, free.concat(freeOut.slice().reverse())); }
   put(K.MUSCLE, V.epi, 0, moved); if (!two) put(K.BLOOD, cavity); put(K.SMOKE, la); if (!two) put(K.BLOOD, ra); put(K.BLOOD, V.endo);
   /* A pulmonary vein, into the back of the left atrium. */
-  const v0 = [mc[0] + lw * 0.24, cx[1] + ll * 0.90], v1 = [mc[0] + lw * 0.46, cx[1] + ll * 0.90 + 1.9]; if (!five) put(K.BLOOD, band([v0, lerp(v0, v1, 0.5), v1], 0.62, 0.52));
+  const v0 = [mc[0] + lw * 0.24, cx[1] + ll * 0.90], v1 = [mc[0] + lw * 0.46, Math.min(cx[1] + ll * 0.90 + 0.55, D - 1.15)]; if (!five) put(K.BLOOD, band([v0, lerp(v0, v1, 0.5), v1], 0.62, 0.52));
   /* Blood runs on through an open valve; the leaflets are laid over it. */
   put(K.BLOOD, [[cx[0] + 0.3 + ow, cx[1] - 0.5], [ml[0] - 0.12, ml[1] - 0.5], [ml[0] - 0.15, ml[1] + 0.55], [cx[0] + 0.32 + ow, cx[1] + 0.55]]);
   if (!two) put(K.BLOOD, [[cx[0] - 0.28, cx[1] - 0.95], [tl[0] + 0.12, tl[1] - 0.45], [tl[0] + 0.15, tl[1] + 0.6], [cx[0] - 0.28, cx[1] + 0.45]]);
@@ -378,7 +378,7 @@ function apical(p, kind) {
   const rvMid = [mix(tl[0], onSept(0.35)[0], 0.52), mix(tl[1], ra0[1], 0.38)], labels = [['LV'].concat(V.pt(0.45, 0)), ['LA', mc[0], cx[1] + ll * 0.58]];
   if (!two) labels.push(['RV'].concat(rvMid), ['RA', rc[0], cx[1] + rl * 0.58]); if (five) labels.push(['Ao', cx[0] + ow / 2 + 0.05, cx[1] + 2.4]);
   const thick = V.inL.map((q, i) => [q[0], q[1], i / (V.inL.length - 1)]).concat(V.inR.map((q, i) => [q[0], q[1], i / (V.inR.length - 1)]).reverse());
-  return { shapes: S, flow, depth: 17 + Math.round(p.deep), chest: 1.5, labels, strain: thick,
+  return { shapes: S, flow, depth: D, chest: 1.5, labels, strain: thick,
     marks: { la: [mc[0], cx[1] + ll * 0.5, lw * 0.6], mv: [hole[0], hole[1] + 0.6, 1.4], rv: rvMid.concat(Math.max(1.4, R * 0.42)), rvfree: free[Math.round(free.length * 0.42)].concat(1.4), apex: [apex[0], apex[1] + 1.2, 1.7], septum: V.pt(0.42, H - p.sept + p.tS * 0.5).concat(1.3), ias: [cx[0], cx[1] + 1.6, 1.2], ra: [rc[0] - rw * 0.40, cx[1] + rl * 0.45, 1.4], vein: [v0[0] + 0.1, v0[1] + 0.3, 1.1], jet: [mc[0], cx[1] + 2.4, 1.7], annulus: [cx[0], cx[1] - 0.2, 0.9], tv: [th[0], cx[1] + 0.4, 1.2], av: av ? av.concat(1.3) : [0, 0, 0] },
     ghost: two ? [V.endo, V.epi, la] : [V.endo, V.epi, cavity, la, ra] };
 }

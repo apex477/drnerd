@@ -58,8 +58,12 @@ It is computed, not filmed, and says so on the screen.
   the coronary arteries and most of the pulmonary veins are not drawn.
 - **The scan** (`src/core/echoscan.js`) lays the outlines into the beam's own
   coordinates and gives each tissue its loudness and speckle, so that shadowing
-  and the drop-out of a wall along the beam follow from it. Colour is the speed
-  along the beam, by continuity, wrapped past the limit.
+  and the drop-out of a wall along the beam follow from it. Chamber walls and
+  leaflets that face the probe are brighter than the blood they bound, and the
+  fan is drawn with its own edge. Colour is the speed along the beam, by
+  continuity, wrapped past the limit, and is painted only in the blood, a
+  margin inside that edge. The pulmonary vein in an apical view stops short of
+  the far field, so early filling does not streak the sector rim.
 - **The signs** (`src/core/echosigns.js`): each line of "What to look for" is
   shown at its place, in its view, at its moment. One curve is drawn rather than
   computed, the late-peaking outflow trace of hypertrophic cardiomyopathy,

@@ -190,6 +190,8 @@ function create(env) {
     const pose = H.pose(now.view, heart), G = machine.draw(pose, px, { frame: Math.round(t * BEAT / FRAME), colour: now.mode === 'colour', still: !playing || held, reveal: sweep < 1 ? ease(sweep) : 1 });
     fctx.putImageData(image, 0, 0); ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0); ctx.fillStyle = GROUND; ctx.fillRect(0, 0, L.w, L.h);
     ctx.imageSmoothingEnabled = true; ctx.drawImage(film, L.film.x, L.film.y, L.film.w, L.film.h);
+    /* The sector's own edge, so the fan ends on a line and not in a fade. */
+    { const z = L.film.w / W, x = L.film.x + G.ox * z, y = L.film.y + G.oy * z, r = G.depth * G.px * z; ctx.save(); ctx.strokeStyle = 'rgba(176,196,214,.62)'; ctx.lineWidth = 1.35; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, Math.PI / 2 - Scan.HALF, Math.PI / 2 + Scan.HALF); ctx.closePath(); ctx.stroke(); ctx.restore(); }
     if (sweep < 1) { const a = (ease(sweep) * 2 - 1) * Scan.HALF, z = L.film.w / W, x = L.film.x + G.ox * z, y = L.film.y + G.oy * z, r = G.depth * G.px * z; ctx.strokeStyle = 'rgba(125,211,252,.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(a) * r, y + Math.cos(a) * r); ctx.stroke(); }
     write(L, G, pose); traces(L); dirty = false; if (env.moved) env.moved(state()); cost = cost * 0.8 + (win.performance.now() - from) * 0.2;
   }
