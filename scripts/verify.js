@@ -519,7 +519,7 @@ const SUITES = [
      argued about in a comment. It needs no build — see its header for what
      that buys and what it costs. */
   ['echo',         'Echo Studio routes, delegates and keeps the caret where it was'],
-  ['echoview',     'Echo Studio\'s live picture, in the app: drawn as sharp as the screen, it keeps time and its buttons, the slider and a finger stop and move it; a diagnosis changes the heart on it and a sign is found on it; it asks for no frame when it is stopped, out of sight or on another screen; it starts still with Reduce Motion on; on an iPad either way up it stays in sight while its signs are read; and at 1180×820 the mode, speed and stop keys are on the first screen, with Getting this view wide enough to read'],
+  ['echoview',     'Echo Studio\'s live picture, in the app: drawn as sharp as the screen, it keeps time and its buttons, the slider and a finger stop and move it; a diagnosis changes the heart on it and a sign is found on it; it asks for no frame when it is stopped, out of sight or on another screen; it starts still with Reduce Motion on; on an iPad either way up it stays in sight while its signs are read; at 1180×820 the mode, speed and stop keys are on the first screen, with Getting this view wide enough to read, and a short landscape window keeps a usable picture'],
   /* Needs no build: the repository's own physio, coronaryTree and wiggers in
      a real browser, measured for the physiology the view is there to show. */
   ['coronaryview', 'the Coronary view draws the left bed collapsing in systole, on one scale'],
