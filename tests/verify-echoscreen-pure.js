@@ -195,7 +195,7 @@ head('putting the screen on the page, and loading its code the first time');
       draw() { return run(() => E.screenHtml(doc, this.load, env)); } };
   };
   const LOADING = '<p role="status">Loading Echo Studio…</p>';
-  const FAILED = '<p role="status">Echo Studio could not load.</p><button data-action="goEcho">Retry</button>';
+  const FAILED = '<p role="status">Echo Studio could not load.</p><button class="btn" type="button" data-action="goEcho">Retry</button>';
   ok('a load begins idle, and each is its own', J(E.loader()) === J({ state: 'idle' }) && E.loader() !== E.loader());
   const there = page({ ui: true });
   ok('with EchoUI there, the screen is EchoUI\'s drawing of ECHO, and nothing is loaded', there.draw() === 'drawn by EchoUI on tab reference' && there.scripts.length === 0 && there.load.state === 'idle',

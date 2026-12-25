@@ -11,8 +11,10 @@
  *   - the baked beats are what the engine gives today for each recipe, to half of one level in sixty-four;
  *   - what a reader measures on the model's own Doppler traces, and the calculator on its own measurements, is graded by
  *     src/core/echo.js as the diagnosis says, and an area it works out is the area the engine was given;
- *   - the numbers the diagnoses' own lines name (above 25%, 8 cm/s or more, 50 mmHg or more) are read out of those lines, not
- *     written here, and the model clears each;
+ *   - the numbers the diagnoses' own lines name (above 25%, 8 cm/s or more, 50 mmHg or more, a dimensionless index under 0.25,
+ *     TAPSE of 17 mm) are read out of those lines, not written here, and the model clears each;
+ *   - HCM colour and Doppler read the same outflow speed, and the aortic stenosis Doppler, its gradient and the calculator
+ *     share one displayed velocity;
  *   - the normal heart is normal by the normal ranges of the same file;
  *   - in every view of every diagnosis the outlines are numbers, the left ventricle empties in systole, and the mitral and
  *     aortic valves are not open together;
@@ -69,12 +71,23 @@ head('what is measured on them agrees with the tables beside them');
   const as = read('as'), asM = m('as'), asArea = E.continuityArea(asM.lvotD, asM.lvotVti, asM.avVti);
   ok('aortic stenosis: its peak velocity and its area are both graded severe', E.grade('as-vmax', top(as)).grade === 'severe' && E.grade('as-ava', asArea).grade === 'severe', `${top(as).toFixed(2)} m/s, ${asArea.toFixed(2)} cm²`);
   ok('and the area by continuity is the area the engine was given', Math.abs(asArea - H.narrowed('as').aortic) < 0.08, `${asArea.toFixed(2)} for ${H.narrowed('as').aortic}`);
+  const di = E.dimensionlessIndex(asM.lvotVti, asM.avVti), vtiRange = E.MEASUREMENTS.find(q => q.id === 'lvot-vti').normal;
+  ok('and its dimensionless index is under the 0.25 its own line names, with an LVOT VTI inside the printed range', di < 0.25 && asM.lvotVti >= vtiRange[0] && asM.lvotVti <= vtiRange[1], `${di.toFixed(3)}; LVOT VTI ${asM.lvotVti} for ${vtiRange.join('–')}`);
+  const asShown = +asM.avVmax, asGrad = Math.round(E.gradient(asShown));
+  ok('and the Doppler peak, its gradient and the calculator all use that one-decimal velocity', as.marks[0].text === asShown.toFixed(1) + ' m/s' && as.note.includes('a gradient of ' + asGrad + ' mmHg'), `${as.marks[0].text}; ${as.note}; calculator ${asShown} m/s, ${asGrad} mmHg`);
   const mr = m('mr'), ero = E.pisaEro(mr.pisaR, mr.alias, mr.regVmax), given = recipe('mr', 'mitral', 1);
   ok('mitral regurgitation: the orifice by PISA is the one the engine leaks through, graded severe, and so is the volume', Math.abs(ero - given) < 0.03 && E.grade('mr-ero', ero).grade === 'severe' && E.grade('mr-rvol', E.regurgitantVolume(ero, mr.regVti)).grade === 'severe', `${ero.toFixed(2)} for ${given} cm², ${E.regurgitantVolume(ero, mr.regVti).toFixed(0)} mL`);
   const ms = read('ms'), msArea = E.mvaByPht(ms.ms);
   ok('mitral stenosis: the area by pressure half-time is the area the engine was given, and is graded severe or worse', Math.abs(msArea - H.narrowed('ms').mitral) < 0.1 && /severe/.test(E.grade('ms-mva', msArea).grade), `${ms.ms} ms, ${msArea.toFixed(2)} for ${H.narrowed('ms').mitral} cm²`);
   const obstructs = numberIn(line('hcm', 'mmHg'), /(\d+) mmHg/), hcm = read('hcm'), aortic = read('as');
   ok('hypertrophic cardiomyopathy: its gradient is past the one its own line calls significant, and peaks later in ejection than a fixed stenosis does', E.gradient(top(hcm)) >= obstructs && hcm.marks[0].t % 1 > aortic.marks[0].t % 1 + 0.05, `${E.gradient(top(hcm)).toFixed(0)} mmHg for ${obstructs}; peaks at ${(hcm.marks[0].t % 1).toFixed(2)} for ${(aortic.marks[0].t % 1).toFixed(2)}`);
+  const peakAt = hcm.marks[0].t % 1, outflow = view => { const stream = H.pose(view, H.state('hcm', peakAt)).flow.find(f => !f.shell && f.at >= 2); return stream ? stream.v : 0; };
+  const colourPeak = Math.min(outflow('plax'), outflow('a3c'));
+  ok('and colour on the long axis and the three-chamber view reads that same outflow speed, not the engine\'s aortic jet', Math.abs(colourPeak - top(hcm)) < 0.05 && colourPeak > H.beat('hcm').ch.uav.hi + 1, `${colourPeak.toFixed(2)} vs Doppler ${top(hcm).toFixed(2)}, engine ${H.beat('hcm').ch.uav.hi.toFixed(2)}`);
+  ok('and its caption says the late-peaking curve is drawn', /drawn/.test(hcm.note), hcm.note);
+  const tapseMm = id => { let mx = 0; for (let t = 0; t < (H.CASES[id].beats || 1); t += 1 / 128) mx = Math.max(mx, H.state(id, t).tapse); return mx * 10; };
+  const lowTapse = IDS.concat(['normal']).filter(id => id !== 'rv-strain' && tapseMm(id) < 17);
+  ok('TAPSE stays at or above 17 mm except in acute right ventricular strain', lowTapse.length === 0 && tapseMm('rv-strain') < 17, lowTapse.map(id => id + ' ' + tapseMm(id).toFixed(1)).join(', ') || `rv-strain ${tapseMm('rv-strain').toFixed(1)}`);
   const swing = id => { const v = read(id, 'inflow').marks.map(x => x.v); return (1 - Math.min(...v) / Math.max(...v)) * 100; };
   const tam = numberIn(line('tamponade', 'Mitral inflow variation'), /above (\d+)%/), con = numberIn(line('constriction', 'respiratory variation'), /above (\d+)%/);
   ok('tamponade and constriction: the mitral inflow varies with the breath by more than each one\'s own line asks', swing('tamponade') > tam && swing('constriction') > con, `${swing('tamponade').toFixed(0)}% for ${tam}, ${swing('constriction').toFixed(0)}% for ${con}`);

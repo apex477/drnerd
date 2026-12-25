@@ -7,6 +7,8 @@
    an iPad on its side. */
 .echo-studio{padding:20px max(0px,calc(var(--sar) - 16px)) 40px max(0px,calc(var(--sal) - 16px));max-width:var(--measure);margin:0 auto;
   --echo-top:calc(var(--navh) + var(--sat) + 8px)}
+/* The Apex button floats over the foot of the screen. The picture's controls, the notes and the calculator end before it. */
+.echo-console,.echo-notes,.echo-calc{padding-right:calc(7.5rem + env(safe-area-inset-right));box-sizing:border-box}
 /* In portrait the page's column scrolls under the bar, not the window (apex.css). */
 @media(min-width:700px) and (orientation:portrait){.echo-studio{--echo-top:8px}}
 
@@ -50,7 +52,7 @@
 .echo-bar:first-child{flex-wrap:nowrap}
 .echo-play{flex:none;min-width:104px}
 .echo-seg{display:inline-flex;border:1px solid var(--border);border-radius:12px;background:var(--card);overflow:hidden}
-.echo-seg .echo-key{border:0;border-radius:0;background:transparent;min-height:42px}
+.echo-seg .echo-key{border:0;border-radius:0;background:transparent;min-height:44px}
 .echo-seg .echo-key+.echo-key{border-left:1px solid var(--border)}
 .echo-seg .echo-key[aria-pressed="true"]{background:var(--teal-ink);color:var(--bg);box-shadow:none}
 .echo-seg .echo-key:active{transform:none}

@@ -84,11 +84,6 @@
       sees: ['LV mid cavity', 'papillary muscles', 'RV', 'interventricular septum'],
       forWhat: 'Regional wall motion in all three coronary territories, septal motion, LV geometry' },
 
-    { id: 'psax-apex', name: 'Parasternal short axis — apex', window: 'Left parasternal, lateral and inferior',
-      position: 'Left lateral decubitus', mark: "Patient's left shoulder", angle: 90,
-      sees: ['LV apex'],
-      forWhat: 'Apical thrombus, apical hypertrophy, apical ballooning' },
-
     { id: 'a4c', name: 'Apical four chamber', window: 'Apex, at the point of maximal impulse',
       position: 'Left lateral decubitus', mark: "Patient's left side", angle: 0,
       sees: ['all four chambers', 'mitral valve', 'tricuspid valve', 'interatrial septum', 'interventricular septum'],
@@ -119,10 +114,6 @@
       sees: ['inferior vena cava', 'hepatic vein', 'RA junction'],
       forWhat: 'Right atrial pressure estimation from calibre and inspiratory collapse' },
 
-    { id: 'ssn', name: 'Suprasternal notch', window: 'Suprasternal',
-      position: 'Supine, neck extended, head turned left', mark: "Patient's left shoulder", angle: 0,
-      sees: ['aortic arch', 'branch vessels', 'descending aorta'],
-      forWhat: 'Coarctation, dissection flap, diastolic flow reversal in severe aortic regurgitation' },
   ];
 
   /* ── measurements ───────────────────────────────────────────────────────
@@ -146,7 +137,7 @@
     { id: 'lavi', name: 'LA volume index', view: 'a4c', units: 'mL/m2',
       normal: [16, 34], note: 'Above 34 is a marker of chronically raised filling pressure', ref: 'ASE 2015' },
     { id: 'e-vel', name: 'Mitral E velocity', view: 'a4c', units: 'm/s',
-      normal: [0.6, 1.3], note: 'Pulsed wave at the leaflet tips', ref: 'ASE 2016' },
+      normal: [0.6, 1.3], note: 'Pulsed wave at the leaflet tips. A common adult range, not a universal cutoff; interpret with age and loading.', ref: 'ASE 2025' },
     { id: 'e-prime', name: "Mitral annular e'", view: 'a4c', units: 'cm/s',
       normalText: 'Age and sampling site dependent', note: "ASE 2025 Figure 2: reduced relaxation at septal e’ ≤6, lateral ≤7 or average ≤6.5 cm/s; interpret with age and other findings.", ref: 'ASE 2025, Figure 2' },
     { id: 'e-over-e', name: "E/e' ratio, average", view: 'a4c', units: 'ratio',
@@ -321,7 +312,9 @@
 
     { id: 'as-mean', lesion: 'Aortic stenosis', metric: 'Mean gradient', units: 'mmHg', dir: 'up',
       ref: 'ACC/AHA 2020',
-      bands: [ { upTo: 20, grade: 'mild' }, { upTo: 40, grade: 'moderate' },
+      /* Mean gradient alone does not diagnose stenosis: below 20 mmHg the band is none or mild, as peak velocity
+         below 2.0 m/s is none or sclerosis. ACC/AHA 2020 mild AS is mean < 20 with the velocity criteria. */
+      bands: [ { upTo: 20, grade: 'none or mild' }, { upTo: 40, grade: 'moderate' },
                { upTo: 60, grade: 'severe' }, { upTo: Infinity, grade: 'very severe' } ] },
 
     { id: 'as-ava', lesion: 'Aortic stenosis', metric: 'Valve area', units: 'cm2', dir: 'down',
@@ -430,7 +423,7 @@
 
     { id: 'hcm', name: 'Hypertrophic cardiomyopathy',
       views: ['plax', 'psax-pm', 'a3c', 'a4c'],
-      measures: ['ivsd', 'lvef'],
+      measures: ['ivsd'],
       qualitative: [
         'Asymmetric septal hypertrophy with wall thickness 15 mm or more unexplained by loading',
         'Systolic anterior motion of the mitral valve with a posteriorly directed regurgitant jet',
@@ -449,7 +442,7 @@
         'Granular sparkling myocardium, thickened valves and interatrial septum, small effusion' ],
       quantitative: [
         'Wall thickness above 12 mm with low voltage should trigger bone scintigraphy',
-        'Restrictive filling with E/e\' well above 14 despite a preserved ejection fraction' ] },
+        'Restrictive filling with a reduced e′ and E/e′ read with the other ASE 2025 filling-pressure findings, despite a preserved ejection fraction' ] },
 
     { id: 'tamponade', name: 'Cardiac tamponade',
       views: ['subcostal', 'a4c', 'ivc', 'plax'],

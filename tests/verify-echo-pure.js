@@ -192,6 +192,7 @@ head('severity grading is total and ordered');
     ['as-vmax', 3.0,  'moderate',          'moderate AS, Vmax 3.0-3.9'],
     ['as-vmax', 4.0,  'severe',            'severe AS, Vmax >= 4'],
     ['as-vmax', 5.0,  'very severe',       'very severe AS, Vmax >= 5'],
+    ['as-mean', 0,    'none or mild',      'mean gradient alone does not diagnose stenosis'],
     ['as-mean', 20,   'moderate',          'moderate AS, mean 20-39'],
     ['as-mean', 40,   'severe',            'severe AS, mean >= 40'],
     ['as-mean', 60,   'very severe',       'very severe AS, mean >= 60'],
@@ -225,7 +226,7 @@ head('severity grading is total and ordered');
      "smaller is worse" line must never come out MILDER than the source says.
      Held separately so that a future table that gets one band wrong the
      severe way is still told apart from one that under-calls. */
-  const RANK = { 'none or sclerosis': 0, mild: 1, progressive: 1, moderate: 2, severe: 3, 'very severe': 4 };
+  const RANK = { 'none or sclerosis': 0, 'none or mild': 0, mild: 1, progressive: 1, moderate: 2, severe: 3, 'very severe': 4 };
   const underCalled = LINE.filter(([id, v, want]) => {
     const g = E.grade(id, v);
     return g && RANK[g.grade] < RANK[want];

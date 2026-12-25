@@ -73,7 +73,16 @@ const SHAPE = {
   deep: 0,                    // how many centimetres deeper an apical view is set, for an atrium that needs it
   ivc: [1.7, 0.62],           // the vena cava's width, and how much of it a breath takes
   tissue: [10, 8.5, 9],       // the medial mitral annulus on tissue Doppler, cm/s: early and late diastole, systole
+  tapseK: 1,                  // annular travel against the normal scale; below 1 only where the right ventricle is the lesion
 };
+/* The dagger of a dynamic obstruction: little until mid-systole, a peak two thirds of the way through, and gone by the
+   end. The engine has no outflow tract that narrows as it empties, so this one curve is drawn, and colour and Doppler
+   both read it. */
+const DAGGER = { from: 0.27, to: 0.64, peak: 4.4 };
+function dagger(f) {
+  const u = (f - DAGGER.from) / (DAGGER.to - DAGGER.from); if (u <= 0 || u >= 1) return 0;
+  return DAGGER.peak * (u < 0.70 ? 0.20 * smooth(u / 0.22) + 0.80 * Math.pow(u / 0.70, 3.2) : 1 - Math.pow((u - 0.70) / 0.30, 2));
+}
 
 const CASES = {
   normal: { engine: { lv: { ees: 2.5, p0: 2.8 }, sys: { r: 0.9 }, stressed: 1050 } },
@@ -82,19 +91,19 @@ const CASES = {
   mr: { engine: { valves: { mitral: [5, 0.45] }, la: { v0: 55, lam: 0.022, ees: 0.2 }, lv: { ees: 1.35, p0: 0.6, v0: 60, lam: 0.022 }, sys: { r: 0.68 }, stressed: 1900 },
     prol: 1, mvT: 0.32, deep: 3, tissue: [11, 8, 10] },
   ms: { from: 'ms', engine: { valves: { mitral: [1.0, 0] }, la: { ees: 0.15, lam: 0.10, v0: 125 }, pul: { cv: 3 }, stressed: 1900 },
-    dome: 1, mvT: 1, mvOpen: 0.62, smoke: 1, deep: 1, ivc: [2.0, 0.45], tissue: [7, 7, 8] },
+    dome: 1, mvT: 1, mvOpen: 0.62, smoke: 1, deep: 1, ivc: [2.0, 0.45], tissue: [7, 7, 8], tapseK: 1.15 },
   hcm: { engine: { lv: { ees: 5.5, vd: 8, p0: 0.7, lam: 0.044, v0: 30, hill: [0.24, 0.38, 1.6, 20] }, stressed: 1600 },
-    tS: 1.95, tP: 1.05, thicken: 0.45, bulge: 1, sam: 1, mvT: 0.18, tissue: [5, 8, 6] },
+    tS: 1.95, tP: 1.05, thicken: 0.45, bulge: 1, sam: 1, mvT: 0.18, tissue: [5, 8, 6], tapseK: 1.15 },
   amyloid: { engine: { lv: { ees: 2.6, vd: 5, p0: 0.5, lam: 0.066, v0: 28 }, rv: { ees: 0.55, vd: 20, p0: 0.8, lam: 0.034, v0: 40 }, la: { ees: 0.14, vd: 10, p0: 0.35, lam: 0.034, v0: 35 }, stressed: 2150 },
-    tS: 1.6, tP: 1.55, thicken: 0.7, avT: 0.28, mvT: 0.5, spark: 1, ias: 0.42, eff: 0.35, spare: 1, low: 1, ivc: [2.3, 0.35], tissue: [4, 3, 4] },
+    tS: 1.6, tP: 1.55, thicken: 0.7, avT: 0.28, mvT: 0.5, spark: 1, ias: 0.42, eff: 0.35, spare: 1, low: 1, ivc: [2.3, 0.35], tissue: [4, 3, 4], tapseK: 1.50 },
   tamponade: { from: 'tamponade', engine: { la: { ees: 0.2 }, ra: { ees: 0.2 } }, beats: 5,
     eff: 1.7, rvIn: 1, raIn: 1, ivc: [2.5, 0.12], tissue: [8, 8, 8] },
   constriction: { from: 'constriction', engine: { la: { ees: 0.15 }, ra: { ees: 0.15 } }, beats: 5,
-    peri: 1, bounce: 1, ivc: [2.6, 0.10], tissue: [13, 7, 8] },
+    peri: 1, bounce: 1, ivc: [2.6, 0.10], tissue: [13, 7, 8], tapseK: 1.15 },
   'rv-strain': { engine: { pul: { r: 0.7, ca: 1.3 }, rv: { ees: 0.33, vd: 40, p0: 0.5, lam: 0.020, v0: 75 }, sys: { r: 1.1 }, stressed: 1600 },
     rvBig: 1, rvStill: 1, flat: 1, ivc: [2.5, 0.20], tissue: [9, 9, 9] },
   hfpef: { from: 'hfpef', engine: { la: { ees: 0.5 }, lv: { lam: 0.054 }, stressed: 1620 },
-    tS: 1.2, tP: 1.18, laK: 1.12, ivc: [2.0, 0.45], tissue: [5, 7, 6] },
+    tS: 1.2, tP: 1.18, laK: 1.12, ivc: [2.0, 0.45], tissue: [5, 7, 6], tapseK: 1.15 },
 };
 
 /* ── the beat ─────────────────────────────────────────────────────────────────────────────────────────
@@ -144,8 +153,8 @@ function state(id, t, set) {
     ava: 4 * at('zav'), mva: 5 * at('zmv') * kick,               // cm² open, of a normal valve's four and five
     la: 3.7 * Math.pow(Math.max(18, at('vla')) / 106, 0.48) * C.laK, ra: 3.8 * Math.pow(Math.max(18, at('vra')) / 120, 0.5),
     rvD: 3.6 * Math.pow(top('vrv') / 150, 0.8) * Math.sqrt(rv), rvBow: (0.55 + 0.25 * C.rvBig) * rv + 0.05,
-    tapse: (C.rvStill ? 0.55 : 1) * 3.2 * (1 - rv), rvApexIn: C.rvStill * 0.38 * systole,
-    insp, umv: at('umv'), uav: at('uav'), upv: at('upv'), utr: C.rvBig ? at('utr') * smooth(1 - 2 * at('ztv')) : 0, utv: 0.45 * at('ztv') * hump(f, 0.68, 0.74, 0.80, 1.0),
+    tapse: (C.rvStill ? 0.55 : 1) * C.tapseK * 3.2 * (1 - rv), rvApexIn: C.rvStill * 0.38 * systole,
+    insp, umv: at('umv'), uav: at('uav'), ulvot: C.sam ? Math.max(at('uav'), dagger(f)) : at('uav'), upv: at('upv'), utr: C.rvBig ? at('utr') * smooth(1 - 2 * at('ztv')) : 0, utv: 0.45 * at('ztv') * hump(f, 0.68, 0.74, 0.80, 1.0),
     sam: C.sam * hump(f, 0.30, 0.44, 0.56, 0.64), rvIn: C.rvIn * hump(f, 0.68, 0.74, 0.82, 0.94), raIn: C.raIn * hump(f, 0.16, 0.24, 0.34, 0.48),
     flat: C.flat * mix(0.62, 0.95, systole),
     ivcD: C.ivc[0], ivcC: C.ivc[1], hv: hepatic(C, f, insp), vein: C.prol || C.teth ? mix(0.45, -0.55, systole) : mix(0.42, 0.50, systole),
@@ -299,7 +308,7 @@ function plax(p) {
   const flow = [], hole = lerp(aTip, pTip, 0.5), gap = Math.hypot(aTip[0] - pTip[0], aTip[1] - pTip[1]) / 2;
   if (p.umv > 0.1) flow.push({ line: [[5.4, laTop + la * 0.55], [2.6, 10.0], hole, [hole[0] - 2.2, hole[1] - 0.1], [hole[0] - 5.0, hole[1] - 0.4]], w: [la * 0.40, 1.55, Math.max(0.3, gap), 1.45, 1.1], v: p.umv, jet: smooth((p.umv - 1.6) / 0.6), at: 2 });
   /* Out through the aortic valve; and faster, and turbulent from the outflow tract on, where the leaflet crowds it. */
-  const uo = p.uav + 3 * p.sam;
+  const uo = p.ulvot;
   if (uo > 0.1) flow.push({ line: [[-3.6, 8.5], [-0.6, 7.6], [ho[0] + 0.15, mid[1]], [meet[0] + 0.1, meet[1]], [5.2, 6.35 - root], [9, 5.0 - root]], w: [1.4, 1.1, mix(0.95, 0.35, p.sam), mix(0.26, 0.95, o), 1.2, 1.3], v: uo, jet: smooth((uo - 2) / 0.8), at: p.sam > 0.1 ? 2 : 3 });
   if (p.umv < -0.2) flow.push({ line: p.prol > 0.4 ? [hole, [2.4, 11.6], [4.2, 12.1], [6.0, laB - 0.6]] : p.sam > 0.05 ? [hole, [2.2, 11.2], [3.8, 11.9], [5.0, laB - 0.7]] : [hole, [2.6, 10.6], [4.4, 10.7], [6.1, 10.8]], w: [0.24, 0.55, 0.9, 0.7], v: -p.umv, jet: 1, at: 0, shell: true });
   if (p.sam > 0.15) flow.push({ line: [hole, [2.2, 11.2], [3.6, 11.9], [4.8, laB - 0.7]], w: [0.18, 0.45, 0.7, 0.5], v: 4.5 * p.sam, jet: 1, at: 0 });
@@ -481,5 +490,5 @@ function pose(view, s) {
   return q;
 }
 
-root.EchoHeart = { TISSUE, CASES, SHAPE, BASE, LEVELS, BREATH, POSES, state, blend, pose, ecg, beat, read, breath, narrowed, hump, smooth, mix, clamp, curve, lvAcross, lvAlong };
+root.EchoHeart = { TISSUE, CASES, SHAPE, BASE, LEVELS, BREATH, POSES, DAGGER, dagger, state, blend, pose, ecg, beat, read, breath, narrowed, hump, smooth, mix, clamp, curve, lvAcross, lvAlong };
 })(typeof window !== 'undefined' ? window : module.exports);

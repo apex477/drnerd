@@ -81,20 +81,14 @@ const SIGNS = {
     { view: 'a4c', mark: 'la', say: 'An enlarged left atrium', at: 0.45 }],
 };
 
-/* The dagger of a dynamic obstruction: little until mid-systole, a peak two thirds of the way through, and gone by the
-   end. The engine has no outflow tract that narrows as it empties, so this one curve is drawn. */
-const DAGGER = { from: 0.27, to: 0.64, peak: 4.4 };
-function dagger(f) {
-  const u = (f - DAGGER.from) / (DAGGER.to - DAGGER.from); if (u <= 0 || u >= 1) return 0;
-  return DAGGER.peak * (u < 0.70 ? 0.20 * smooth(u / 0.22) + 0.80 * Math.pow(u / 0.70, 3.2) : 1 - Math.pow((u - 0.70) / 0.30, 2));
-}
+const DAGGER = H.DAGGER, dagger = H.dagger;
 const part = t => ((t % 1) + 1) % 1;
 const TRACES = {
   inflow: { kind: 'PW', name: 'Mitral inflow', view: 'a4c', gate: 'mv', unit: 'm/s', v: (id, s) => Math.max(0, s.umv) },
   stenosis: { kind: 'CW', name: 'Mitral inflow', view: 'a4c', gate: 'mv', valve: 'zmv', unit: 'm/s', v: (id, s) => Math.max(0, s.umv) },
   aortic: { kind: 'CW', name: 'Aortic valve', view: 'a5c', gate: 'av', valve: 'zav', unit: 'm/s', v: (id, s) => -s.uav },
   leak: { kind: 'CW', name: 'Mitral regurgitation', view: 'a4c', gate: 'mv', valve: 'zmv', unit: 'm/s', v: (id, s) => s.umv },
-  outflow: { kind: 'CW', name: 'LV outflow', view: 'a3c', gate: 'outflow', valve: 'zav', unit: 'm/s', v: (id, s, t) => -dagger(part(t)) },
+  outflow: { kind: 'CW', name: 'LV outflow', view: 'a3c', gate: 'outflow', valve: 'zav', unit: 'm/s', v: (id, s) => -s.ulvot },
   tricuspid: { kind: 'CW', name: 'Tricuspid regurgitation', view: 'a4c', gate: 'tv', valve: 'ztv', unit: 'm/s', v: (id, s) => -s.utr },
   annulus: { kind: 'TDI', name: 'Medial annulus', view: 'a4c', gate: 'annulus', unit: 'cm/s',
     v: (id, s, t) => { const f = part(t), k = Object.assign({}, H.SHAPE, H.CASES[id]).tissue; return k[2] * hump(f, 0.25, 0.31, 0.38, 0.62) - k[0] * hump(f, 0.685, 0.735, 0.745, 0.83) - k[1] * hump(f, 0.02, 0.08, 0.095, 0.17) + 2.4 * hump(f, 0.205, 0.225, 0.23, 0.25); } },
@@ -141,13 +135,14 @@ function read(id, name, E) {
     const back = peak(id, name, 0, 0.68, 0.96);
     return { marks: back.v > 0 ? [{ t: back.t, v: back.v, text: 'back' }] : [], note: back.v > 0 ? 'In diastole the flow turns back while the patient breathes out.' : 'Forward in systole and in diastole.' };
   }
-  const p = peak(id, name, 0, 0.20, 0.72), grad = Math.round(E.gradient(Math.abs(p.v))), g = name === 'aortic' ? E.grade('as-vmax', Math.abs(p.v)) : null;
-  return { marks: [{ t: p.t, v: p.v, text: one(p.v) + ' m/s' }], note: 'Peak ' + one(p.v) + ' m/s, a gradient of ' + grad + ' mmHg' + (g && id !== 'normal' ? ': ' + g.grade + ' by peak velocity.' : '.') };
+  const p = peak(id, name, 0, 0.20, 0.72), shown = +Math.abs(p.v).toFixed(1), grad = Math.round(E.gradient(shown)), g = name === 'aortic' ? E.grade('as-vmax', shown) : null;
+  const drawn = name === 'outflow' ? ' This late-peaking curve is drawn: the engine has no outflow tract that narrows as it empties.' : '';
+  return { marks: [{ t: p.t, v: p.v, text: shown.toFixed(1) + ' m/s' }], note: 'Peak ' + shown.toFixed(1) + ' m/s, a gradient of ' + grad + ' mmHg' + (g && id !== 'normal' ? ': ' + g.grade + ' by peak velocity.' : '.') + drawn };
 }
 
 /* The same heart on the calculator. Its stroke volume is known, so the outflow tract's integral is what continuity needs
    it to be, and the areas the calculator works out can be held to the ones the engine was given. */
-const LVOT = 2.0;                                        // cm, the outflow tract's diameter in every one of them
+const LVOT = 2.2;                                        // cm: at 2.0 the continuity area of this stenosis cannot give a dimensionless index under 0.25, and the LVOT VTI sits above 22 cm
 function measure(id, E) {
   const c = H.CASES[id]; if (!c || id === 'normal') return null;
   const b = H.beat(id), dt = 0.8 / 64, sum = f => { let x = 0; for (let i = 0; i < 64; i++) x += f(i) * dt; return x; }, top = n => b.ch[n].hi, to = (x, p) => +x.toFixed(p);
