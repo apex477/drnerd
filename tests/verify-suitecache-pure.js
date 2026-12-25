@@ -543,7 +543,7 @@ head('the tracer changes nothing about what it watches, and watches every call t
   const NOT_INPUTS = [
     /* they write, or change what is already there */
     'appendFile', 'appendFileSync', 'writeFile', 'writeFileSync', 'createWriteStream', 'truncate', 'truncateSync', 'ftruncate', 'ftruncateSync',
-    'chmod', 'chmodSync', 'chown', 'chownSync', 'fchmod', 'fchmodSync', 'fchown', 'fchownSync', 'lchmod', 'lchown', 'lchownSync',
+    'chmod', 'chmodSync', 'chown', 'chownSync', 'fchmod', 'fchmodSync', 'fchown', 'fchownSync', 'lchmod', 'lchmodSync', 'lchown', 'lchownSync',
     'lutimes', 'lutimesSync', 'utimes', 'utimesSync', 'futimes', 'futimesSync', 'mkdir', 'mkdirSync', 'mkdtemp', 'mkdtempSync', 'mkdtempDisposable', 'mkdtempDisposableSync',
     'rename', 'renameSync', 'rm', 'rmSync', 'rmdir', 'rmdirSync', 'unlink', 'unlinkSync', 'link', 'linkSync', 'symlink', 'symlinkSync',
     /* they act on a descriptor that an open call, which is watched, handed out */

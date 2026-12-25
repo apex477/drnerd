@@ -22,8 +22,8 @@
 
    THE RULES, because each is a way a fellow's progress has been, or could be, lost:
 
-     1. save() writes nothing while the page is restoring or about to reload into restored progress (#600):
-        env.halted() is both halves of that guard, and it is save's first statement, before anything is built.
+     1. save() writes nothing while the page is restoring a backup, restoring the mirror, or about to reload into restored progress (#600):
+        env.halted() is that guard, and it is save's first statement, before anything is built.
      2. save() is one synchronous setItem of the whole record, made before it returns. A write that waited could
         be lost with a page the iPad kills.
      3. Fields a newer copy wrote are carried through every save, and the version written is the greater of this

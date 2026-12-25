@@ -320,12 +320,12 @@ function loadSeen(k,d){ return Progress.readSeen(k,d,PROGRESS_ENV); }
    HERE, above every statement that writes a store as the script loads: the AI settings' repair calls saveJSON() long before
    the boot reads the record, and a function's text being hoisted does not make its module or this object exist yet. */
 const KEY=Progress.KEY, DATA_SCHEMA_VERSION=Progress.SCHEMA_VERSION, SCHEMA_KEYS=Progress.SCHEMA_KEYS, NEWER_DATA_NOTE=Progress.NEWER_NOTE;
-let FOREIGN={}, loadedSchemaVersion=DATA_SCHEMA_VERSION, reloadingForRestore=false;
+let FOREIGN={}, loadedSchemaVersion=DATA_SCHEMA_VERSION, reloadingForRestore=false, backupRestoring=false;
 let newerNoted=false;        // a record from a newer copy was taken and the window has said so
 const PROGRESS_ENV={storage:()=>typeof BankSession==='undefined'?localStorage:BankSession.storage,store:()=>Store,seen:()=>SEEN,
   get foreign(){ return FOREIGN; },set foreign(v){ FOREIGN=v; },get version(){ return loadedSchemaVersion; },set version(v){ loadedSchemaVersion=v; },
   get noted(){ return newerNoted; },set noted(v){ newerNoted=v; },
-  halted:()=>reloadingForRestore||(typeof Store!=='undefined'&&Store.isRestoring&&Store.isRestoring()),
+  halted:()=>reloadingForRestore||backupRestoring||(typeof Store!=='undefined'&&Store.isRestoring&&Store.isRestoring()),
   toast:m=>toast(m),warn:()=>warnStorage(),get warned(){ return storageWarned; },set warned(v){ storageWarned=v; },later:(f,ms)=>setTimeout(f,ms),applyTheme:()=>applyTheme(),themeRenderers:()=>notifyThemeRenderers()};
 function save(){ return Progress.save(S,PROGRESS_ENV); }
 function load(){ return Progress.load(PROGRESS_ENV); }
@@ -519,7 +519,7 @@ function setInert(el,on){ Page.inert(el,on); }
 function requestBackupPassphrase(encrypt,trigger){ return StatsScreen.passphrase(encrypt,trigger,BACKUP_ENV); }
 /* Export and import are src/app/stats.js, as the page wrote them, handed BACKUP_ENV: what they read and write stays
    here, lent through BACKUP_STATE, and so do the passphrase dialog above and the check below. */
-const BACKUP_STATE={get busy(){ return backupBusy; },set busy(v){ backupBusy=v; },set pending(v){ pendingBackupSave=v; },
+const BACKUP_STATE={get busy(){ return backupBusy; },set busy(v){ backupBusy=v; },get restoring(){ return backupRestoring; },set restoring(v){ backupRestoring=v; },set pending(v){ pendingBackupSave=v; },
   get ink(){ return INK; },set ink(v){ INK=v; },get notes(){ return NOTES; },set notes(v){ NOTES=v; },get refs(){ return REF; },set refs(v){ REF=v; },
   get log(){ return LOG; },set log(v){ LOG=v; },get chats(){ return CHATS; },set chats(v){ CHATS=v; },get foreign(){ return FOREIGN; },set foreign(v){ FOREIGN=v; }};
 const BACKUP_ENV={bankSession:()=>BankSession,progressEnv:()=>PROGRESS_ENV,backup:()=>BACKUP_STATE,state:()=>S,passphrase:(enc,trigger)=>requestBackupPassphrase(enc,trigger),storeReady:()=>storeReadyOrNull(),

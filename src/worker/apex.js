@@ -822,12 +822,11 @@ export default {
       return fail(404, 'Not found.');
     /* THE BANK IS BEHIND THE SAME CHECK AS THE KEY. Access in front of the project is what keeps content/ (the licensed
        questions, figures and notes) to the people let in, and this Worker used to serve it to whoever reached it: with
-       that policy off, or missing an address, the bank was public and nothing said so. So where the deployment names its
-       Access application, content/ needs the token Access signed. The shell needs none: iOS fetches the manifest and the
-       icons without one. A deployment that names no application, or is private by other means
-       (APEX_ALLOW_UNAUTHENTICATED), is served as it was. */
-    if ((env.ACCESS_TEAM_DOMAIN || env.ACCESS_AUD) && String(env.APEX_ALLOW_UNAUTHENTICATED || '') !== 'yes' &&
-        /(?:^|[\\/])content(?:[\\/]|$)/i.test(path)) {
+       that policy off, or missing an address, the bank was public and nothing said so. content/ needs the token Access
+       signed, even when the Access variables are unset: a deployment that forgot them used to publish the bank.
+       APEX_ALLOW_UNAUTHENTICATED opens the relay for wrangler, not the bank. The shell needs none: iOS fetches the
+       manifest and the icons without one. */
+    if (/(?:^|[\\/])content(?:[\\/]|$)/i.test(path)) {
       const access = await checkAccess(request, env);
       if (!access.email) return fail(access.status, access.message);
     }
