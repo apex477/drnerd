@@ -1,28 +1,31 @@
-# Vendored agent skills
+# Agent skills
 
-Third-party skills, copied unchanged so every session (cloud ones included)
-loads them from the repository. Each folder keeps its upstream `LICENSE`
-(MIT, or Apache 2.0 for `impeccable`).
+Project skills live here. Five of them are copied to `.agents/skills/` so Codex
+and Claude Code both discover them: `systole-apex-review`,
+`systole-ipad-review`, `systole-physiology-review`, `systole-design-review`,
+and `memory-leak-debugging`. Update both copies together.
+
+Vendored skills are copied so every session (cloud ones included) loads them
+from the repository. Each vendored folder keeps its upstream `LICENSE`.
 
 | Skills | Upstream | Commit |
 |--------|----------|--------|
-| `accessibility`, `best-practices`, `core-web-vitals`, `performance`, `web-quality-audit` | https://github.com/addyosmani/web-quality-skills | `afa8da942115f2961fdbfa80807ea0b232ff6c00` |
 | `pwa-review` | https://github.com/NexFabric/pwa-review-skill | `ec6b9ef9dc19cc6cc6c4d9520e4fac31fa52a794` |
-| `ponytail`, `ponytail-review`, `ponytail-audit` | https://github.com/DietrichGebert/ponytail | `c01848810e995f356b91dfcf5d1d24fa8c5dda67` |
-| `impeccable` (`SKILL.md` and `reference/` only) | https://github.com/pbakaus/impeccable | `ba1ff6f` (skill 4.13.16) |
+| `ponytail`, `ponytail-review` | https://github.com/DietrichGebert/ponytail | `c01848810e995f356b91dfcf5d1d24fa8c5dda67` |
+| `memory-leak-debugging` | https://github.com/ChromeDevTools/chrome-devtools-mcp | 1.17.0 |
+
+`systole-apex-review`, `systole-ipad-review`, `systole-physiology-review` and
+`systole-design-review` are written for this repository.
 
 Upstream test fixtures and example reports were left out. From Ponytail only
 the skill files came: not its hooks or status band (code on every prompt),
 not `ponytail-task-to-pr` (needs `gh api graphql` and `gh pr`, which cloud
 sessions refuse, and pushes and posts in loops), `ponytail-help` (documents
-the plugin's band and config), `ponytail-gain` (benchmark figures) or
-`ponytail-debt` (it lists `shortcut:` markers, and the repository has none). The
-`seo` skill was dropped: the app is private, and `web-quality-audit`'s link
-to it is dead on purpose. From Impeccable only the instructions came: its
-`scripts/` launcher downloads a prebuilt engine binary at run time and
-drives its hooks, so it is left out; the skill then reads PRODUCT.md and
-DESIGN.md directly, as its "Launcher unavailable" rule says. To update, copy a
-newer commit over the folder, read the diff, and change the commit here.
+the plugin's band and config), `ponytail-gain` (benchmark figures),
+`ponytail-debt` (it lists `shortcut:` markers, and the repository has none)
+or `ponytail-audit` (the same rubric as `ponytail-review`, applied to a whole
+repo). To update a vendored skill, copy a newer commit over the folder, read
+the diff, and change the commit here.
 
 ## Using them on Systole
 
@@ -42,10 +45,9 @@ newer commit over the folder, read the diff, and change the commit here.
   `@media (hover:hover)`, CSS newer than the floor needs its listed fallback,
   and a finding becomes a fix only with a check seen to fail.
 - SEO and indexability findings do not apply: the app is private by design.
-- `impeccable` is for critique, audit and polish of the existing design,
-  in its Operate and Read modes. Its own rule, "refinement preserves",
-  applies: no redesign, new palette or font unless asked, and the theme,
-  glass and floor suites decide what is correct.
+- `systole-design-review` reads `PRODUCT.md` and `DESIGN.md`, critiques against
+  the named rules, and stops. No redesign, new palette or font unless asked.
+  The theme, glass and floor suites decide what is correct.
 - `ponytail` makes changes smaller; it does not lower the bar. Its "one small
   test or self-check" means a regression seen to fail, its one-line closing
   note does not replace the handoff note and the measured-versus-reused count,

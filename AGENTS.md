@@ -31,7 +31,7 @@ must work with synthetic fixtures; the licensed question bank stays private.
 ## Start a task
 
 1. Check the branch and working tree; preserve existing changes.
-2. Read `package.json`, the affected source, and its tests. Use Node 22 or newer;
+2. Read `tasks/lessons.md`, `package.json`, the affected source, and its tests. Use Node 22 or newer;
    run Node 24 locally, as `.node-version` and CI do. A failure seen only in CI
    may be a Node difference (the leak guard hung on 24 alone): check
    `node --version` first.
