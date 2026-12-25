@@ -1063,7 +1063,7 @@ head('the pearl (part 7u)');
      && (() => { const c = homeWorld(); c.env.Pearl = { harvest() { throw new Error('x'); } }; return J(c.H.pearlAll(c.env)) === '[]'; })());
   const o = homeWorld(); o.H.pearlOpen(o.env); o.env.pearlCurrent = { id: 'n7' }; o.H.pearlOpen(o.env);
   ok('Read note opens the pearl\'s note, and with no pearl does nothing', J(o.log) === J(['goRefs ["n7"]']), J(o.log));
-  const pearls = [{ id: 'a', concept: 'Alpha', title: 'A', chapter: 'Ch', source: 'Src' }, { id: 'b', concept: '', title: 'Beta' }];
+  const pearls = [{ id: 'a', concept: 'Alpha', title: 'A', chapter: 'Ch', source: 'Src', text: 'The longer.' }, { id: 'b', concept: '', title: 'Beta', text: 'Short.' }];
   const n = homeWorld(); n.env.Pearl = P; n.env.__pearls = [pearls[0]]; n.run(() => n.H.pearlNext(undefined, n.env));
   ok('with fewer than two pearls, Another pearl does nothing', n.env.pearlCurrent === null && n.log.length === 0);
   const m = homeWorld(); m.env.Pearl = P; m.env.__pearls = pearls; m.env.pearlCurrent = pearls[1];
@@ -1079,6 +1079,21 @@ head('the pearl (part 7u)');
   ok('Home\'s own retry: kept as Home\'s pick, the skips counted on, nothing announced, a title for a pearl with no concept and a plain cap',
      m.env.pearlCurrent === pearls[1] && m.env.pearlPicked === pearls[1] && m.env.pearlSkips === 4 && m.ids.pearlAnnounce.textContent === '' && m.ids.pearlConcept.textContent === 'Beta'
      && m.ids.pearlCap.textContent === 'From your notes' && m.sels['.pearl-open'].title === 'Your reference notes');
+  /* A library of five lengths, a pick that takes the longest it is offered, and a card that says which run past it. */
+  const lengths = ns => ns.map(n => ({ id: 'p' + n, concept: 'P' + n, text: 'x'.repeat(n) })), five = lengths([50, 40, 30, 20, 10]), given = (cut, auto, from, shelf = five) => {
+    const w = homeWorld(), offered = []; w.env.__pearls = shelf; w.env.pearlCurrent = from || null;
+    w.env.Pearl = { pick: (all, id) => { offered.push(all.map(p => p.id).join()); return all.find(p => p.id !== id) || all[0]; } };
+    ['pearlBody', 'pearlAnnounce', 'pearlConcept', 'pearlCap', 'pearlCard'].forEach(id => { w.ids[id] = stubEl(id); });
+    w.ids.pearlAnnounce.said = []; Object.defineProperty(w.ids.pearlAnnounce, 'textContent', { set(v) { this.said.push(v); } });
+    let fits = 0; w.env.pearlFit = () => { fits++; return cut(w.env.pearlCurrent); }; w.run(() => w.H.pearlNext(auto, w.env));
+    return { is: w.env.pearlCurrent.id, picked: w.env.pearlPicked && w.env.pearlPicked.id, offered, fits, said: w.ids.pearlAnnounce.said, log: w.log }; };
+  const third = given(p => p.text.length > 30), none = given(() => true), many = given(() => true, false, null, lengths(Array.from({ length: 30 }, (_, i) => 300 - i)));
+  const alone = given(p => p.text.length > 10, false, five[4]), retry = given(() => true, true, five[1]), end = given(() => true, true, five[4]);
+  ok('one that runs past the card is followed by a shorter one, until one fits, and only that one is announced',
+     third.is === 'p30' && third.fits === 3 && J(third.offered) === J(['p50,p40,p30,p20,p10', 'p40,p30,p20,p10', 'p30,p20,p10']) && J(third.said) === J(['New pearl: P30']) && third.picked === null && third.log.length === 0, J(third));
+  ok('where none fits, the first it picked is given as it is, and no more than twelve are tried', none.is === 'p50' && none.fits === 6 && J(none.said) === J(['New pearl: P50']) && many.is === 'p300' && many.offered.length === 12 && many.fits === 13, J([none.is, none.fits, none.said, many.is, many.offered.length, many.fits]));
+  ok('and it is another: the one on the card is not given again, though it is the only one that fits', alone.is === 'p50' && alone.offered.slice(1).every(x => !x.split(',').includes('p10')), J(alone));
+  ok('Home\'s own retry tries one at a time, a frame apart, each shorter than the last, and stays with the shortest', retry.fits === 1 && J(retry.offered) === J(['p30,p20,p10']) && retry.picked === 'p30' && retry.said.length === 0 && end.is === 'p10' && end.fits === 0, J([retry, end]));
 }
 
 head('the welcome, the wallpaper and the heart\'s model (part 7u)');

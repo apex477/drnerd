@@ -8,7 +8,7 @@
      pearlFit(env)               measures the card from the same start each time and decides: the figure shown, given a
                                  smaller share, folded to a thumbnail, or not drawn; the text's scale; the fade at the
                                  column's foot and the Show all button; and, where a pearl Home chose is cut even so, the
-                                 next one (twelve at most).
+                                 next one (twelve at most). Says whether it is cut.
      pearlScale(card,wrap,env)   the largest text scale at which the steps fit, 4 px short of the edge, only where the grid
                                  sets the card's height (700 px and wider).
      pearlWatch(env)             measures again when the column or card changes size, a step's entrance ends, or the fonts
@@ -99,6 +99,7 @@ function pearlFit(env){
   else if(env.pearlCurrent()&&env.pearlCurrent()===env.pearlPicked()&&env.skips()<12&&matchMedia('(min-width:700px)').matches){
     env.setSkips(env.skips()+1); requestAnimationFrame(()=>{ if(env.pearlCurrent()===env.pearlPicked()) env.pearlNext(true); });
   }
+  return cut;
 }
 /* The largest text scale at which the pearl fits its card, so a short pearl fills the card and a long one still needs
    no scroll. Measured from the layout box (offsetHeight), which a step's entrance transform does not change, so the

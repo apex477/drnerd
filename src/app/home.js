@@ -618,19 +618,34 @@ function pearlOpen(env){ if(env.pearlCurrent)env.goRefs(env.pearlCurrent.id); }
 function pearlNext(auto,env){
   const all=env.pearlAll();
   if(all.length<2) return;
-  try{ env.pearlCurrent=env.Pearl.pick(all, env.pearlCurrent&&env.pearlCurrent.id); }catch(_){}
-  // Automatic fit retries belong to Home's selection, never to a note the
-  // reader deliberately requested with Another pearl.
-  env.pearlPicked=auto===true?env.pearlCurrent:null;
-  if(auto!==true) env.pearlSkips=0;
+  /* Another pearl is another that can be taken in here. One that runs past the card is followed by a shorter one, twelve
+     tries at most and before any of them is seen, so whatever fits this window is found in a few and not by luck; where none
+     does, the first is given as it is, under its Show all. The one given is the reader's: automatic retries belong to Home's
+     own selection (src/ui/pearlfit.js, a frame apart), never to a note a reader asked for, so it stays whatever its card
+     does next. */
+  const was=env.pearlCurrent, size=p=>String(p&&p.text||'').length;
+  const pick=list=>{ try{ return env.Pearl.pick(list, env.pearlCurrent&&env.pearlCurrent.id); }catch(_){ return null; } };
+  const shorter=()=>all.filter(p=>p!==was&&size(p)<size(env.pearlCurrent));
+  const cut=p=>{ if(p) env.pearlCurrent=p; env.pearlPicked=auto===true?env.pearlCurrent:null; return pearlShow(env)&&env.pearlFit(); };
+  let next=shorter();
+  if(auto===true){ if(next.length) cut(pick(next)); return; }
+  env.pearlSkips=0;
+  const first=pick(all);
+  let over=cut(first);
+  for(let n=1;over&&n<12&&(next=shorter()).length;n++) over=cut(pick(next));
+  if(over) cut(first);
+  const announcement=document.getElementById('pearlAnnounce'), given=env.pearlCurrent;
+  if(announcement&&given) announcement.textContent='New pearl: '+(given.concept||given.title);
+}
+/* The pearl put on its card; false where there is no card, or no pearl. */
+function pearlShow(env){
   const el=document.getElementById('pearlBody');
-  if(!el||!env.pearlCurrent) return;
+  if(!el||!env.pearlCurrent) return false;
   /* Repaint in place: re-rendering the whole home screen to change one
      sentence would restart the ECG canvas and the heart behind it. Rebuilding
      the ladder from scratch also restarts its own stagger, which is the point
      — the steps should arrive one at a time on every pearl, not just the first. */
   el.innerHTML=env.pearlLadder(env.pearlCurrent);
-  const announcement=document.getElementById('pearlAnnounce'); if(announcement&&auto!==true)announcement.textContent='New pearl: '+(env.pearlCurrent.concept||env.pearlCurrent.title);
   el.hidden=false;
   document.getElementById('pearlConcept').textContent=env.pearlCurrent.concept||env.pearlCurrent.title;
   const sourceButton=document.querySelector('.pearl-open'); if(sourceButton)sourceButton.title=env.pearlCurrent.source||'Your reference notes';
@@ -639,7 +654,7 @@ function pearlNext(auto,env){
   const card=document.getElementById('pearlCard');
   if(card){ card.classList.remove('pearl-all'); const home=card.closest('.home-wrap'); if(home) home.classList.remove('pearl-all-open'); }
   el.scrollTop=0;
-  env.pearlFit();
+  return true;
 }
 function dismissHello(env){
   try{ localStorage.setItem('accsap12.welcomed','1'); }catch(_){}

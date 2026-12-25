@@ -143,6 +143,8 @@ head('a pearl Home chose that is cut');
   ok('not one the fellow picked themselves', own.skips() === 0 && own.frames.length === 0);
   const narrow = world({ T: 900, wide: false }); narrow.fit();
   ok('nor on a narrow screen, where it scrolls', narrow.skips() === 0 && narrow.frames.length === 0);
+  const says = [world({ T: 900 }), world({ T: 900, picked: { id: 'other' } }), world({ T: 100 }), world({ T: 900, noCard: true })].map(x => x.fit());
+  ok('and it says so to whoever asked, whoever chose it, so that Another pearl can try again before one is seen', JSON.stringify(says) === '[true,true,false,null]', JSON.stringify(says));
   const fits2 = world({ T: 100, skips: 5 }); fits2.fit();
   ok('and one that fits starts the count again', fits2.skips() === 0);
   const moved = world({ T: 900 }); moved.fit(); moved.env.pearlPicked = () => ({ id: 'changed' }); moved.run();
