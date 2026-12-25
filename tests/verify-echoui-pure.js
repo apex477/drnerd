@@ -207,7 +207,7 @@ head('what is rendered is what was computed');
   const later = U.resultsHtml(Object.assign({}, fields, { avVti: 80 }), fields), still = U.resultsHtml(fields, fields);
   ok('and from where it stood after that; a value that has not changed does not move', pins(later).every(([a, b], i) => a === pins(html)[i][1] && b !== a) && pins(still).every(([a, b]) => a === b), J([pins(later), pins(still)]));
   /* The bands are the core's: their edges are printed under them, and a value on either side of an edge lights another. */
-  const edges = E.LESIONS.map(L => { const h = U.scaleHtml(L.id, L.bands[0].upTo * 0.9), after = U.scaleHtml(L.id, L.bands[0].upTo * 1.05); return [L.id, J([...h.matchAll(/<em>([^<]*)<\/em>/g)].map(m => +m[1])) === J(L.bands.slice(0, -1).map(b => b.upTo)), h.indexOf('class="here"') !== after.indexOf('class="here"')]; });
+  const edges = E.LESIONS.map(L => { const h = U.scaleHtml(L.id, L.bands[0].upTo * 0.9), after = U.scaleHtml(L.id, L.bands[0].upTo * 1.05); return [L.id, J([...h.matchAll(/<em>([^<]*)<\/em>/g)].map(m => m[1])) === J(L.bands.slice(0, -1).map(b => b.upTo + (L.units ? ' ' + L.units : ''))), h.indexOf('class="here"') !== after.indexOf('class="here"')]; });
   ok('every scale prints the core\'s own edges, and lights another band past one', edges.every(x => x[1] && x[2]), edges.filter(x => !(x[1] && x[2])).map(x => x[0]).join(' ') || edges.length + ' scales');
   const worst = L => [...U.scaleHtml(L.id, 0.01).matchAll(/--worse:([\d.]+)/g)].map(m => +m[1]);
   ok('and is deepest at its worst end, whichever way that lies', E.LESIONS.every(L => { const w = worst(L); return L.dir === 'up' ? w[0] === 0 && w[w.length - 1] === 1 : w[0] === 1 && w[w.length - 1] === 0; }));
@@ -284,11 +284,11 @@ head('what the core holds, the screen shows');
      Read through the disease screen rather than a helper, so this holds
      for what is rendered, not for a function nothing calls. */
   const hcm = ref('hcm');
+  const as = ref('as');
   const lvef = E.MEASUREMENTS.find(m => m.id === 'lvef');
   const both = !!lvef && !!lvef.normalF &&
-    hcm.indexOf(lvef.normal[0] + '–' + lvef.normal[1]) !== -1 &&
-    hcm.indexOf(lvef.normalF[0] + '–' + lvef.normalF[1]) !== -1 && /women/.test(hcm);
-  const as = ref('as');
+    as.indexOf(lvef.normal[0] + '–' + lvef.normal[1]) !== -1 &&
+    as.indexOf(lvef.normalF[0] + '–' + lvef.normalF[1]) !== -1 && /women/.test(as);
   const lvot = E.MEASUREMENTS.find(m => m.id === 'lvot-d');
   const one = !!lvot && !lvot.normalF && as.indexOf(lvot.normal[0] + '–' + lvot.normal[1]) !== -1;
   ok('a sex-specific range shows both, labelled, and a single range shows one',

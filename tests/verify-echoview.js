@@ -17,10 +17,11 @@
  *   - a new diagnosis changes the heart on the same canvas, a part at a time; a sign is found in its own view, marked, said
  *     in words, and lit in the list; its probe, its instructions and its line go with it, and nothing else is drawn again;
  *   - the Doppler strip is on the picture in Doppler, and not otherwise;
- *   - it asks for no frame off the screen, on the Calculator, or on another screen, and is there again on coming back;
+ *   - it asks for no frame off the screen, on the Calculator, in a hidden page, or on another screen, and is there again on coming back;
+ *   - the visual guide opens in 2D even if the reference tab was in Doppler;
  *   - with Reduce Motion on it starts still, whole, and a new diagnosis is there at once; Play still plays it;
- *   - on an iPad either way up and on a phone it fits, stays in sight while its signs are read, and every control is at
- *     least 44 px.
+ *   - on an iPad either way up and on a phone it fits, stays in sight while its signs are read, every control is at
+ *     least 44 px, and the Apex button covers no Echo control.
  * Pixels are read from the canvas itself, not from a photograph of the page, so nothing over it can stand in for it.
  */
 'use strict';
@@ -254,6 +255,15 @@ const HELPERS = () => {
     await echo(page);
     const back = await st(page);
     ok('come back to, it is the heart that was left, and playing', back.shown.id === 'hcm' && back.playing && await until(page, () => __echo.st().drawing), back.shown.id);
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+    const hidden = await page.evaluate(async () => { await __echo.wait(250); return { drawing: __echo.st().drawing, playing: __echo.st().playing }; });
+    ok('hidden, it asks for no frame, though it has not been stopped', !hidden.drawing && hidden.playing, J(hidden));
+    await page.evaluate(() => { delete document.hidden; delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); });
+    ok('and shown again it goes on', await until(page, () => __echo.st().drawing));
+    await page.evaluate(() => document.querySelector('[data-echo-do="mode"][data-value="doppler"]').click()); await quiet(page);
+    await page.evaluate(() => document.querySelector('[data-echo-tab="visual"]').click()); await quiet(page);
+    ok('the visual guide opens in 2D, even if the reference tab was in Doppler', (await st(page)).shown.mode === '2d', (await st(page)).shown.mode);
+    await page.evaluate(() => document.querySelector('[data-echo-tab="reference"]').click()); await quiet(page);
   }
 
   head('an iPad either way up, and a phone');
@@ -269,12 +279,28 @@ const HELPERS = () => {
         const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
         last.scrollIntoView({ block: 'end' }); scrollBy(0, 40); port.scrollTop += 40; await drawn();
         const p = sc.getBoundingClientRect(), l = last.getBoundingClientRect(), bar = document.querySelector('#navbar .nav').getBoundingClientRect(), c = __echo.canvas();
-        const small = [...document.querySelectorAll('.echo-studio button, .echo-studio input, .echo-studio summary')].map(b => [b, b.getBoundingClientRect(), b.closest('.echo-seg')]).filter(([, r, seg]) => r.width && (seg ? seg.getBoundingClientRect().height : r.height) < 43.5).map(([b]) => (b.textContent || b.className).trim().slice(0, 24));
+        const small = [...document.querySelectorAll('.echo-studio button, .echo-studio input, .echo-studio summary')].map(b => [b, b.getBoundingClientRect()]).filter(([, r]) => r.width && r.height < 43.5).map(([b]) => (b.textContent || b.className).trim().slice(0, 24));
         return { wide: Math.max(document.documentElement.scrollWidth - innerWidth, port.scrollWidth - port.clientWidth), picture: [Math.round(p.top), Math.round(p.bottom)], bar: Math.round(bar.bottom), sign: [Math.round(l.top), Math.round(l.bottom)], sharp: Math.abs(c.width - p.width * Math.min(2, devicePixelRatio)) <= 2, small, beside: l.left >= p.right - 1, end: await (async () => { document.querySelector('.echo-notes').scrollIntoView({ block: 'end' }); await drawn(); const q = sc.getBoundingClientRect(); return [Math.round(q.top), Math.round(q.bottom)]; })() }; });
       ok(`${name}: it fits across, and is redrawn to its size`, at.wide <= 0 && at.sharp, J([at.wide, at.sharp]));
       const whole = p => p[0] >= at.bar && p[1] <= h;
       ok(`${name}: the picture is whole under the bar while the last sign is read, beside it or below, and to the end of what is beside it`, whole(at.picture) && whole(at.end) && at.sign[1] <= h && (at.beside ? w > h : at.sign[0] >= at.picture[1] - 1), J(at));
       ok(`${name}: every control is at least 44 px`, at.small.length === 0, at.small.join(', '));
+      const fab = await page.evaluate(async () => {
+        const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+        const hit = (a, b) => !(a[2] <= b[0] || a[0] >= b[2] || a[3] <= b[1] || a[1] >= b[3]);
+        const covered = () => {
+          const f = document.getElementById('aiFab'); if (!f) return ['no Apex button'];
+          const fab = box(f);
+          return [...document.querySelectorAll('.echo-studio button, .echo-studio input, .echo-studio summary, .sb-back')].filter(el => { const r = el.getBoundingClientRect(); return r.width && r.height && r.bottom > 0 && r.top < innerHeight && hit(fab, box(el)); }).map(el => (el.getAttribute('aria-label') || el.textContent || el.className).trim().slice(0, 28));
+        };
+        const port = document.getElementById('app'); port.scrollTop = 0; await drawn();
+        const top = covered();
+        const outlineBtn = [...document.querySelectorAll('.echo-studio button')].find(b => /Normal outline/.test(b.textContent));
+        if (outlineBtn) outlineBtn.scrollIntoView({ block: 'end' }); await drawn();
+        return { top, outline: covered(), fab: document.getElementById('aiFab') ? box(document.getElementById('aiFab')).map(Math.round) : null };
+      });
+      ok(`${name}: the Apex button covers no Echo control, at the top or with Normal outline at the foot`, fab.top.length === 0 && fab.outline.length === 0, J(fab));
     }
     ok('and on the phone, where only its mark is drawn, the play button still has its name', await page.getByRole('button', { name: /^(Play|Pause)$/ }).count() === 1 && await page.evaluate(() => document.querySelector('.echo-play span').getBoundingClientRect().width) <= 1);
     /* Every tab, the calculator with values on its scales, at the narrowest phone and at both of the iPad's. How far the page

@@ -66,7 +66,7 @@ function install(doc, env){
     var el = e.target && e.target.closest ? e.target.closest('[data-echo-tab],[data-echo-disease]') : null;
     if (!el) return;
     var echo = env.echo();
-    if (el.hasAttribute('data-echo-tab')) echo.tab = env.ui().tabId(el.getAttribute('data-echo-tab'));
+    if (el.hasAttribute('data-echo-tab')) { echo.tab = env.ui().tabId(el.getAttribute('data-echo-tab')); if (el.getAttribute('data-echo-tab') === 'visual') echo.mode = '2d'; }
     else env.ui().step(echo, 'disease', el.getAttribute('data-echo-disease'));
     var attribute = el.hasAttribute('data-echo-tab') ? 'data-echo-tab' : 'data-echo-disease';
     var value = el.getAttribute(attribute);
@@ -122,7 +122,7 @@ function screenHtml(doc, load, env){
     };
     doc.head.appendChild(script);
   }
-  if(load.state === 'failed') return '<p role="status">Echo Studio could not load.</p><button data-action="goEcho">Retry</button>';
+  if(load.state === 'failed') return '<p role="status">Echo Studio could not load.</p><button class="btn" type="button" data-action="goEcho">Retry</button>';
   return '<p role="status">Loading Echo Studio…</p>';
 }
 

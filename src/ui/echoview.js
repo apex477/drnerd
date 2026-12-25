@@ -250,6 +250,8 @@ function create(env) {
   const sizes = win.ResizeObserver ? new win.ResizeObserver(measure) : null;
   const sight = win.IntersectionObserver ? new win.IntersectionObserver(es => { seen = es[es.length - 1].isIntersecting; if (seen) { idle(); dirty = true; wake(); } else if (raf) { win.cancelAnimationFrame(raf); raf = 0; } }) : null;
   if (!sizes) win.addEventListener('resize', measure);
+  const onVis = () => { if (doc.hidden) { if (raf) { win.cancelAnimationFrame(raf); raf = 0; } } else if (host && seen) { idle(); dirty = true; wake(); } };
+  doc.addEventListener('visibilitychange', onVis);
   function attach(el) {
     if (host === el && el.contains(canvas)) { dirty = true; wake(); return; }
     if (sizes) sizes.disconnect(); if (sight) sight.disconnect();

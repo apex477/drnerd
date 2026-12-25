@@ -407,7 +407,7 @@
     var bands = L.bands.map(function (b, i) {
       var to = b.upTo === Infinity ? top : b.upTo, w = (to - from) / top * 100, worse = L.dir === 'up' ? i / (n - 1) : 1 - i / (n - 1);
       from = to;
-      return '<i style="width:' + w.toFixed(2) + '%;--worse:' + worse.toFixed(2) + '"' + (here && here.grade === b.grade ? ' class="here"' : '') + '>' + (i < n - 1 ? '<em>' + esc(b.upTo) + '</em>' : '') + '</i>';
+      return '<i style="width:' + w.toFixed(2) + '%;--worse:' + worse.toFixed(2) + '"' + (here && here.grade === b.grade ? ' class="here"' : '') + '>' + (i < n - 1 ? '<em>' + esc(b.upTo) + (L.units ? ' ' + esc(L.units) : '') + '</em>' : '') + '</i>';
     }).join('');
     return '<div class="echo-scale" aria-hidden="true"><div class="echo-bands">' + bands + '</div><div class="echo-track"><b class="echo-pin" style="--from:' + place(num(was) ? was : 0) + ';--to:' + place(at) + '"></b></div></div>';
   }
