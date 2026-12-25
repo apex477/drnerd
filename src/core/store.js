@@ -710,14 +710,17 @@ function joinMap(d, key, map) {
    landed. → true, false when the database did not take it, or 'stale' when work aborted it for that. */
 function mapWrite(d, work) {
   return new Promise(resolve => {
-    let tx, landed, timer = null;
-    const done = r => { if (timer !== null) { clearTimeout(timer); timer = null; } resolve(r); };
+    let tx, landed, timer = null, settled = false;
+    const done = r => { if (settled) return; settled = true; if (timer !== null) { clearTimeout(timer); timer = null; } resolve(r); };
     const undone = () => done(tx.stale ? 'stale' : false);
     try { tx = d.transaction(STORE, 'readwrite'); } catch (_) { return resolve(false); }
-    tx.oncomplete = () => { try { landed(); } catch (_) {} done(true); };
+    /* A timeout tells the caller the write failed, and the caller falls back.
+       If the transaction still completes, landed() must not run: the caller
+       has already been told it did not. */
+    tx.oncomplete = () => { if (settled) return; try { landed(); } catch (_) {} done(true); };
     tx.onerror = tx.onabort = undone;
     try { landed = work(tx.objectStore(STORE), tx); } catch (_) { try { tx.abort(); } catch (__) {} return done(false); }
-    timer = setTimeout(() => { timer = null; try { tx.abort(); } catch (_) {} resolve(false); }, WRITE_TIMEOUT_MS);
+    timer = setTimeout(() => { timer = null; try { tx.abort(); } catch (_) {} done(false); }, WRITE_TIMEOUT_MS);
   });
 }
 

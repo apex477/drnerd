@@ -280,18 +280,37 @@ function bankRow(cells) {
   return hasAnswer && (hasLetteredOptions || hasOptionList || hasChoicesCell) && (filled(cells.get('s')) || packed);
 }
 
+function bankRows(rows) {
+  return Array.isArray(rows) && rows.some(row => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+    const cells = new Map(Object.entries(row).map(([name, value]) => [BankImport.fieldOf(name), value]));
+    return bankRow(cells);
+  });
+}
+function bankJson(data) {
+  if (Array.isArray(data)) return bankRows(data);
+  if (!data || typeof data !== 'object') return false;
+  if (bankRows([data])) return true;
+  return ['questions', 'items', 'records'].some(k => bankRows(data[k]));
+}
+function bankHtml(text) {
+  if (!/^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text)) return false;
+  const plain = text.replace(/<[^>]+>/g, ' ');
+  const choices = (plain.match(/\b(?:choice|option)\s*[A-D1-4]\b/gi) || []).length;
+  return /\b(?:stem|question)\b/i.test(plain) && choices >= 2 && /\b(?:answer|correct)\b/i.test(plain);
+}
 function bankExport(text) {
   const first = text.trimStart()[0];
   if (first === '[' || first === '{') {
-    let data;
-    try { data = JSON.parse(text); } catch (_) { return false; }
-    const rows = Array.isArray(data) ? data : data?.questions;
-    return Array.isArray(rows) && rows.some(row => {
-      if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
-      const cells = new Map(Object.entries(row).map(([name, value]) => [BankImport.fieldOf(name), value]));
-      return bankRow(cells);
-    });
+    try { return bankJson(JSON.parse(text)); } catch (_) {
+      /* JSONL: one object a line. A single JSON value that does not parse is
+         not a bank; a line that does is judged on its own. */
+      const lines = text.split(/\r\n|\n|\r/).map(l => l.trim()).filter(Boolean);
+      if (lines.length < 2) return false;
+      return lines.some(line => { try { return bankJson(JSON.parse(line)); } catch (_) { return false; } });
+    }
   }
+  if (bankHtml(text)) return true;
 
   const table = text.replace(/^(?:[ \t]*(?:\r\n|\r|\n))+/, '');
   const end = table.search(/[\r\n]/);

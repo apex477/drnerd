@@ -11,7 +11,7 @@
  *   - a well-formed record restores to the state the app keeps, with each default where a field is absent;
  *   - a restore refuses, with an Error and before anything is returned, a record holding: a day that is not on the
  *     calendar, more correct than answered (per day, per chapter, per practice), a negative or non-numeric count, a
- *     card whose due day is not a day, a resume index past its deck, a map that is a list, a string field that is
+ *     card whose due or last day is missing or is not a day, a resume index past its deck, a map that is a list, a string field that is
  *     not a string, a missed list with a non-string, an exam entry the app never wrote, and a flag list that is not
  *     a list of question ids;
  *   - an absent flag list leaves the flags alone, and a list, even an empty one, replaces them;
@@ -96,6 +96,8 @@ head('a record the app never wrote is refused, whole, before anything is taken')
       r.daily['2026-03-07'].reviewQueues = { test: { due: 2, done: 0, pending: ['q1', 'q1'] } };
     }),
     bad('a card due on a day that is not a day', r => { r.srs.q1.due = '2026-13-01'; }),
+    bad('a card with no due day', r => { r.srs.q1.due = null; }),
+    bad('a card with no last review day', r => { delete r.srs.q1.last; }),
     bad('a resume index past its deck', r => { r.resume.review.i = 2; }),
     bad('a resume deck holding a number', r => { r.resume.review.ids = ['q1', 7]; }),
     bad('a map that is a list', r => { r.srs = [r.srs.q1]; }),
