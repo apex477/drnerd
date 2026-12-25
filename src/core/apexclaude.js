@@ -39,7 +39,9 @@ function reader(on){
     const lines=buf.split('\n'); buf=lines.pop();
     for(const line of lines){
       if(!line.startsWith('data:')) continue;
-      const event=JSON.parse(line.slice(5));
+      let event;
+      try { event=JSON.parse(line.slice(5)); }
+      catch(_){ throw new Error('Claude interrupted this reply. Try again.'); }
       if(event.type==='error') throw new Error('Claude interrupted this reply. Try again.');
       if(event.type==='content_block_start'){
         if(open!==null||event.index!==raw.length) throw new Error('Incomplete Claude content block.');

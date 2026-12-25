@@ -148,6 +148,8 @@ const go = (logic, br, opts, syn, split) => {
   const r = go(['verify-timeout'], ['verify-c'], { pure: true });
   ok('a timeout reports stderr instead of a successful assertion mentioning errors',
      r.code === 1 && r.text.includes('locator.waitFor: Timeout 60000ms exceeded.') && !r.text.includes('with no errors on load'), r.text);
+  ok('and a failed pure run still says which browser suites it did not run',
+     /browser suites NOT run: verify-c/.test(r.text), r.text.trim().split('\n').slice(-3).join(' | '));
   const quiet = go(['verify-quiet-failure'], ['verify-c'], { pure: true });
   ok('a failure without an Error or FAIL keyword still reports its output',
      quiet.code === 1 && quiet.text.includes('the dependency never answered'), quiet.text);

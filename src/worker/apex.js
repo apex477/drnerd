@@ -528,7 +528,7 @@ export function accessVerifier(fetchCerts) {
 
 /* The deployed gate: Access's keys fetched with the platform's own fetch. Its
    cache lives in module scope, so every request this isolate serves shares it. */
-const checkAccess = accessVerifier(url => fetch(url));
+const checkAccess = accessVerifier(url => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(8000) }));
 
 /* The daily table is made once per binding in an isolate, as the rate table is, not on every generation. */
 const dailyReady = new WeakMap();
@@ -560,6 +560,13 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
   const url = new URL(request.url);
   const route = /^\/api\/apex\/(gemini|claude)\/(models|stream|generate)\/*$/.exec(url.pathname);
   if (!route) return fail(404, 'No such Apex route.');
+  /* A page on another site can make the browser send the Access cookie. The relay answers this site only. */
+  const origin = request.headers.get('Origin');
+  if (origin) {
+    let same = false;
+    try { same = new URL(origin).origin === url.origin; } catch (_) {}
+    if (!same) return fail(403, 'This request did not come from this site.');
+  }
   const [, provider, op] = route;
   const claude = provider === 'claude';
   const secretName = claude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
@@ -623,7 +630,7 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
   catch (_) {
     return fail(500, allowlist + ' is not a valid regular expression. Fix it in the Cloudflare dashboard under Settings \u2192 Environment variables, or remove it to use the default.');
   }
-  const maxOut = positiveInt(env.APEX_MAX_OUTPUT, DEFAULT_MAX_OUTPUT) || DEFAULT_MAX_OUTPUT;
+  const maxOut = positiveInt(env.APEX_MAX_OUTPUT, DEFAULT_MAX_OUTPUT);
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const auth = claude ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' } : { 'x-goog-api-key': key };
   const headers = { ...auth, 'content-type': 'application/json' };
@@ -657,6 +664,7 @@ export async function handleApex(request, env, fetchImpl, verifyAccess) {
 
   if (op !== 'stream' && op !== 'generate') return fail(404, 'No such Apex route.');
   if (request.method !== 'POST') return fail(405, 'Use POST.');
+  if (maxOut === 0) return fail(403, 'This deployment allows no model output.');
 
   const model = url.searchParams.get('model') || '';
   /* THE SHAPE CHECK COMES FIRST, AND DOES NOT DEPEND ON APEX_MODELS. The model
@@ -817,7 +825,14 @@ export default {
       return fail(405, 'No shared editing endpoint is enabled.');
     }
     let path;
-    try { path = decodeURIComponent(url.pathname); } catch (_) { return fail(400, 'Invalid path.'); }
+    try {
+      path = url.pathname;
+      for (let i = 0; i < 4; i++) {
+        const next = decodeURIComponent(path);
+        if (next === path) break;
+        path = next;
+      }
+    } catch (_) { return fail(400, 'Invalid path.'); }
     if (/(?:\.map$|(?:^|\/)(?:\.env(?:\.[^/]*)?|\.git|_worker\.js)(?:\/|$))/i.test(path))
       return fail(404, 'Not found.');
     /* THE BANK IS BEHIND THE SAME CHECK AS THE KEY. Access in front of the project is what keeps content/ (the licensed

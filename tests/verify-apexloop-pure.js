@@ -208,6 +208,11 @@ head('unconfirmed provider output stays local');
   const cut = await check(c.finish());
   ok('an interrupted Claude reply is also marked incomplete and cannot run a tool',
     cut.safe && cut.saved[0]?.incomplete && cut.saved[0]?.unconfirmed && cut.saved[1]?.err);
+  const broken = require('../src/core/apexclaude.js').ApexClaude.reader({speaking(){},words(){},tool(){}});
+  let threw = '';
+  try { broken.push('data: {not json\n'); } catch (e) { threw = e.message; }
+  ok('a Claude event that is not JSON ends the reply instead of throwing a parser error',
+     threw === 'Claude interrupted this reply. Try again.', threw || 'nothing thrown');
 }
 
 head('4. a mock block opened while the reply was at the model');

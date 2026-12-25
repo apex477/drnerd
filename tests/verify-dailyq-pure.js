@@ -97,6 +97,7 @@ head('the record, read safely');
   const junk = D.clean({ day: 'yesterday', id: 7, picked: -1, last: '2026-13', streak: 'lots' });
   ok('and drops what is not', J(junk) === J({ day: null, id: null, picked: null, last: null, streak: 0 }), J(junk));
   ok('nothing, an array or a string reads as a fresh record', [null, undefined, [], 'x', 5].every(v => J(D.clean(v)) === J({ day: null, id: null, picked: null, last: null, streak: 0 })));
+  ok('a day the calendar does not have is dropped', D.clean({ day: '2026-02-31', id: 'a1', last: '2026-02-31', streak: 1 }).day === null && D.pick([{ id: 'a1' }], '2026-02-31') === null);
 }
 
 head('answering, and the streak');

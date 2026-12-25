@@ -46,6 +46,11 @@ const MAX_STEM_WORDS = 40;
    stem it allows (December 2026: the synthetic bank's stress options, 95 to 110 characters, ran 285px past it). */
 const MAX_OPTION_CHARS = 72;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+function realDay(day){
+  if (!DAY.test(day)) return false;
+  const [y, m, d] = day.split('-').map(Number), t = new Date(y, m - 1, d);
+  return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d;
+}
 
 function eligible(POOL){
   return (POOL||[]).filter(q=>q&&!q.bad&&!q.img&&!q.imgopt&&typeof q.s==='string'&&q.s.trim()
@@ -55,7 +60,7 @@ function eligible(POOL){
 }
 /* A day's number: its digits through a string hash, so neighbouring days land far apart in the list. */
 function dayHash(day){ let h=2166136261; for(let i=0;i<day.length;i++){ h^=day.charCodeAt(i); h=Math.imul(h,16777619)>>>0; } return h; }
-function pick(list, day){ return list.length&&DAY.test(day)?list[dayHash(day)%list.length]:null; }
+function pick(list, day){ return list.length&&realDay(day)?list[dayHash(day)%list.length]:null; }
 function another(list, id, rand){
   const rest=list.filter(q=>q.id!==id);
   if(!rest.length) return list[0]||null;
@@ -72,12 +77,12 @@ function prevDay(day){
 function clean(raw){
   const r=raw||{};                                  // each field is checked for its own type below
   const n=v=>Number.isInteger(v)&&v>=0?v:null;
-  return {day:typeof r.day==='string'&&DAY.test(r.day)?r.day:null,
+  return {day:typeof r.day==='string'&&realDay(r.day)?r.day:null,
     id:typeof r.id==='string'&&r.id?r.id:null,
     picked:n(r.picked),
-    last:typeof r.last==='string'&&DAY.test(r.last)?r.last:null,
+    last:typeof r.last==='string'&&realDay(r.last)?r.last:null,
     streak:n(r.streak)||0,
-    ...(typeof r.graceDay==='string'&&DAY.test(r.graceDay)?{graceDay:r.graceDay}:{})};
+    ...(typeof r.graceDay==='string'&&realDay(r.graceDay)?{graceDay:r.graceDay}:{})};
 }
 function weekStart(day){
   let monday=day;

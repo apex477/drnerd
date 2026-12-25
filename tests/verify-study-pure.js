@@ -20,7 +20,7 @@
  *   - that it reads five names of the state and the names of the kit it is given, and changes nothing;
  *   - the screen's own state (docs/ROADMAP.md, E1 part 5b): runsState() fresh each time; runsNow() working the runs out
  *     with TopicRun over the questions not marked bad, what was missed and what is due, four to a run and three at most,
- *     again only when the bank's size, the count missed or the count due changes, or the key is cleared, and to none when
+ *     again only when the bank, the questions missed or the questions due change, or the key is cleared, and to none when
  *     TopicRun throws; build() working them out into shown before it asks for the kit, then drawing the screen; the
  *     names they ask of the env;
  *   - the page's lines: buildStudy() and topicRunsNow() one line each, _runsKey, _runs and _runsShown views of
@@ -295,8 +295,8 @@ head('the page works the runs out, hands the module what it has, and keeps what 
   const drawnRuns = [...html.matchAll(/data-run="(\d+)"/g)].map(m => +m[1]);
   ok('the page worked out topic runs into _runsShown, and the screen drew those, one for each',
      ask('_runsShown.length') > 0 && J(drawnRuns) === J(ask('_runsShown.map((r,i)=>i)')) && J([...html.matchAll(/<span class="run-n">(\d+) questions/g)].map(m => +m[1])) === J(ask('_runsShown.map(r=>r.ids.length)')), J(ask('_runsShown.map(r=>r.ids)')));
-  ok('the views are the state: _runsShown is STUDY_RUNS.shown, _runs its runs and _runsKey the counts they were worked out for',
-     ask('_runsShown===STUDY_RUNS.shown && _runs===STUDY_RUNS.runs && _runsShown===_runs && _runsKey===STUDY_RUNS.key') === true && ask('_runsKey') === '6|1|1', String(ask('_runsKey')));
+  ok('the views are the state: _runsShown is STUDY_RUNS.shown, _runs its runs and _runsKey the questions they were worked out for',
+     ask('_runsShown===STUDY_RUNS.shown && _runs===STUDY_RUNS.runs && _runsShown===_runs && _runsKey===STUDY_RUNS.key') === true && ask('_runsKey') === 'a1,a2,a3,a4,a5,v1|a2|a1', String(ask('_runsKey')));
   /* As verify-topicrunscreen does from inside the page: TopicRun swapped, the key cleared through the view, the page drawn again. */
   const swapped = ask('var __tr=TopicRun.runs, __n=0; TopicRun.runs=()=>{ __n++; return [{ch:"Rhythm",shared:["w"],ids:["a4","a5"]}]; }; buildStudy(); buildStudy(); var __a=__n; _runsKey=""; buildStudy(); var __b=__n; TopicRun.runs=__tr; _runsKey=""; JSON.stringify([__a,__b])');
   ok('cached: drawn twice over the same counts, TopicRun is asked nothing; the key cleared through _runsKey, it is asked once more', swapped === J([0, 1]), String(swapped));
@@ -353,18 +353,21 @@ head('the screen\'s own state: the topic runs, worked out once for each count (d
   ok('worked out with TopicRun over the questions not marked bad, what was missed and what is due, four to a run and three at most',
      t.log.length === 1 && J((arg.pool || []).map(q => q.id)) === J(['p1', 'p3']) && arg.missed === t.S.missed && arg.due instanceof Set && J([...arg.due]) === J(['p1', 'p3']) && arg.size === 4 && arg.max === 3
        && J(Object.keys(arg).sort()) === J(['due', 'max', 'missed', 'pool', 'size']), J(arg));
-  ok('kept in the state, under the counts it was worked out for (bank|missed|due), and returned', first === st.runs && first[0].n === 1 && st.key === '3|1|2', J([st.key, first]));
+  ok('kept in the state, under the questions it was worked out for (bank|missed|due), and returned', first === st.runs && first[0].n === 1 && st.key === 'p1,p2,p3|m1|p1,p3', J([st.key, first]));
   const again = call(() => R.runsNow(st, t.env));
-  ok('asked again over the same counts, TopicRun is asked nothing and the same runs come back', t.log.length === 1 && again === first, String(t.log.length));
-  t.bank.due = [{ id: 'p3' }, { id: 'p1' }]; t.S.missed = new Set(['m9']);
+  ok('asked again over the same questions, TopicRun is asked nothing and the same runs come back', t.log.length === 1 && again === first, String(t.log.length));
+  t.bank.due = [{ id: 'p3' }, { id: 'p1' }];
   call(() => R.runsNow(st, t.env));
-  ok('the same counts over other questions are the same key, so nothing is worked out again: as the page kept it', t.log.length === 1 && st.key === '3|1|2', String(t.log.length));
-  const steps = [['the bank\'s size', () => t.bank.pool.push({ id: 'p4' }), '4|1|2'], ['the count missed', () => t.S.missed.add('m2'), '4|2|2'], ['the count due', () => t.bank.due.pop(), '4|2|1'], ['the key cleared', () => { st.key = ''; }, '4|2|1']];
+  ok('the same questions due, in another order, are the same key, so nothing is worked out again', t.log.length === 1 && st.key === 'p1,p2,p3|m1|p1,p3', String(t.log.length));
+  t.S.missed = new Set(['m9']);
+  call(() => R.runsNow(st, t.env));
+  ok('the same count missed, over another question, is worked out again', t.log.length === 2 && st.key === 'p1,p2,p3|m9|p1,p3', String(t.log.length) + ' ' + st.key);
+  const steps = [['the bank', () => t.bank.pool.push({ id: 'p4' }), 'p1,p2,p3,p4|m9|p1,p3'], ['the questions missed', () => t.S.missed.add('m2'), 'p1,p2,p3,p4|m2,m9|p1,p3'], ['the questions due', () => t.bank.due.pop(), 'p1,p2,p3,p4|m2,m9|p3'], ['the key cleared', () => { st.key = ''; }, 'p1,p2,p3,p4|m2,m9|p3']];
   const moved = steps.map(([label, change, key]) => { const n = t.log.length; change(); const r = call(() => R.runsNow(st, t.env)); return [label, t.log.length - n, st.key === key, r === st.runs]; });
-  ok('worked out again, once, when the bank\'s size, the count missed or the count due changes, or the key is cleared', moved.every(m => m[1] === 1 && m[2] && m[3]), J(moved));
+  ok('worked out again, once, when the bank, the questions missed or the questions due change, or the key is cleared', moved.every(m => m[1] === 1 && m[2] && m[3]), J(moved));
   const x = envOf({ throws: true }), sx = R.runsState();
   const thrown = call(() => R.runsNow(sx, x.env)), thrownAgain = call(() => R.runsNow(sx, x.env));
-  ok('a TopicRun that throws gives no runs, not a broken screen, and is not asked again over the same counts', J(thrown) === '[]' && J(thrownAgain) === '[]' && x.log.length === 1 && sx.key === '3|1|2', J([thrown, x.log.length, sx.key]));
+  ok('a TopicRun that throws gives no runs, not a broken screen, and is not asked again over the same questions', J(thrown) === '[]' && J(thrownAgain) === '[]' && x.log.length === 1 && sx.key === 'p1,p2,p3|m1|p1,p3', J([thrown, x.log.length, sx.key]));
   ok('runsNow() asks the env for the state, the bank, what is due and TopicRun, and nothing else', J([...new Set(t.asked)].sort()) === J(['due', 'pool', 'state', 'topicRun']), J([...new Set(t.asked)].sort()));
   /* build(): the runs worked out into shown first, then the kit asked for, so the kit holds them. */
   const order = [], bst = R.runsState(), RUNS = [{ ch: 'Rhythm', shared: ['x'], ids: ['r1', 'r2', 'r3'] }];

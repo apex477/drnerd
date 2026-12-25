@@ -806,6 +806,7 @@ function last30(){ return StatsScreen.last30(STATS_ENV); }
 const STATS_ENV={state:()=>S,render:()=>render(),top:()=>toTop(),save:()=>save(),toast:m=>toast(m),home:()=>goHome(),
   pending:()=>pendingBackupSave,setPending:v=>{ pendingBackupSave=v; },unsummarise:()=>{ sessionSummarised=false; },
   clearMock:()=>{ mockWrite(MOCK_KEY,null); mockWrite(MOCK_LAST_KEY,null); },
+  clearDaily:()=>{ dailyRec=DailyQ.clean(null); try{ localStorage.removeItem(DAILYQ_KEY); }catch(_){} },
   capable:()=>typeof offlineCapable==='function'&&offlineCapable(),busy:()=>offlineJob.busy,later:f=>setTimeout(f,0),survey:()=>offlineSurvey(),
   log:()=>LOG,chapters:()=>CHAPTERS,colors:()=>CH_COLORS,pool:()=>POOL,today:()=>todayISO(),progressStats:()=>ProgressStats,persisted:()=>PERSISTED,
   now:()=>Date.now(),nav:()=>navigator,doc:()=>document,storage:()=>localStorage,

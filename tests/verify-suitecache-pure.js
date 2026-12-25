@@ -474,7 +474,7 @@ head('a project reached by another spelling of its path');
 {
   const link = path.join(TMP, 'link');
   let made = true; try { fs.symlinkSync(R, link, 'dir'); } catch (_) { made = false; }
-  if (!made) console.log('  SKIP  this file system makes no symlinks: the root-spelling checks were not measured');
+  if (!made) ok('this file system makes a symlink, so the root-spelling checks can be measured', false, 'symlinkSync failed');
   else {
     fs.rmSync(SC.cacheDir(R), { recursive: true, force: true });
     const first = go(['verify-a'], {}, { root: link });

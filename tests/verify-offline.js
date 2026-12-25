@@ -165,7 +165,9 @@ async function untilWorker(pg, b) {
     await pg.setInputFiles('#bankFile', path.join(out, 'public-sample-content.zip'));
     await booted(pg);
     ok('the imported bank opens the app while the install still waits', await pg.evaluate(() => typeof TOTAL_Q !== 'undefined' && TOTAL_Q > 0));
-    await pg.waitForFunction(n => n > 0, server.held.length, { timeout: 15000 }).catch(() => null);
+    const holdUntil = Date.now() + 15000;
+    while (server.held.length === 0 && Date.now() < holdUntil) await new Promise(r => setTimeout(r, 50));
+    ok('the install is holding a file it needs', server.held.length > 0, String(server.held.length));
     const waiting = await offlineRow(pg);
     ok('while it installs, Settings says it is saving, not that it is offline', waiting.state === 'pending' && /Saving/.test(waiting.text) && !/offline/i.test(waiting.running), JSON.stringify(waiting));
     ok('connection is its own row', waiting.connection === 'Online', waiting.connection);

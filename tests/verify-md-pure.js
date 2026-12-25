@@ -246,6 +246,10 @@ head('the figure rule is the one place md() writes an attribute');
   const attacked = md('![x" onerror="alert(1)](refimg://k)');
   ok('a caption cannot close the alt attribute it lands in',
      offences(attacked).length === 0, offences(attacked).join(', ') || 'inert');
+  const hostile = compile(REFERENCE, { k: 'javascript:alert(1)' })('![x](refimg://k)');
+  ok('a figure address that is not a picture is not written', hostile.indexOf('<img') < 0 && hostile.indexOf('javascript:') < 0, hostile.slice(0, 80));
+  const quoted = compile(REFERENCE, { k: 'data:image/png;base64,AA"AA' })('![x](refimg://k)');
+  ok('a quote in a picture address cannot close the src attribute', offences(quoted).length === 0 && /src="data:image\/png;base64,AA&quot;AA"/.test(quoted), (quoted.match(/<img[^>]*>/) || [''])[0]);
 }
 
 head('a figure carries its own size, when it is known');

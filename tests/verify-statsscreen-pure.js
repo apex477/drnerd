@@ -437,7 +437,7 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
       toast: m => log.push('toast:' + m), home: () => log.push('home'),
       storage:()=>({getItem:()=>more.interrupted}),
       pending: () => { log.push('pending'); return pending; }, setPending: v => { log.push('setPending:' + J(v)); pending = v; },
-      unsummarise: () => log.push('unsummarise'), clearMock: () => log.push('clearMock'),
+      unsummarise: () => log.push('unsummarise'), clearMock: () => log.push('clearMock'), clearDaily: () => log.push('clearDaily'),
       capable: () => { log.push('capable'); return !!more.capable; }, busy: () => { log.push('busy'); return !!more.busy; },
       later: f => { log.push('later'); timers.push(f); }, survey: () => log.push('survey') };
     return { env, log, saved, timers, pending: () => pending };
@@ -490,21 +490,21 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
   const full = () => ({ screen: 'stats', chStats: { A: { c: 1, a: 2 } }, missed: new Set(['q1', 'q2']), sessionCorrect: 3, sessionTotal: 4, quizCorrect: 5, quizTotal: 6,
     srs: { q1: { due: '2026-11-16' } }, reviewStreak: 7, lastReviewDay: '2026-11-15', daily: { '2026-11-15': { a: 1, c: 1 } }, resume: { A: { i: 2 } }, resumed: true,
     mocks: [{ n: 20 }], mockLast: { n: 20 }, mock: { items: [] }, practice: { q3: { c: 1, a: 1 } }, flagged: new Set(['q4']), examDate: '2027-01-01', sinceBackup: 12 });
-  const MSG = 'Reset all scores, the missed-question list, and your spaced-repetition schedule?';
+  const MSG = 'Reset all scores, the missed-question list, your spaced-repetition schedule, the exam date, and the question of the day?';
   { answer = false; asks.length = 0; const S = full(); const before = J(Object.assign({}, S, { missed: [...S.missed], flagged: [...S.flagged] }));
     const w = make(S); W.reset(w.env);
     ok('reset: it asks once, in these words, and when the answer is no, uses nothing of the page and changes nothing',
        J(asks) === J([MSG]) && J(w.log) === J([]) && J(Object.assign({}, S, { missed: [...S.missed], flagged: [...S.flagged] })) === before, J(asks) + ' · ' + J(w.log)); }
   { answer = true; asks.length = 0; const S = full(); const oldMissed = S.missed; const w = make(S); W.reset(w.env);
-    const want = { chStats: {}, sessionCorrect: 0, sessionTotal: 0, quizCorrect: 0, quizTotal: 0, srs: {}, reviewStreak: 0, lastReviewDay: null, daily: {}, practice: {}, resume: {}, resumed: false, mocks: [], mockLast: null, mock: null };
+    const want = { chStats: {}, sessionCorrect: 0, sessionTotal: 0, quizCorrect: 0, quizTotal: 0, srs: {}, reviewStreak: 0, lastReviewDay: null, daily: {}, practice: {}, resume: {}, resumed: false, mocks: [], mockLast: null, mock: null, examDate: null };
     const got = Object.fromEntries(Object.keys(want).map(k => [k, S[k]]));
     ok('reset: when the answer is yes, the scores, the schedule, the streak, the days, the practice counts mastery reads, where each quiz was left and the mock blocks are cleared',
        J(asks) === J([MSG]) && J(got) === J(want), J(got));
     ok('and the missed list is a new empty set, not the old one emptied', S.missed instanceof vm.runInContext('Set', wctx) && S.missed.size === 0 && S.missed !== oldMissed && oldMissed.size === 2, S.missed && S.missed.size);
-    ok('and the screen, the flags, the exam date and the count since the last backup are left as they were',
-       S.screen === 'stats' && J([...S.flagged]) === J(['q4']) && S.examDate === '2027-01-01' && S.sinceBackup === 12, J([S.screen, [...S.flagged], S.examDate, S.sinceBackup]));
-    ok('and the session is marked unsummarised, the two mock records removed, then it saves and goes home, in that order',
-       J(w.log) === J(['state', 'unsummarise', 'clearMock', 'save', 'home']), J(w.log));
+    ok('and the screen, the flags and the count since the last backup are left as they were',
+       S.screen === 'stats' && J([...S.flagged]) === J(['q4']) && S.sinceBackup === 12, J([S.screen, [...S.flagged], S.examDate, S.sinceBackup]));
+    ok('and the session is marked unsummarised, the two mock records and the question of the day removed, then it saves and goes home, in that order',
+       J(w.log) === J(['state', 'unsummarise', 'clearMock', 'clearDaily', 'save', 'home']), J(w.log));
     const atSave = w.saved.length === 1 ? JSON.parse(w.saved[0]) : {};
     ok('and what it saves is the cleared record', w.saved.length === 1 && atSave.srs && J(atSave.srs) === '{}' && J(atSave.missed) === '[]' && atSave.mock === null && atSave.reviewStreak === 0, w.saved[0]); }
 
@@ -521,6 +521,7 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
   const ENV = "const STATS_ENV={state:()=>S,render:()=>render(),top:()=>toTop(),save:()=>save(),toast:m=>toast(m),home:()=>goHome(),\n"
     + "  pending:()=>pendingBackupSave,setPending:v=>{ pendingBackupSave=v; },unsummarise:()=>{ sessionSummarised=false; },\n"
     + "  clearMock:()=>{ mockWrite(MOCK_KEY,null); mockWrite(MOCK_LAST_KEY,null); },\n"
+    + "  clearDaily:()=>{ dailyRec=DailyQ.clean(null); try{ localStorage.removeItem(DAILYQ_KEY); }catch(_){} },\n"
     + "  capable:()=>typeof offlineCapable==='function'&&offlineCapable(),busy:()=>offlineJob.busy,later:f=>setTimeout(f,0),survey:()=>offlineSurvey(),\n"
     + "  log:()=>LOG,chapters:()=>CHAPTERS,colors:()=>CH_COLORS,pool:()=>POOL,today:()=>todayISO(),progressStats:()=>ProgressStats,persisted:()=>PERSISTED,\n"
     + "  now:()=>Date.now(),nav:()=>navigator,doc:()=>document,storage:()=>localStorage,\n"
@@ -926,8 +927,8 @@ const figures = (async () => {
     const text = w.env.blobs[0] && w.env.blobs[0].parts[0];
     ok('a plain export: storage asked, the log and ink flushed, the notes\' images gathered from every reference\'s body, then written out',
        got === true && J(w.log.slice(0, 5)) === J(['set busy', 'storeReady', 'flushLog', 'flushInk', 'assets.backup ["b1","b2"]']), J(w.log.slice(0, 6)));
-    ok('the file holds version 6, the ink, the notes, the images, the references, the log, the conversations, the usable record and what Apex keeps, in that order',
-       text === J({ v: 6, ink: { q: [1] }, notes: { q: ['n'] }, assets: { a: 1 }, refs: [{ body: 'b1' }, { body: 'b2' }], log: [{ q: 'x' }], chat: { chat: 1 }, stats: { usable: 1, sinceBackup: 4 }, mem: ['m'] }), text);
+    ok('the file holds version 6, the ink, the notes, the images, the references, the log, the conversations, the usable record, the question of the day and what Apex keeps, in that order',
+       text === J({ v: 6, ink: { q: [1] }, notes: { q: ['n'] }, assets: { a: 1 }, refs: [{ body: 'b1' }, { body: 'b2' }], log: [{ q: 'x' }], chat: { chat: 1 }, stats: { usable: 1, sinceBackup: 4 }, daily: { raw: 1 }, mem: ['m'] }), text);
     ok('the record comes from storage through the page\'s usableStats()', w.log.includes('load accsap12.v2') && w.log.includes('usable {"raw":1}') && w.log.indexOf('load accsap12.chat') < w.log.indexOf('load accsap12.v2'), '');
     const a = w.made.find(el => el.tag === 'a') || {};
     ok('as JSON, under today\'s name, by a link clicked once, its address let go four seconds later',
@@ -965,6 +966,8 @@ const figures = (async () => {
 
   { const w=page2({stale:true}); await M.exportBackup(false,trig,w.doc,w.env);
     ok('an emergency export with stale progress cannot be confirmed', w.st.pending===null && w.log.some(l=>l.includes('differs from this session')),J(w.log)); }
+  { const w=page2({S:{examDate:'2027-01-01'}}); await M.exportBackup(false,trig,w.doc,w.env);
+    ok('an exam date that storage did not keep makes the export stale', w.st.pending===null && w.log.some(l=>l.includes('differs from this session')),J(w.log)); }
   head('import');
   { const w = page2({ busy: true }); M.importBackup(trig, w.doc, w.env);
     ok('while a backup is being written or restored, import offers no file', w.made.length === 0 && J(w.log) === J([]), J(w.log)); }
@@ -1031,7 +1034,10 @@ const figures = (async () => {
     ok('restore invalidates confirmation of an older export',w.st.pending===null,J(w.log));
     ok('the page\'s ink, notes, references, log and conversations are the backup\'s', J(w.st.ink) === J(FULL.ink) && J(w.st.notes) === J(FULL.notes) && J(w.st.refs) === J(FULL.refs) && J(w.st.log) === J(FULL.log) && J(w.st.chats) === J(FULL.chat), '');
     ok('the record\'s progress goes into the state, and what the schema does not know is kept aside, the old set replaced', w.S.progress === 1 && J(w.st.foreign) === J({ extra: 5, other: 'o' }), J(w.st.foreign));
-    ok('it says the annotations are restored, draws again, and is no longer busy', J(w.log.slice(-3)) === J(['toast Annotations restored.', 'render', 'set busy']) && w.st.busy === false, J(w.log.slice(-3)));
+    ok('it says the annotations are restored, draws again, and is no longer busy', J(w.log.slice(-3)) === J(['toast Annotations restored.', 'render', 'set busy']) && w.st.busy === false, J(w.log.slice(-3))); }
+  { const w = await load({}, J(Object.assign({}, FULL, { daily: { day: '2026-11-30', id: 'q1', picked: 1, last: '2026-11-30', streak: 2 } })));
+    ok('a backup that holds the question of the day writes it back', w.log.includes('saveJSON accsap12.dailyq {"day":"2026-11-30","id":"q1","picked":1,"last":"2026-11-30","streak":2}'), J(w.log.filter(l => l.includes('dailyq')))); }
+  { const w = await load({}, J(FULL));
     ok('a file chosen is read as text, and a reader that fails says so', w.log.includes('reader') && w.log.includes('readAsText f.json') && (w.reader().onerror(), w.log[w.log.length - 1] === 'toast That file could not be read.'), J(w.log.slice(0, 4))); }
   { const w = await load({}, J(FULL), true);
     ok('a file that arrives while another restore runs is left alone', !w.log.includes('validate') && w.st.busy === true, J(w.log)); }

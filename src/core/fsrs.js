@@ -120,7 +120,9 @@ function isoToLocalDate(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
   if (!m) return null;
   const d = new Date(+m[1], +m[2] - 1, +m[3]);   /* local midnight */
-  return isNaN(d.getTime()) ? null : d;
+  /* A day the calendar does not have rolls forward (31 February becomes 3 March). It is not that day. */
+  if (isNaN(d.getTime()) || d.getFullYear() !== +m[1] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return null;
+  return d;
 }
 function localDateToISO(d) {
   const p = n => String(n).padStart(2, '0');

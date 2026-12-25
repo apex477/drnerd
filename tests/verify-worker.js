@@ -1009,6 +1009,11 @@ head('the output clamp is bounded by the object, not by a character count');
       { method: 'POST', body: body(), headers: ACCESS }), { ...ENV, APEX_RPM: '0', APEX_MAX_OUTPUT: '500' }, spy2);
     ok('a valid APEX_MAX_OUTPUT still clamps to exactly that',
        okr.status === 200 && /"maxOutputTokens":500/.test(good || ''), (good || '').slice(0, 60));
+    const zeroFetch = stub();
+    const zero = await handleApex(new Request('https://systole.pages.dev/api/apex/gemini/stream?model=gemini-3-flash-preview',
+      { method: 'POST', body: body(), headers: ACCESS }), { ...ENV, APEX_RPM: '0', APEX_MAX_OUTPUT: '0' }, zeroFetch);
+    ok('APEX_MAX_OUTPUT=0 refuses the generation and does not call the provider',
+       zero.status === 403 && zeroFetch.calls.length === 0, String(zero.status));
   }
 
   head('it will not hand out the key to a caller it cannot name');
@@ -1191,6 +1196,7 @@ head('role-aware AI quotas and authenticated session identity');
   const bank = ['/content/questions.json', '/content/figures/a.png', '/content%2Fquestions.json', '/Content/questions.json', '//content/refs-seed.json', '/x/../content/questions.json'];
   const refusedAll = []; for (const p of bank) refusedAll.push(await file(p));
   ok('content/ is refused to a request Access did not sign, however the path is written', refusedAll.every(x => x === 403), JSON.stringify(refusedAll));
+  ok('and a path encoded twice is still content/', await file('/content%252Fquestions.json') === 403);
   ok('and to one that only names an email', await file(bank[0], {}, { 'cf-access-authenticated-user-email': 'owner@example.org' }) === 403);
   ok('and served to one it did', await file(bank[0], {}, { 'cf-access-jwt-assertion': ownerToken }) === 200);
   const shell = []; for (const p of ['/', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/sw.js']) shell.push(await file(p));
@@ -1202,6 +1208,24 @@ head('role-aware AI quotas and authenticated session identity');
      await file(bank[0], { APEX_ALLOW_UNAUTHENTICATED: 'yes' }) === 403);
   ok('static asset writes are refused', (await worker.fetch(post('/index.html'), noAssets)).status === 403);
   ok('source maps are refused', (await worker.fetch(req('/app.js.map'), noAssets)).status === 404);
+}
+
+head('the Access certs fetch does not follow a redirect and does not wait forever');
+{
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'worker', 'apex.js'), 'utf8');
+  ok('the deployed certs fetch uses a timeout and does not follow a redirect',
+     /accessVerifier\(url => fetch\(url, \{ redirect: 'manual', signal: AbortSignal\.timeout\(8000\) \}\)\)/.test(src));
+}
+
+head('a relay request from another site is refused');
+{
+  const f = stub({ status: 200, body: '{"models":[]}', headers: new Map([['content-type', 'application/json']]) });
+  const foreign = await handleApex(new Request('https://systole.pages.dev/api/apex/gemini/models',
+    { headers: { ...ACCESS, Origin: 'https://evil.example' } }), { ...ENV, APEX_RPM: '0' }, f);
+  ok('a model list asked from another origin is refused and spends nothing', foreign.status === 403 && f.calls.length === 0, String(foreign.status));
+  const own = await handleApex(new Request('https://systole.pages.dev/api/apex/gemini/models',
+    { headers: { ...ACCESS, Origin: 'https://systole.pages.dev' } }), { ...ENV, APEX_RPM: '0' }, f);
+  ok('and the same site is still answered', own.status === 200 && f.calls.length === 1, String(own.status));
 }
 
 head('a quota of 0 is zero, and the site\'s own refusals are told as the site\'s');
