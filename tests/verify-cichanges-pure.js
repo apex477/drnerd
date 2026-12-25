@@ -41,7 +41,7 @@ head('a pull request skips only the job its files cannot reach');
   ok('an .agents skill alone skips both browser jobs', is(['.agents/skills/systole-ipad-review/SKILL.md'], false, false),
      show(classify(['.agents/skills/systole-ipad-review/SKILL.md'])));
   ok('.agents beside docs still skips both', is(docs.concat(['.agents/environment.json']), false, false));
-  ok('.agents beside the shell runs both', is(['.agents/skills/ponytail/SKILL.md', 'app/systole.html'], true, true));
+  ok('.agents beside the shell runs both', is(['.agents/skills/systole-design-review/SKILL.md', 'app/systole.html'], true, true));
   /* .gitignore read only by verify-engine and verify-leakguard, both in the logic job,
      which runs regardless of this decision. It used to start every browser job. */
   ok('.gitignore alone skips both browser jobs', is(['.gitignore'], false, false), show(classify(['.gitignore'])));
