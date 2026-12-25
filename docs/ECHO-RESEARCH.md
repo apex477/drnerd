@@ -78,6 +78,53 @@ diagnoses' own lines name. It does not make the model a reference: the numbers
 are one invented patient's for each diagnosis, and the drawings have had no
 clinical review.
 
+## Source check of the live picture, 26 December 2026
+
+Master at `b5ddc7a2`. Echo Studio runs each `EchoHeart.CASES` recipe at 75
+beats a minute. That recipe is not the Rhythm Lab preset of the same name.
+These figures are observations of that commit, not maintained claims. No
+recipe, cutoff, or teaching sentence was changed.
+
+`Circulation.measure` can read end-diastolic pressure at atrial onset when
+ventricular activation leaves a residue of about \(2 \times 10^{-7}\) at the
+start of a beat. The pressures below that say “R wave” are the sample just
+before activation passes \(10^{-3}\).
+
+The normal picture, breath held:
+
+- Ejection fraction 61%, inside the ASE 2015 range of 52 to 72% printed
+  beside the studio.
+- Ejection time 290 ms. Weissler, Harris and Schoenfeld, PMID 5640345,
+  predict 286 ms for men at 75 a minute.
+- Isovolumic relaxation 56 ms. The Mayo Doppler series, PMID 8133658, found
+  76 ± 11 ms under age 50.
+- Left-ventricular pressure at the R wave 12.3 mmHg. Braunwald and
+  colleagues, PMID 17533672, found 5 to 12 mmHg, mean 8.7. The suite
+  average on the same run is 6.4 mmHg.
+- Left atrial mean pressure 4.6 mmHg, inside that paper’s range of 2 to
+  12 mmHg and below its mean of 7.9. Right atrial mean pressure 1.1 mmHg.
+- Aorta 119/79 mmHg. Pulmonary artery 25/10 mmHg, mean 16 mmHg.
+
+The diagnosis pictures that the physiology source check also reads:
+
+- Mitral stenosis uses a valve area of 1.0 cm², not the Rhythm Lab’s
+  0.85 cm². Mean gradient 14.5 mmHg. Pulmonary artery 39/25 mmHg, mean
+  32 mmHg. Left atrial mean 20 mmHg. The 2020 ACC/AHA stages list
+  pulmonary artery systolic pressure above 50 mmHg. The 2022 ESC/ERS
+  definition of pulmonary hypertension is a mean pressure above 20 mmHg.
+- Mitral regurgitation in the studio is its own recipe. Regurgitant
+  fraction 47%, below the studio’s own line of 50% or more for severe
+  primary regurgitation. End-diastolic volume 240 mL. Aorta 120/71 mmHg.
+  The studio grades this heart by PISA orifice and regurgitant volume.
+- Constriction: mitral E variation 26.7%, past the studio’s line of 25%.
+  Early filling 71%. Inspiratory right-atrial change +0.09 mmHg. The suite
+  gap between left and right end-diastolic pressure is 1.4 mmHg.
+- Heart failure with preserved ejection fraction: ejection fraction 65%,
+  R-wave filling pressure 31 mmHg.
+
+Whether any of these readings should change a recipe or a sentence is left
+for the owner.
+
 ## Visual guide
 
 The normal heart, stopped at end-diastole and at end-systole, beside a real echo
