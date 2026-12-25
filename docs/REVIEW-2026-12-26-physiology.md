@@ -199,6 +199,16 @@ Systolic failure meets ejection fraction at or below 40% on both loops.
 Diastolic failure keeps ejection fraction at or above 50% with filling
 pressure raised.
 
+## Echo Studio
+
+Echo Studio draws its own recipes at 75 beats a minute. Those recipes are
+not the Rhythm Lab presets, so the figures above are not the studio’s
+figures. The studio’s own reading is in
+[ECHO-RESEARCH.md](ECHO-RESEARCH.md), “Source check of the live picture”.
+On the normal studio heart, ejection time is 290 ms and isovolumic
+relaxation is 56 ms. Left-ventricular pressure at the R wave is 12.3 mmHg.
+The studio’s mitral-regurgitation recipe has a regurgitant fraction of 47%.
+
 ## Checks run on this commit
 
 The later reading, on `9f697098`, measured:
