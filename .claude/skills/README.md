@@ -1,9 +1,10 @@
 # Agent skills
 
-Project skills live here. Five of them are copied to `.agents/skills/` so Codex
-and Claude Code both discover them: `systole-apex-review`,
-`systole-ipad-review`, `systole-physiology-review`, `systole-design-review`,
-and `memory-leak-debugging`. Update both copies together.
+The skill folders live in `.agents/skills/`. Codex reads that directory.
+Each skill folder under `.claude/skills/` is a symlink to the same folder, so
+Claude Code loads the same tree. Edit the files under `.agents/skills/`.
+A Windows checkout needs Git symlinks (`git config core.symlinks true`);
+without them the Claude Code paths are plain files and those skills do not load.
 
 Vendored skills are copied so every session (cloud ones included) loads them
 from the repository. Each vendored folder keeps its upstream `LICENSE`.
@@ -24,8 +25,8 @@ sessions refuse, and pushes and posts in loops), `ponytail-help` (documents
 the plugin's band and config), `ponytail-gain` (benchmark figures),
 `ponytail-debt` (it lists `shortcut:` markers, and the repository has none)
 or `ponytail-audit` (the same rubric as `ponytail-review`, applied to a whole
-repo). To update a vendored skill, copy a newer commit over the folder, read
-the diff, and change the commit here.
+repo). To update a vendored skill, copy a newer commit over the folder under
+`.agents/skills/`, read the diff, and change the commit here.
 
 ## Using them on Systole
 

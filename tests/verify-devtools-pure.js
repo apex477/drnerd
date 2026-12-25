@@ -378,6 +378,29 @@ const node = (args, env) => spawnSync(process.execPath, args, { cwd: ROOT, encod
     ok('on Node 22 the newest of 24 or later in /opt, or none; on 24 or later its own', JSON.stringify(got) === JSON.stringify(['/opt/node26/bin', null, '/a/bin', '/b/bin']), JSON.stringify(got));
     const mcp = JSON.parse(fs.readFileSync(path.join(ROOT, '.mcp.json'), 'utf8')).mcpServers['browser-compat'];
     ok('.mcp.json starts it through that launcher, which is there', mcp.command === 'node' && mcp.args.join() === 'scripts/browser-compat-mcp.js' && fs.existsSync(path.join(ROOT, mcp.args[0])), JSON.stringify(mcp));
+    const codex = fs.readFileSync(path.join(ROOT, '.codex', 'config.toml'), 'utf8');
+    const block = (codex.match(/\[mcp_servers\.browser-compat\][\s\S]*?(?=\n\[|$)/) || [''])[0];
+    ok('.codex/config.toml starts it through that same launcher',
+       /command\s*=\s*"node"/.test(block) && /args\s*=\s*\[\s*"scripts\/browser-compat-mcp\.js"\s*\]/.test(block),
+       block.replace(/\s+/g, ' ').trim() || 'no browser-compat block');
+  }
+
+  head('Claude Code and Codex load one skill tree');
+  {
+    const names = ['memory-leak-debugging', 'ponytail', 'ponytail-review', 'pwa-review',
+                   'systole-apex-review', 'systole-design-review', 'systole-ipad-review', 'systole-physiology-review'];
+    const real = n => path.join(ROOT, '.agents', 'skills', n);
+    const linked = n => path.join(ROOT, '.claude', 'skills', n);
+    const missing = names.filter(n => !fs.existsSync(path.join(real(n), 'SKILL.md')));
+    ok('every kept skill has its SKILL.md under .agents/skills', missing.length === 0, missing.join(', ') || names.length + ' skills');
+    const notLinked = names.filter(n => {
+      try { return !fs.lstatSync(linked(n)).isSymbolicLink(); } catch (_) { return true; }
+    });
+    ok('each Claude Code skill path is a symlink, not a second copy', notLinked.length === 0, notLinked.join(', ') || 'all linked');
+    const drifted = names.filter(n => {
+      try { return fs.realpathSync(linked(n)) !== fs.realpathSync(real(n)); } catch (_) { return true; }
+    });
+    ok('and each symlink resolves to that same folder', drifted.length === 0, drifted.join(', ') || 'same tree');
   }
 
   fs.rmSync(TMP, { recursive: true, force: true });

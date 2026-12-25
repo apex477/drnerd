@@ -67,9 +67,9 @@ Below, `R` stands for `repos/drfahadkhan477-lab/drnerd`.
      sha has a green Verify run and its head does not. On master it is the first
      bad commit's from step 6. Count any changed file as one the suite can reach
      (suites read docs, tools and data files as well as code) unless every file
-     the commit changes is under `.claude/`. If so, say that the commit cannot
-     reach the suite and call the failure unexplained until the suite has been
-     run alone.
+     the commit changes is under `.claude/` or `.agents/`. If so, say that the
+     commit cannot reach the suite and call the failure unexplained until the
+     suite has been run alone.
 6. For a new failure on master, or one already on master, find the first bad commit.
    Start at the failing run and walk back through **older** master Verify runs
    only (created before it, and whose commit is an ancestor of the failing one:
