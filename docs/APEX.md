@@ -459,10 +459,9 @@ Owner-facing reference for keeping Claude Code sessions on this repo cheap and
 sharp. `AGENTS.md` carries the short rules Claude acts on; this file is the full
 explanation, kept out of it because that file is resent on every turn.
 
-`CLAUDE.md` and `.claude/agents/` were deleted from master (`57c822b`,
-`2915c54`), and the rules they carried moved into `AGENTS.md`. Where this file
-names a file or an agent that no longer exists, the section says so; nothing
-below is a description of something to recreate.
+`AGENTS.md` is the guide every session loads. `CLAUDE.md` imports it. Three
+subagents in `.claude/agents/` take the repetitive parts: `ci-triage`,
+`seen-to-fail` and `merge-refresh`.
 
 ### How usage is metered
 
@@ -514,27 +513,23 @@ Rule of thumb: `/clear` for a new task, `/compact` to continue a long one.
 4. **Keep `AGENTS.md` lean.** Add a rule only the second time you correct Claude on the same thing; prune stale notes every few weeks. Every rule in it is resent on every turn, so a rule that no longer earns its place costs tokens on each one.
 5. **Ask for a plan before big changes.** For anything over two or three files: Plan Mode, or "list the files you'll touch and what you'll do in each first." Correct the plan, then execute — ideally plan on Opus, execute on Sonnet.
 
-### Agents and the working method — removed
+### Agents and the working method
 
-**This section is history, not instructions.** `.claude/agents/` held the six
-agents below until `2915c54` deleted it. There is no agent team in this
-repository now, and the rules the agents encoded live in `AGENTS.md` as prose.
-It is kept here because the reasoning in the last paragraph is still the
-project's position, and because a tool that offers to generate an agent harness
-will otherwise read the table as a specification to restore.
+`.claude/agents/` holds three subagents. `AGENTS.md` names them. Use them for
+the jobs they describe; do not restore a larger roster.
 
 | Agent | Model | Job |
 | --- | --- | --- |
-| `planner` | sonnet | Plan for work over two or three files, before any edit. Read-only. |
-| `verifier` | haiku | Run the pre-push checks and report what ran, what passed and what did not run. |
-| `hollow-check-reviewer` | sonnet | Review new checks for the ways checks have passed without measuring anything. |
-| `leak-auditor` | haiku | Look for licensed content in a branch before it is pushed. |
-| `ci-log-reader` | haiku | Read one CI job log and return only what failed. |
+| `ci-triage` | haiku | Read a failed CI log and return only what failed, whose failure it is, and the command that runs the suite alone. |
+| `seen-to-fail` | sonnet | Inject one defect, run the suite, restore, and report the check's own FAIL line. |
+| `merge-refresh` | haiku | Merge master into the branch, regenerate the shell map if needed, run the fast checks, and push only when they pass. |
 
-That smallness was the point, and it is why the directory went: each agent is
-a thing to keep true, and prose in `AGENTS.md` that states *why* a rule exists
-survives a refactor better than a definition that has to be maintained
-alongside the code it describes.
+An earlier set (`planner`, `verifier`, `hollow-check-reviewer`, `leak-auditor`,
+`ci-log-reader`) was deleted in `2915c54`. Those jobs live in `AGENTS.md` as
+prose, except the three loops above, which keep licensed log text and a
+mechanical inject-and-restore out of the main session. A tool that offers to
+generate an agent harness should not treat the old table as a specification
+to restore.
 
 `tasks/lessons.md` is the record of corrections, read at the start of a
 session. `tasks/todo.md` (gitignored) holds the plan for the task in hand.

@@ -7,9 +7,15 @@ Open the trusted repository root in Codex or Claude Code with Node 24 and npm on
 | systole-apex-review | Check whether the conflicting-notes case could pass with an unsupported citation. Stay offline. |
 | systole-ipad-review | Check a new CSS selector against the iPad floor and identify the fallback test. |
 | systole-physiology-review | Compare one circulation finding against normal and identify the evidence for its expected range. |
+| systole-design-review | Critique Home against DESIGN.md named rules. Do not redesign. |
 | memory-leak-debugging | Inspect retained objects after closing the heart viewer on a synthetic build. |
+| pwa-review | Audit the public build at `http://localhost:8080/` after `npm run build:public`. |
+| ponytail | Make the smallest change that fully solves this task. |
+| ponytail-review | Review this change: correct, safe, tested, and no extra lines. |
 
-The files under `.agents/skills/` and `.claude/skills/` are copies for portability across Windows and Linux. Update both together. The memory skill and its reference come from [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp/tree/main/skills/memory-leak-debugging) version 1.17.0, with a local data-handling instruction and the upstream license alongside.
+The Systole review skills and `memory-leak-debugging` live under both `.agents/skills/` and `.claude/skills/`. Update both copies together. `pwa-review`, `ponytail` and `ponytail-review` live under `.claude/skills/`. The memory skill and its reference come from [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp/tree/main/skills/memory-leak-debugging) version 1.17.0, with a local data-handling instruction and the upstream license alongside. `.claude/skills/README.md` records the vendored commits and the public-build-only rule.
+
+Three subagents in `.claude/agents/` take the repetitive parts: `ci-triage` reads a red check's log, `seen-to-fail` proves a check fails on its defect, `merge-refresh` brings master into a PR branch.
 
 ## Connections
 
