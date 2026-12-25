@@ -24,11 +24,11 @@
         kept as the reader's own calendar says it, and a Delete button that carries the memory's id.
      3. The id is written into the button's data and nowhere else: the page's memForget action reads
         el.dataset.memoryId, so an id cannot be read as code.
-     4. With nothing kept, one line says so. "Forget everything", "Back" and how to add a memory are
-        there either way.
+     4. With nothing kept, one line says so. The way back to Labs, "Forget everything" and how to add
+        a memory are there either way.
 
    The buttons carry no inline handler (docs/ROADMAP.md, E2): each names an action, memForget,
-   memForgetAll or goHome, which the page's one delegated listener (src/core/actions.js) finds in its
+   memForgetAll or goLabs, which the page's one delegated listener (src/core/actions.js) finds in its
    ACTIONS table and calls.
 
    THE WIRING (docs/ROADMAP.md, E1). What the first two do came here too, as the page wrote it, with the way
@@ -62,15 +62,14 @@ function screenHtml(all, kit){
       </div>`).join('');
   }).join('');
   return `<div class="home-wrap anim-fade">
+    <button class="btn sb-back" type="button" data-action="goLabs">${icon('arrow-left','icon-sm')} Labs</button>
     <header class="page-head"><span class="page-eyebrow">${icon('book','icon-sm')} What Apex remembers</span>
       <h1 class="page-title">Memory</h1>
       <p class="page-sub">What Apex has kept about you as it teaches. Delete anything wrong or out of date; it takes effect at once.</p></header>
     <div class="ref-new">
       <div class="ref-btns">
-        <button class="btn" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)"
+        <button class="btn" style="flex:none;background:var(--card);border:1.5px solid var(--border);color:var(--muted)"
           data-action="memForgetAll">Forget everything</button>
-        <button class="btn" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)"
-          data-action="goHome">${icon('arrow-left','icon-sm')} Back</button>
       </div>
       <div class="ref-hint">To add one, just tell Apex — "remember that I sit boards in October".</div>
     </div>

@@ -141,51 +141,37 @@ head('the back buttons it takes over (app/css/gnav.css)');
   const rules = [...css.matchAll(/([^{}]+)\{\s*display\s*:\s*none\s*\}/g)].map(m => m[1].split(',').map(x => x.trim()).filter(Boolean))
     .filter(sels => sels.length && sels.every(x => x.startsWith('body.has-gnav ') && !x.startsWith('body.has-gnav .nav')));   // .nav: the header's own
   const sels = rules.length === 1 ? rules[0].map(x => x.slice('body.has-gnav '.length)) : [];
-  /* Written out: each back button whose destination is a capsule item (Home, Brain and Labs' Home button; Chapters' Back;
-     the Rhythm Lab's, Search's and Progress's Home; Annotations' Chapters; the Practice lab's Home; the
-     Notes screen's Back and Back to study; Memory's Back). */
-  const WANT = ['.home-back', '.sb-back[data-action="goHome"]',
-    '.plab-back[data-act="leave"]', '.ref-btns [data-action="goHome"]'];
+  /* Brain's and Labs' own Home button, and no other: every screen a Labs tile opens keeps its way back (the owner's choice,
+     December 2026; T3.6 had set those aside too). */
+  const WANT = ['.home-back'];
   ok('one rule, and only while the capsule is up (body.has-gnav), sets aside exactly these', rules.length === 1 && J(sels) === J(WANT), J(rules));
-  /* Every button the app's modules draw: its classes, its attributes, and its file. A button in a module that draws a
-     .ref-btns row counts as inside it: Notes (refs.js) and Memory (memory.js) hold their goHome buttons there. */
+  /* Every button the app's modules draw: its classes, its attributes, and its file. */
   const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
   /* A file's path from the repository root with / between its parts, as it is written below: on Windows path.relative
      answers with \, and the owner's gate of 25 November 2026, on Windows, failed the precondition here in both engines. */
   const rel = f => path.relative(path.join(__dirname, '..'), f).replace(/\\/g, '/');
   const files = walk(path.join(__dirname, '..', 'src')).filter(f => f.endsWith('.js'));
-  const refRows = new Set(files.filter(f => /class="ref-btns"/.test(blankComments(fs.readFileSync(f, 'utf8')))).map(rel));
   const buttons = files.flatMap(f => [...blankComments(fs.readFileSync(f, 'utf8')).matchAll(/<button class="([^"]*)"([^>]*)>/g)].map(m => ({
     file: rel(f), cls: m[1].split(/\s+/),
     attrs: Object.fromEntries([...m[2].matchAll(/([a-z-]+)="([^"]*)"/g)].map(a => [a[1], a[2]])) })));
-  const one = (sel, b) => {
-    const m = sel.match(/^(\.ref-btns )?(?:\.([a-z-]+))?(?:\[([a-z-]+)="([^"]*)"\])?$/);
-    if (!m) return null;
-    if (m[1] && !refRows.has(b.file)) return false;
-    if (m[2] && !b.cls.includes(m[2])) return false;
-    if (m[3] && b.attrs[m[3]] !== m[4]) return false;
-    return true;
-  };
-  const read = WANT.every(x => buttons.some(b => one(x, b) !== null));
-  ok('the source was read: many buttons, each selector understood, and the .ref-btns rows found where Notes and Memory draw them (precondition)',
-     buttons.length > 50 && read && refRows.has('src/app/refs.js') && refRows.has('src/app/memory.js'), buttons.length + ' buttons; .ref-btns in ' + [...refRows].join(', '));
+  const one = (sel, b) => /^\.[a-z-]+$/.test(sel) ? b.cls.includes(sel.slice(1)) : null;
+  ok('the source was read: many buttons, each selector understood (precondition)', buttons.length > 50 && WANT.every(x => buttons.some(b => one(x, b) !== null)), buttons.length + ' buttons');
   const hit = sels.map(x => ({ x, b: buttons.filter(b => one(x, b)) }));
   ok('each selector sets aside a button the app draws, none a name nothing has', hit.length === WANT.length && hit.every(h => h.b.length > 0), J(hit.map(h => h.x + ': ' + h.b.length)));
-  /* Where each goes, and the capsule item that goes there too (Home's pages and the screens Labs opens come back through
-     goHome to the page they were left on, which the capsule names). */
-  const dest = b => b.attrs['data-action'] === 'homeOpen' && b.attrs['data-page'] === '0' ? 'home'
-    : b.attrs['data-action'] === 'goHome' || b.attrs['data-act'] === 'leave' ? 'home'
-    : b.attrs['data-action'] === 'goLabs' ? 'labs' : b.attrs['data-action'] === 'goStudy' ? 'chapters' : null;
-  const stray = hit.flatMap(h => h.b).filter(b => !dest(b) || /\/(quiz|results|mock[a-z]*)\.js$/.test(b.file));
-  ok('and every one it sets aside goes where a capsule item goes, on a screen the capsule is drawn on', stray.length === 0,
-     J(stray.map(b => b.file + ' ' + b.cls.join('.') + ' ' + J(b.attrs))));
-  const KEPT = [['Sessions Back to Labs', b => b.cls.includes('sb-back') && b.attrs['data-action'] === 'goLabs'],
-    ['Chapters Back', b => b.cls.includes('study-back')], ['Annotations Back to Chapters', b => b.cls.includes('sb-back') && b.attrs['data-action'] === 'goStudy'], ['the Practice lab\'s back to the lab', b => b.cls.includes('plab-back') && b.attrs['data-act'] === 'home'],
-    ['the note search\'s back to its results', b => b.cls.includes('ns-back')],
-    ['the question screens\' Home', b => b.cls.includes('btn-home')],
-    ['Progress\'s export and import buttons, which share the back button\'s style', b => b.cls.includes('sb-back') && /Markup|Backup|reset/i.test(b.attrs['data-action'] || '')]];
-  const taken = KEPT.map(([what, is]) => [what, buttons.filter(is)]).map(([what, bs]) => [what, bs.length, bs.filter(b => sels.some(x => one(x, b))).length]);
-  ok('and it keeps these local controls: ' + KEPT.map(k => k[0]).join('; '), taken.every(([, n, t]) => n > 0 && t === 0), J(taken));
+  ok('and each goes where the capsule\'s Home goes', hit.flatMap(h => h.b).length === 2 && hit.flatMap(h => h.b).every(b => b.attrs['data-action'] === 'homeOpen' && b.attrs['data-page'] === '0'), J(hit.flatMap(h => h.b).map(b => b.file + ' ' + J(b.attrs))));
+
+  /* The screens a Labs tile opens, read from the tiles themselves, with Chapters, Progress and the notes search, which
+     the header and Brain open; and the module that draws each: so a tile added later fails here until its screen has a way back. Each begins with one, before its heading, and it names where it goes. */
+  const DRAWN_BY = { goLab: 'src/app/rhythmlab.js', goEcho: 'src/ui/echo.js', goPractice: 'src/lab/ui.js', goSessions: 'src/app/sessions.js', goStudy: 'src/app/study.js', goStats: 'src/app/stats.js',
+    openSearch: 'src/app/search.js', goRefs: 'src/app/refs.js', goMemory: 'src/app/memory.js', goAnnotations: 'src/app/annotations.js', goNoteSearch: 'src/app/notesearchscreen.js' };
+  const home = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'home.js'), 'utf8')), from = home.indexOf('function labsHtml('), labs = home.slice(from, home.indexOf('\n}\n', from));
+  const tiles = [...new Set([...labs.matchAll(/class="(?:lab-card|door)[^"]*"[^>]*data-action="([^"]*)"/g)].map(m => m[1]))];
+  const opens = tiles.concat('goStudy', 'goStats', 'goNoteSearch').map(t => {
+    const text = DRAWN_BY[t] ? blankComments(fs.readFileSync(path.join(__dirname, '..', DRAWN_BY[t]), 'utf8')) : '';
+    const back = text.search(/<button class="(?:btn sb-back|study-back|plab-back)"[^>]*(?:data-action="(?:goLabs|goHome|\$\{ANNO)|data-act="leave")/), title = text.search(/<header class="(?:page-head|plab-pagehead)"/);
+    return [t, back >= 0 && title > back, back < 0 ? 'no way back' : title > back ? '' : 'after the heading']; });
+  ok('each screen a Labs tile opens, and Chapters, Progress and the notes search, begins with its way back, before its heading', tiles.length === 8 && opens.every(o => o[1]), tiles.length + ' tiles; ' + (opens.filter(o => !o[1]).map(o => o[0] + ': ' + o[2]).join(', ') || 'all'));
+  ok('Home\'s pages by their numbers, as the capsule names them, and Home for anything else', J([0, 1, 2, 3, undefined].map(G.pageName)) === J(['Home', 'Brain', 'Labs', 'Home', 'Home']), J([0, 1, 2, 3, undefined].map(G.pageName)));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -508,15 +508,18 @@ const SUITES = [
   ['refscheck-pure','the corpus checker holds every floor it claims, and reads before reporting'],
   ['echo-pure',    'the echo tables point at what exists, and the arithmetic is the arithmetic'],
   ['echoui-pure',  'Echo Studio computes only what was measured, and restates no cutoff'],
-  /* Echo Studio's wiring, out of the shell (docs/ROADMAP.md, E1): the four listeners the page puts on the document for
+  /* The heart its live picture draws, and the scan of it (src/core/echoheart.js, echoscan.js, echosigns.js). */
+  ['echoheart-pure', 'the heart Echo Studio draws is the app\'s own circulation engine\'s; what is measured on it is graded as the tables beside it say, and an area worked out is the one the engine was given; a narrowed valve is drawn to scale; each line of what to look for has its sign, inside the picture; and the scan shows it: fluid round the heart in tamponade, a shadow behind calcium, a jet back into the atrium, a wall between the pulmonary artery and the left atrium'],
+  /* Echo Studio's wiring, out of the shell (docs/ROADMAP.md, E1): the three listeners the page puts on the document for
      it, and the repaint of its results, in src/app/echoscreen.js. */
-  ['echoscreen-pure', 'a tap on an Echo tab or disease chooses it, draws the screen and puts focus back on it, a phase is shown on the cycle and pressed alone, the arrow keys, Home and End move focus along the tabs, typing keeps a finite number or forgets the field and repaints the results alone, and the page installs the listeners once from a module written after the two it lifts; the screen is EchoUI\'s once it is there, and before, the split build\'s file is loaded once, the screen drawn again when it is in if the page is still on Echo, and a failed load is said, taken out, and tried again on the way back in'],
+  ['echoscreen-pure', 'a tap on an Echo tab or disease chooses it, draws the screen and puts focus back on it, the arrow keys, Home and End move focus along the tabs, typing keeps a finite number or forgets the field and repaints the results alone, and the page installs the listeners once from a module written after the two it lifts; the screen is EchoUI\'s once it is there, and before, the split build\'s file is loaded once, the screen drawn again when it is in if the page is still on Echo, and a failed load is said, taken out, and tried again on the way back in'],
   /* The three above stop where strings become a document. This one starts
      there: it cuts Echo out of app/ into a scaffold and drives the result, so
      the glue, the delegated listeners and the caret are held rather than
      argued about in a comment. It needs no build — see its header for what
      that buys and what it costs. */
   ['echo',         'Echo Studio routes, delegates and keeps the caret where it was'],
+  ['echoview',     'Echo Studio\'s live picture, in the app: drawn as sharp as the screen, it keeps time and its buttons, the slider and a finger stop and move it; a diagnosis changes the heart on it and a sign is found on it; it asks for no frame when it is stopped, out of sight or on another screen; it starts still with Reduce Motion on; and on an iPad either way up it stays in sight while its signs are read'],
   /* Needs no build: the repository's own physio, coronaryTree and wiggers in
      a real browser, measured for the physiology the view is there to show. */
   ['coronaryview', 'the Coronary view draws the left bed collapsing in systole, on one scale'],
@@ -690,7 +693,7 @@ const SUITES = [
    from the owner's own built app. It measured the 102 that had been waiting,
    and the split build again: 198. */
 /* The complete Systole family run at 391f7c5 also measured reader-assets-pure. */
-const PENDING_RECORD = [];
+const PENDING_RECORD = ['echoheart-pure', 'echoview'];
 
 /* ── suites deleted since the record was last written ───────────────────────
    The mirror of PENDING_RECORD. A suite removed from the registry is still in

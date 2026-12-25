@@ -666,8 +666,12 @@ body.on-home .nav-sub{display:block;overflow:hidden;text-overflow:ellipsis}
 
 /* Round seven. Four labs in a row on a wide window, two by two in portrait. */
 @media(min-width:700px) and (orientation:portrait){.labs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.sessions-page{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-.sessions-page .sb-back{justify-self:start;min-height:44px}
+.sessions-page{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-top:20px}
+/* The way back, at the top left of each screen that Labs, Brain or the header opens: an arrow and the name of the page it goes to. The same
+   button in the same place on every one, and there whether or not the header's capsule names that page too (the owner's
+   choice, December 2026). The Practice Lab draws its own to match (practice.css). */
+.home-wrap>.sb-back,.sessions-page>.sb-back,.echo-studio>.sb-back,.ns-screen>.sb-back{display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:44px;margin-bottom:8px}
+.sessions-page>.sb-back{margin-bottom:-6px}   /* the page's own gap does the rest */
 
 /* Study-tool icons greet once when Labs opens; interaction adds a small lift. */
 .door-ic .icon{transition:transform .2s ease;transform-origin:center}

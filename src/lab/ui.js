@@ -15,6 +15,8 @@ const Drill = window.Drill, LP = window.LabProgress, LI = window.LabItems, FSRS 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let root = null;   // the element Systole drew for the Lab, while the Lab is on screen
 const $ = sel => root ? root.querySelector(sel) : null;
+/* The page's own arrow, from its sprite: every way back in the app wears the same one. */
+const ARROW = '<svg class="plab-arrow" aria-hidden="true"><use href="#i-arrow-left"></use></svg>';
 const cssVar = n => (root && getComputedStyle(root).getPropertyValue(n).trim()) || '#888';
 
 /* ── storage: the Lab opens either way ───────────────────────────────── */
@@ -204,7 +206,7 @@ function banner() {
   return saveFailed ? '<div class="plab-banner" role="status">Progress cannot be saved in this window (a private window, or a page opened straight from Files). It will be lost when you close it. Open the installed app to keep it.</div>' : '';
 }
 function topbar(title, right) {
-  return `<div class="plab-topbar"><button class="plab-back" data-act="home">‹ Practice Lab</button><h1 class="plab-title">${esc(title)}</h1><div class="plab-small plab-muted">${esc(right || '')}</div></div>`;
+  return `<div class="plab-topbar"><button class="plab-back" type="button" data-act="home">${ARROW} Practice Lab</button><h1 class="plab-title">${esc(title)}</h1><div class="plab-small plab-muted">${esc(right || '')}</div></div>`;
 }
 
 function home() {
@@ -215,8 +217,7 @@ function home() {
       `<span class="plab-count">${s.seen} of ${s.total} seen${s.due ? ` · <span class="plab-due">${s.due} due</span>` : ''}</span></button>`;
   }).join('') +
     `<button class="plab-tile" data-act="explore"><h2>Show on the heart</h2><span class="plab-muted">Where the valve is, what it loads, where on the chest to listen, and when in the cycle.</span><span class="plab-count">${Object.keys(HM.CONDITIONS).length + Object.keys(HM.TRACING_MAP).length} conditions</span></button>`;
-  root.innerHTML = `<div class="plab-head"><header class="plab-pagehead"><span class="plab-eyebrow">Labs</span><h1 class="plab-title-h">Practice Lab</h1><p class="plab-sub">Heart sounds, pressure tracings and ECG strips: practise recognising what you will be shown. It remembers what you get wrong and brings it back.</p></header>` +
-    `<button class="plab-back" data-act="leave">‹ Home</button></div>${banner()}` +
+  root.innerHTML = `<button class="plab-back" type="button" data-act="leave">${ARROW} Labs</button><div class="plab-head"><header class="plab-pagehead"><span class="plab-eyebrow">Labs</span><h1 class="plab-title-h">Practice Lab</h1><p class="plab-sub">Heart sounds, pressure tracings and ECG strips: practise recognising what you will be shown. It remembers what you get wrong and brings it back.</p></header></div>${banner()}` +
     `<div class="plab-card"><div class="plab-stats"><div class="plab-stat"><b>${sum.streak}</b><span>day streak</span></div><div class="plab-stat"><b>${sum.today}</b><span>answered today</span></div>` +
     `<div class="plab-stat"><b>${sum.accuracy == null ? '–' : Math.round(sum.accuracy * 100) + '%'}</b><span>right, all time</span></div><div class="plab-stat"><b>${sum.due}</b><span>due for review</span></div></div></div>` +
     `<div class="plab-tiles">${tiles}</div>` +
@@ -344,7 +345,7 @@ function onClick(e) {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled || !root || !root.contains(b)) return;
   const act = b.dataset.act;
   if (act === 'home') show('home');
-  else if (act === 'leave') { if (typeof window.goHome === 'function') window.goHome(); }
+  else if (act === 'leave') { if (typeof window.goLabs === 'function') window.goLabs(); }
   else if (act === 'open') { L.kind = b.dataset.kind; L.session = { n: 0, c: 0 }; nextQuestion(); }
   else if (act === 'answer') answer(b.dataset.id);
   else if (act === 'next') nextQuestion();

@@ -21,7 +21,7 @@
 .plab button{font:inherit;color:inherit;cursor:pointer}
 .plab button:focus-visible,.plab select:focus-visible{outline:3px solid var(--plab-accent);outline-offset:2px}
 
-.plab-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:6px 0 14px}
+.plab-head{margin:2px 0 14px}
 /* The Lab's own copy of Systole's shared page heading (home.css .page-head): its classes stay plab- (see the top of src/lab/ui.js). */
 .plab-pagehead{margin:6px 2px 2px}
 .plab-eyebrow{display:inline-flex;font-size:var(--t-tiny);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--teal-ink)}
@@ -30,7 +30,9 @@
 .plab-topbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;min-height:44px}
 /* A drill's title is its screen's level-one heading (the Lab's home has its own), sized as the bar's text. */
 .plab-topbar .plab-title{font-weight:600;flex:1;font-size:inherit;line-height:inherit;letter-spacing:normal;margin:0}
-.plab-back{flex:none;border:1px solid var(--plab-line);background:var(--plab-card);border-radius:999px;padding:8px 14px;min-height:44px}
+/* Its ways back look as Systole's do (.sb-back): an arrow and the name of the page. */
+.plab .plab-back{flex:none;display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--plab-line);background:var(--plab-card);border-radius:12px;padding:9px 14px;min-height:44px;box-sizing:border-box;font-size:13px;font-weight:700;color:var(--plab-muted)}
+.plab-arrow{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 .plab-card{background:var(--plab-card);border:1px solid var(--plab-line);border-radius:var(--plab-radius);padding:16px;margin-bottom:var(--plab-gap)}
 .plab-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--plab-gap);margin-bottom:var(--plab-gap)}

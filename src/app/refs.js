@@ -45,13 +45,13 @@
      4. With no notes, a line that says how to add one.
 
    The buttons name actions, not inline handlers (docs/ROADMAP.md, E2): refSave, refCancel, refImportText,
-   refExport, refMore, goHome and goRefs, which the page's ACTIONS table calls (src/core/actions.js), each by the
+   refExport, refMore, goLabs, goHome and goRefs, which the page's ACTIONS table calls (src/core/actions.js), each by the
    page's function of that name, with no argument, as the handler called it. The cards are the page's refCard(),
    whose Edit and Delete name refEdit and refRemove, each with its note's id in data-ref-id.
 
    THE WIRING (docs/ROADMAP.md, E1). What those functions do came here too, as the page wrote it; the page keeps
    refMore(), mountRefPager(), refSave(), refEdit(), refCancel(), refRemove(), refExport() and goRefs() as one line
-   each, and refImportText() and goHome() stay its own:
+   each, and refImportText(), goLabs() and goHome() stay its own:
      more(doc, env)          the next page of cards added before the pager (#refPager) in place, so what is typed in
                              the form above survives; the pager says what is left, and goes, with its watch, at the end
      mountPager(doc, env)    the pager watched, where the browser can say when it comes within 900 px of view, in the
@@ -119,6 +119,7 @@ function screenHtml(REF, kit){
   const drawn=viewed?sorted:sorted.slice(0,refShown);
   const rows=drawn.map(refCard).join('')+(viewed?'':refPager(sorted.length-drawn.length));
   return `<div class="home-wrap anim-fade">
+    <button class="btn sb-back" type="button" data-action="goLabs">${icon('arrow-left','icon-sm')} Labs</button>
     <header class="page-head"><span class="page-eyebrow">${icon('folder','icon-sm')} Reference library</span>
       <h1 class="page-title">Reference notes</h1>
       <p class="page-sub">Notes here are searched alongside the bank's commentary and handed to Apex as context, so the tutor teaches from your understanding.</p></header>
@@ -131,7 +132,6 @@ function screenHtml(REF, kit){
         ${refEditing?`<button class="btn" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)" data-action="refCancel">Cancel</button>`:''}
         <button class="btn" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)" data-action="refImportText">⤒ Import .md / .txt / .json</button>
         <button class="btn" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)" data-action="refExport">⤓ Export notes</button>
-        <button class="btn" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)" data-action="goHome">${icon('arrow-left','icon-sm')} Back</button>
       </div>
       <div class="ref-hint">Bold a phrase in a sentence to practise recalling it. Markdown files split on <code>#</code> headings — one note per section. Nothing you write leaves this device except as context on your own API calls.</div>
     </div>

@@ -82,7 +82,8 @@ head('the library');
   const none = draw([]);
   ok('with no notes, a line says how to add one, and no card or pager', none.includes('No notes yet. Add one above, or import a markdown file.') && cards(none).length === 0 && !none.includes('refPager') && label(none) === '0 notes indexed', label(none));
   ok('the form is shown, with its three fields', formTag(html) === '<div class="ref-new">' && times(html, '<input id="refT"') === 1 && times(html, '<input id="refG"') === 1 && times(html, '<textarea id="refB"') === 1);
-  ok('its buttons: Add note, Import, Export, Back, each by its action', J(actionsOf(g1(html, /<div class="ref-btns">([\s\S]*?)<\/div>/) || '')) === J(['refSave', 'refImportText', 'refExport', 'goHome']) && html.includes('data-action="refSave">Add note</button>'), J(actionsOf(g1(html, /<div class="ref-btns">([\s\S]*?)<\/div>/) || '')));
+  ok('it opens with the way back to Labs, before its heading', html.indexOf('<button class="btn sb-back" type="button" data-action="goLabs">[icon arrow-left icon-sm] Labs</button>') > 0 && html.indexOf('sb-back') < html.indexOf('page-head'), html.slice(0, 160));
+  ok('its buttons: Add note, Import, Export, each by its action', J(actionsOf(g1(html, /<div class="ref-btns">([\s\S]*?)<\/div>/) || '')) === J(['refSave', 'refImportText', 'refExport']) && html.includes('data-action="refSave">Add note</button>'), J(actionsOf(g1(html, /<div class="ref-btns">([\s\S]*?)<\/div>/) || '')));
   ok('no way back to the library from the library', !html.includes('Show all notes') && !html.includes('Source note'));
   ok('it is named, with its icon', html.includes('<span class="page-eyebrow">[icon folder icon-sm] Reference library</span>') && html.includes('<h1 class="page-title">Reference notes</h1>'));
 }
@@ -151,13 +152,13 @@ head('the page hands the module what it has, and keeps what the markup names');
   const all = draw(notes(5)) + draw(notes(5), { refViewed: () => notes(5)[0] }) + draw(notes(2), { refEditing: 'r0' });
   const actions = [...new Set(actionsOf(all))].sort();
   /* The stand-in cards are the suite's; the page's own refCard() is not this module's, and keeps its handlers. */
-  ok('its markup, the library, one note and a note edited, names seven actions and carries no inline handler',
-     J(actions) === J(['goHome', 'goRefs', 'refCancel', 'refExport', 'refImportText', 'refMore', 'refSave']) && inlineOf(all).length === 0, actions.join(' ') + ' · ' + (inlineOf(all).join(' ') || 'no on* attribute'));
+  ok('its markup, the library, one note and a note edited, names eight actions and carries no inline handler',
+     J(actions) === J(['goHome', 'goLabs', 'goRefs', 'refCancel', 'refExport', 'refImportText', 'refMore', 'refSave']) && inlineOf(all).length === 0, actions.join(' ') + ' · ' + (inlineOf(all).join(' ') || 'no on* attribute'));
   const tableOf = name => (page.match(new RegExp('const ' + name + '=\\{([\\s\\S]*?)\\n\\};')) || [])[1] || '';
   const keyed = (t, n) => (tableOf(t).match(new RegExp('(^|\\s)' + n + ':', 'g')) || []).length;
   const entry = n => n + ':()=>' + n + '(),';
   ok('each is in the page\'s ACTIONS table once, calling the page\'s function of that name with nothing, as the handler did, and in neither of the others; each function is declared once, and the listener is installed',
-     actions.length === 7 && actions.every(n => tableOf('ACTIONS').split(entry(n)).length === 2 && keyed('ACTIONS', n) === 1 && keyed('INPUT_ACTIONS', n) === 0 && keyed('CHANGE_ACTIONS', n) === 0 && count('function ' + n + '(') === 1) && count('Actions.install(document,ACTIONS);') === 1,
+     actions.length === 8 && actions.every(n => tableOf('ACTIONS').split(entry(n)).length === 2 && keyed('ACTIONS', n) === 1 && keyed('INPUT_ACTIONS', n) === 0 && keyed('CHANGE_ACTIONS', n) === 0 && count('function ' + n + '(') === 1) && count('Actions.install(document,ACTIONS);') === 1,
      actions.map(n => n + ':' + keyed('ACTIONS', n) + (tableOf('ACTIONS').split(entry(n)).length === 2 ? '' : ' (not as written)') + '/' + count('function ' + n + '(')).join(' '));
   ok('the three fields the module reads on saving, and fills on editing, are drawn, by their ids', ['refT', 'refG', 'refB'].every(id => inMod("doc.getElementById('" + id + "')") === 2 && count("getElementById('" + id + "')") === 0 && times(all, 'id="' + id + '"') === 3), ['refT', 'refG', 'refB'].map(id => inMod("doc.getElementById('" + id + "')") + '/' + count("getElementById('" + id + "')")).join(' '));
 
@@ -210,10 +211,10 @@ head('the page hands the module what it has, and keeps what the markup names');
   /* A card's Edit and Delete name actions too (refCard(), docs/ROADMAP.md, E2), each with its own note's id: worked out
      here from the cards drawn, in the order drawn, newest first. */
   const cardTaps = html => [...html.matchAll(/data-ref-id="([^"]*)" data-action="refEdit"/g)].flatMap(m => ['refEdit ' + J([m[1]]), 'refRemove ' + J([m[1]])]);
-  ok('tapped through the real Actions and the page\'s tables, with a note edited: Save, Cancel, Import, Export, Back with nothing, then each card\'s Edit and Delete with its own note\'s id, then the pager',
-     cardTaps(edited).length === 48 && cardTaps(edited)[0] === 'refEdit ["n29"]' && J(tapsEdited) === J(['refSave', 'refCancel', 'refImportText', 'refExport', 'goHome', ...cardTaps(edited), 'refMore']), J(tapsEdited).slice(0, 220));
-  ok('and with one note looked at: the hidden form\'s, then Back to study and Show all notes, with nothing, so the whole library is shown, then that note\'s Edit and Delete',
-     J(tapsLooked) === J(['refSave', 'refImportText', 'refExport', 'goHome', 'goHome', 'goRefs', 'refEdit ["n3"]', 'refRemove ["n3"]']), J(tapsLooked));
+  ok('tapped through the real Actions and the page\'s tables, with a note edited: Labs, Save, Cancel, Import, Export with nothing, then each card\'s Edit and Delete with its own note\'s id, then the pager',
+     cardTaps(edited).length === 48 && cardTaps(edited)[0] === 'refEdit ["n29"]' && J(tapsEdited) === J(['goLabs', 'refSave', 'refCancel', 'refImportText', 'refExport', ...cardTaps(edited), 'refMore']), J(tapsEdited).slice(0, 220));
+  ok('and with one note looked at: Labs, the hidden form\'s, then Back to study and Show all notes, with nothing, so the whole library is shown, then that note\'s Edit and Delete',
+     J(tapsLooked) === J(['goLabs', 'refSave', 'refImportText', 'refExport', 'goHome', 'goRefs', 'refEdit ["n3"]', 'refRemove ["n3"]']), J(tapsLooked));
 }
 
 head('the wiring: the pager, the form, Delete, Export and the way in (docs/ROADMAP.md, E1)');

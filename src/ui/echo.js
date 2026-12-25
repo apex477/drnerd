@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    echo.js (ui) — Echo Studio: a reference you can browse and a calculator
-   you can drive, as two tabs over the same data.
+   you can drive, as three tabs over the same data.
 
    STRINGS IN, STRINGS OUT. Every function here takes plain values and
    returns markup. Nothing reads the document, nothing writes it, nothing
@@ -16,15 +16,25 @@
    there is no second copy: if a number appears on this screen and not in the
    core module, that is a bug in this file.
 
-   ── THE TWO TABS ─────────────────────────────────────────────────────────
+   ── THE THREE TABS ───────────────────────────────────────────────────────
 
-   REFERENCE   pick a disease and see the views it needs, what to look for in
-               each, and the numbers that grade it. Or pick a view and see
-               how to obtain it and what it is for.
+   REFERENCE   the live picture (src/ui/echoview.js) of the diagnosis picked,
+               the normal heart until one is, and beside it the views that
+               show it, what to look for, the numbers that grade it and how
+               the view is obtained. A sign tapped is found on the picture.
    CALCULATOR  enter what you measured and it derives the rest — continuity
                area, dimensionless index, PISA orifice, regurgitant volume,
                PASP, EF, mass — and grades each against the same tables the
-               reference tab is showing.
+               reference tab is showing, drawn as the scale the value is on.
+   VISUAL      the normal heart in every view, stopped where it is full and
+   GUIDE       where it is empty; a real echo; and how a study is read.
+
+   ── WHAT THE PICTURE SHOWS IS A FUNCTION OF THE STATE ────────────────────
+
+   step(state, what, value) is what a tap does to the page's ECHO, and
+   look(state) what the picture then shows. Both are plain, so what a tap
+   leads to is held in Node; src/ui/echocontrols.js only carries it out. A
+   button names its step in data-echo-do, and its value in data-value.
 
    ── THE RULE THE CALCULATOR IS BUILT ON ──────────────────────────────────
 
@@ -37,7 +47,7 @@
 (function (root) {
   'use strict';
 
-  var E = root.Echo;
+  var E = root.Echo, H = root.EchoHeart, G = root.EchoSigns;
 
   var TABS = [
     { id: 'reference', label: 'Reference' },
@@ -54,6 +64,9 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+
+  /* A line of the core's own text, which writes cm2 for cm². */
+  function txt(s) { return esc(s).replace(/\b(cm|m)2\b/g, '$1²'); }
 
   function num(v) { return typeof v === 'number' && isFinite(v); }
 
@@ -87,23 +100,89 @@
     return '<div class="echo-tabs" role="tablist" aria-label="Echo Studio">' + out + '</div>';
   }
 
-  /* ── reference tab ──────────────────────────────────────────────────── */
+  /* ── the live picture ──────────────────────────────────────────────────
+     What a view is called on its button, beside the others; its full name is
+     the table's, over how to obtain it. */
+  var SHORT = { plax: 'Long axis', 'psax-av': 'Short axis: aortic valve', 'psax-mv': 'Short axis: mitral valve',
+    'psax-pm': 'Short axis: papillary', a4c: 'Four chamber', a5c: 'Five chamber', a2c: 'Two chamber', a3c: 'Three chamber', subcostal: 'Subcostal', ivc: 'Vena cava' };
+  var MODES = [['2d', '2D'], ['colour', 'Colour'], ['doppler', 'Doppler']], SPEEDS = [[1, '1×', 'real time'], [0.5, '½×', 'half speed'], [0.25, '¼×', 'quarter speed']];
 
-  function diseaseListHtml(selectedId) {
-    var out = '', i;
-    for (i = 0; i < E.DISEASES.length; i++) {
-      var d = E.DISEASES[i], on = d.id === selectedId;
-      out += '<button class="echo-pick' + (on ? ' on' : '') + '" data-echo-disease="' + esc(d.id) + '"' +
-        (on ? ' aria-current="true"' : '') + '>' + esc(d.name) + '</button>';
-    }
-    return '<div class="echo-list">' + out + '</div>';
+  var CINE_STEP = 0.02;                                 // of a beat; the last step is one short of the end, which is the beginning again
+
+  function heartOf(s) { return s.tab !== 'visual' && byId(E.DISEASES, s.disease) ? s.disease : 'normal'; }
+  /* The views on offer: the diagnosis's own, or every one that can be drawn. */
+  function viewsOf(id) {
+    var d = byId(E.DISEASES, id), all = d ? d.views : E.VIEWS.map(function (v) { return v.id; });
+    return all.filter(function (v) { return H.POSES.indexOf(v) >= 0; });
+  }
+  /* What to look for in a heart, a line to each of its signs. */
+  function linesOf(id) { var d = byId(E.DISEASES, id); return d ? d.qualitative : G.SIGNS.normal.map(function (g) { return g.text; }); }
+  /* The visual guide has no list of signs, so it shows none, whatever is chosen on the reference tab. */
+  function signOf(s) { var list = s.tab === 'visual' ? [] : G.SIGNS[heartOf(s)] || []; return typeof s.sign === 'number' && list[s.sign] ? list[s.sign] : null; }
+  function traceFor(s) { var g = signOf(s); return g && g.trace || G.traceOf(heartOf(s)); }
+
+  /* What the picture shows in a state, as EchoView.show() takes it. */
+  function look(s) {
+    var id = heartOf(s), views = viewsOf(id), g = signOf(s), mode = byKey(MODES, s.mode) || '2d', view = views.indexOf(s.view) >= 0 ? s.view : views[0], o;
+    if (mode === 'doppler') view = G.TRACES[traceFor(s)].view;
+    o = { id: id, view: view, mode: mode, trace: traceFor(s), sign: g, set: g && g.set || null, ghost: !!s.ghost,
+      title: id === 'normal' ? 'Normal heart' : byId(E.DISEASES, id).name, place: byId(E.VIEWS, view).name };
+    if (g) o.at = g.at;
+    return o;
+  }
+  function byKey(list, k) { for (var i = 0; i < list.length; i++) if (list[i][0] === k) return k; return null; }
+
+  /* What a tap does. The view stays where it can, so that a new diagnosis
+     changes the heart on the screen and not the way it is looked at. */
+  function step(s, what, value) {
+    var id, g;
+    if (what === 'disease') {
+      s.disease = byId(E.DISEASES, value) ? value : null; s.sign = null; id = heartOf(s);
+      if (viewsOf(id).indexOf(s.view) < 0) s.view = viewsOf(id)[0];
+    } else if (what === 'view') {
+      s.view = value; s.sign = null; if (s.mode === 'doppler' && G.TRACES[G.traceOf(heartOf(s))].view !== value) s.mode = '2d';
+    } else if (what === 'mode') {
+      g = signOf(s); s.mode = byKey(MODES, value) || '2d'; if (g && (g.mode || '2d') !== s.mode && (g.mode || s.mode === 'doppler')) s.sign = null;
+      if (s.mode === 'doppler') s.view = G.TRACES[traceFor(s)].view;
+    } else if (what === 'sign') {
+      value = Number(value); if (s.sign === value) { s.sign = null; return s; }
+      s.sign = value; g = signOf(s); if (g) { s.view = g.view; s.mode = g.mode || '2d'; }
+    } else if (what === 'ghost') s.ghost = !s.ghost;
+    else if (what === 'measure') { s.fields = G.measure(value, E) || {}; s.from = value; s.tab = 'calculator'; }
+    else if (what === 'clear') { s.fields = {}; s.from = null; }
+    return s;
+  }
+
+  /* The line under the picture: what is being read, or how to work it. */
+  function captionOf(s) {
+    var o = look(s);
+    if (o.mode === 'doppler') return G.read(o.id, o.trace, E).note;
+    if (o.mode === 'colour') return 'Red is blood coming toward the probe, blue is away. Past ' + Math.round(root.EchoScan.NYQUIST * 100) + ' cm/s the colour wraps round, so a fast jet turns to mosaic.';
+    return 'Computed from the app’s own model of the circulation, not a patient’s scan. Drag across it to move through the beat; tap it to stop or start.';
+  }
+
+  /* Where the probe goes for a view, on a chest seen from the front, and
+     which way its index mark points: clockwise from the head. Read from the
+     table's own words, so there is one account of how a view is obtained.
+     It is drawn as its footprint, with the mark at one end and the slice it
+     looks through along it. */
+  function probeAt(viewId) {
+    var v = byId(E.VIEWS, viewId) || E.VIEWS[0], w = v.window, m = v.mark;
+    var at = /^Suprasternal/.test(w) ? [60, 25] : /^Subxiphoid/.test(w) ? [60, 92] : /^Apex/.test(w) ? [80, 78] : [70, 53];
+    return { x: at[0], y: at[1], turn: /right shoulder/.test(m) ? -50 : /left shoulder/.test(m) ? 50 : /left side/.test(m) ? 90 : 0 };
+  }
+  function probeMove(viewId) { var p = probeAt(viewId); return 'transform:translate(' + p.x + 'px,' + p.y + 'px) rotate(' + p.turn + 'deg)'; }
+  function chestHtml(viewId) {
+    return '<svg class="echo-chest" viewBox="0 0 120 120" aria-hidden="true"><path class="echo-body" d="M46 4c0 9-3 12-14 16C19 25 12 30 10 44l-3 72h18l3-58c1 16 3 34 3 58h58c0-24 2-42 3-58l3 58h18l-3-72c-2-14-9-19-22-24-11-4-14-7-14-16"/>' +
+      '<path class="echo-ribs" d="M60 30v44M60 38c-8-3-18-3-25 1M60 38c8-3 18-3 25 1M60 48c-9-2-20-1-27 4M60 48c9-2 20-1 27 4M60 58c-9-1-19 1-26 7M60 58c9-1 19 1 26 7M60 68c-8 1-16 5-22 12M60 68c8 1 16 5 22 12"/>' +
+      '<g class="echo-probe" style="' + probeMove(viewId) + '"><path class="echo-slice" d="M0-27v54"/><rect x="-5" y="-10" width="10" height="20" rx="4"/><circle cy="-15.5" r="2.8"/></g></svg>';
   }
 
   function viewCardHtml(viewId) {
     var v = byId(E.VIEWS, viewId);
     if (!v) return '';
     return '<div class="echo-view">' +
-      '<h4>' + esc(v.name) + '</h4>' +
+      '<b>' + esc(v.name) + '</b>' +
       '<dl>' +
       '<dt>Window</dt><dd>' + esc(v.window) + '</dd>' +
       '<dt>Position</dt><dd>' + esc(v.position) + '</dd>' +
@@ -111,6 +190,41 @@
       '<dt>Angle</dt><dd>' + esc(v.angle) + '°</dd>' +
       '<dt>For</dt><dd>' + esc(v.forWhat) + '</dd>' +
       '</dl></div>';
+  }
+
+  /* A button that stays pressed for as long as what it chose is shown. */
+  function press(what, value, on, label, extra) {
+    return '<button type="button" class="echo-key" data-echo-do="' + esc(what) + '" data-value="' + esc(value) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (extra || '') + '>' + label + '</button>';
+  }
+  function group(label, inner) { return '<span class="echo-seg" role="group" aria-label="' + esc(label) + '">' + inner + '</span>'; }
+  function playHtml(on, ic) { return (ic ? ic(on ? 'pause' : 'play', 'icon-sm') : '') + '<span>' + (on ? 'Pause' : 'Play') + '</span>'; }
+
+  /* The picture, what works it, and `notes`, which are read beside it: under
+     it, with the picture held at the top, or in a second column. The canvas
+     itself is put into .echo-screen once the screen is in the document. */
+  function liveHtml(state, ic, notes) {
+    var s = state || {}, o = look(s), n = (H.CASES[o.id] || {}).beats || 3;
+    return '<div class="echo-live"><div class="echo-stage"><div class="echo-screen"></div><div class="echo-console">' +
+      '<div class="echo-bar"><button type="button" class="echo-key echo-play" data-echo-do="play">' + playHtml(s.playing !== false, ic) + '</button>' +
+      '<input type="range" class="echo-cine" min="0" max="' + (n - CINE_STEP) + '" step="' + CINE_STEP + '" value="0" style="--beats:' + n + '" aria-label="Place in the heartbeat"></div>' +
+      '<div class="echo-bar">' + group('Picture', MODES.map(function (x) { return press('mode', x[0], o.mode === x[0], x[1]); }).join('')) +
+      group('Speed', SPEEDS.map(function (x) { return press('speed', x[0], (s.speed || 1) === x[0], x[1], ' aria-label="' + x[1] + ' ' + x[2] + '"'); }).join('')) +
+      group('Stop at', '<button type="button" class="echo-key" data-echo-do="stop" data-value="full">End-diastole</button><button type="button" class="echo-key" data-echo-do="stop" data-value="empty">End-systole</button>') +
+      (o.id === 'normal' ? '' : press('ghost', '', !!s.ghost, 'Normal outline')) + '</div>' +
+      '<p class="echo-say" aria-live="polite">' + esc(captionOf(s)) + '</p></div></div>' +
+      '<div class="echo-notes"><div class="echo-views" role="group" aria-label="View">' + viewsOf(o.id).map(function (v) { return press('view', v, v === o.view, esc(SHORT[v])); }).join('') + '</div>' + (notes || '') + '</div></div>';
+  }
+  function getHtml(viewId) {
+    return '<h3>Getting this view</h3><div class="echo-get">' + chestHtml(viewId) + viewCardHtml(viewId) + '</div>';
+  }
+
+  /* ── reference tab ──────────────────────────────────────────────────── */
+
+  function diseaseListHtml(selectedId) {
+    var known = !!byId(E.DISEASES, selectedId), one = function (id, name, on) {
+      return '<button type="button" class="echo-pick' + (on ? ' on' : '') + '" data-echo-disease="' + esc(id) + '"' + (on ? ' aria-current="true"' : '') + '>' + esc(name) + '</button>'; };
+    return '<div class="echo-list" role="group" aria-label="Diagnosis">' + one('', 'Normal heart', !known) +
+      E.DISEASES.map(function (d) { return one(d.id, d.name, d.id === selectedId); }).join('') + '</div>';
   }
 
   /* A range as the table holds it. Where the source gives separate ranges
@@ -147,38 +261,35 @@
       '</tr>';
   }
 
-  function diseaseHtml(diseaseId) {
-    var d = byId(E.DISEASES, diseaseId);
-    if (!d) return '<p class="echo-empty">Pick a diagnosis to see its views, signs and numbers.</p>';
-    var i, out = '<h3>' + esc(d.name) + '</h3>';
-
-    out += '<h4>Views</h4><div class="echo-views">';
-    for (i = 0; i < d.views.length; i++) out += viewCardHtml(d.views[i]);
-    out += '</div>';
-
-    out += '<h4>What to look for</h4><ul class="echo-qual">';
-    for (i = 0; i < d.qualitative.length; i++) out += '<li>' + esc(d.qualitative[i]) + '</li>';
-    out += '</ul>';
-
-    out += '<h4>The numbers</h4><ul class="echo-quant">';
-    for (i = 0; i < d.quantitative.length; i++) out += '<li>' + esc(d.quantitative[i]) + '</li>';
-    out += '</ul>';
-
-    if (d.measures.length) {
-      out += '<h4>Measured where</h4><table class="echo-measures"><thead><tr>' +
-        '<th>Measurement</th><th>Reference / interpretation</th><th>View</th><th>Source</th></tr></thead><tbody>';
-      for (i = 0; i < d.measures.length; i++) out += measureRowHtml(d.measures[i]);
-      out += '</tbody></table>';
+  /* What is read beside the picture: the heart's name, its signs, each a
+     button that finds itself on the picture, the numbers that grade it, and
+     how the view on the screen is obtained. */
+  function notesHtml(state, ic) {
+    var s = state || {}, id = heartOf(s), d = byId(E.DISEASES, id), draw = ic || function () { return ''; }, i;
+    var out = '<h2>' + (d ? esc(d.name) : 'Normal heart') + '</h2>' + (d ? '' : '<p class="echo-empty">Every other heart here is a change from this one. Pick a diagnosis and watch what changes.</p>');
+    out += '<h3>What to look for</h3><ul class="echo-qual">' + linesOf(id).map(function (line, n) {
+      return '<li><button type="button" class="echo-sign" data-echo-do="sign" data-value="' + n + '" aria-pressed="' + (s.sign === n ? 'true' : 'false') + '">' +
+        '<span>' + esc(line) + '</span><span class="echo-find">' + draw('target', 'icon-sm') + 'Find it</span></button></li>'; }).join('') + '</ul>';
+    if (d) {
+      out += '<h3>The numbers</h3><ul class="echo-quant">';
+      for (i = 0; i < d.quantitative.length; i++) out += '<li>' + txt(d.quantitative[i]) + '</li>';
+      out += '</ul><button type="button" class="echo-key" data-echo-do="measure" data-value="' + esc(d.id) + '">' + draw('clipboard', 'icon-sm') + '<span>Measure this heart in the calculator</span></button>';
     }
-    return out;
+    return out + getHtml(look(s).view);
   }
 
-  function referenceHtml(state) {
+  /* Where each measurement is taken: the diagnosis's own, or with none
+     picked every one there is, with its normal range. */
+  function measuredHtml(diseaseId) {
+    var d = byId(E.DISEASES, diseaseId), ids = d ? d.measures : E.MEASUREMENTS.map(function (m) { return m.id; });
+    if (!ids.length) return '';
+    return '<div class="echo-measured"><h3>' + (d ? 'Measured where' : 'Normal values, and where each is measured') + '</h3><table class="echo-measures"><thead><tr>' +
+      '<th>Measurement</th><th>Reference / interpretation</th><th>View</th><th>Source</th></tr></thead><tbody>' + ids.map(measureRowHtml).join('') + '</tbody></table></div>';
+  }
+
+  function referenceHtml(state, ic) {
     var s = state || {};
-    return '<div class="echo-ref-tab">' +
-      diseaseListHtml(s.disease) +
-      '<div class="echo-detail">' + diseaseHtml(s.disease) + '</div>' +
-      '</div>';
+    return '<div class="echo-ref-tab">' + diseaseListHtml(s.disease) + liveHtml(s, ic, notesHtml(s, ic)) + measuredHtml(s.disease) + '</div>';
   }
 
   /* ── calculator ─────────────────────────────────────────────────────── */
@@ -285,27 +396,49 @@
     return '<div class="echo-fields">' + out + '</div>';
   }
 
-  function resultsHtml(fields) {
-    var r = compute(fields), out = '', i;
-    var invalid = FIELDS.filter(function (f) { return num((fields || {})[f.id]) &&
-      (fields[f.id] < 0 || (f.id === 'ivcCollapse' && fields[f.id] > 100)); });
+  /* The scale a graded value is on: the source's own bands, end to end, and
+     a pin at the value. It runs from nought to a little past the last line
+     the source draws, so a value off the end stands at the end. The pin
+     slides there from where `was` stood, or from nought for a first value. */
+  function scaleHtml(gradeBy, at, was) {
+    var L = byId(E.LESIONS, gradeBy); if (!L) return '';
+    var n = L.bands.length, top = L.bands[n - 2].upTo * 1.4, from = 0, here = E.grade(gradeBy, at);
+    var place = function (v) { return (Math.max(0, Math.min(1, v / top)) * 100).toFixed(2) + '%'; };
+    var bands = L.bands.map(function (b, i) {
+      var to = b.upTo === Infinity ? top : b.upTo, w = (to - from) / top * 100, worse = L.dir === 'up' ? i / (n - 1) : 1 - i / (n - 1);
+      from = to;
+      return '<i style="width:' + w.toFixed(2) + '%;--worse:' + worse.toFixed(2) + '"' + (here && here.grade === b.grade ? ' class="here"' : '') + '>' + (i < n - 1 ? '<em>' + esc(b.upTo) + '</em>' : '') + '</i>';
+    }).join('');
+    return '<div class="echo-scale" aria-hidden="true"><div class="echo-bands">' + bands + '</div><div class="echo-track"><b class="echo-pin" style="--from:' + place(num(was) ? was : 0) + ';--to:' + place(at) + '"></b></div></div>';
+  }
+  /* A valve's opening, drawn to scale beside its area: 18 px to the
+     centimetre, inside the outflow tract's when that was measured. */
+  function holeHtml(area, tract) {
+    var k = 18, r = Math.min(24, Math.sqrt(area / Math.PI) * k), R = num(tract) ? Math.min(25, tract / 2 * k) : 0;
+    return '<svg class="echo-hole" viewBox="-26 -26 52 52" aria-hidden="true">' + (R ? '<circle class="echo-tract" r="' + R.toFixed(2) + '"/>' : '') + '<circle class="echo-opening" r="' + r.toFixed(2) + '"/></svg>';
+  }
+  var HOLES = { ava: 1, mva: 1, ero: 1 };
+
+  /* `was` is the fields before the last change, for where each pin comes from. */
+  function resultsHtml(fields, was) {
+    var f = fields || {}, r = compute(f), old = compute(was).rows, out = '', i;
+    var invalid = FIELDS.filter(function (x) { return num(f[x.id]) && (f[x.id] < 0 || (x.id === 'ivcCollapse' && f[x.id] > 100)); });
     if (invalid.length) out += '<p class="echo-warning" role="status">Check measurements: ' +
-      esc(invalid.map(function (f) { return f.label; }).join(', ')) + '. Use non-negative magnitudes; IVC collapse must be a percentage within its valid range.</p>';
+      esc(invalid.map(function (x) { return x.label; }).join(', ')) + '. Use non-negative magnitudes; IVC collapse must be a percentage within its valid range.</p>';
     if (!r.rows.length) {
       out += '<p class="echo-empty">Enter measurements and the derived values appear here.</p>';
     } else {
-      out += '<table class="echo-results"><thead><tr><th>Derived</th><th>Value</th>' +
-        '<th>Single-metric band</th><th>Source</th></tr></thead><tbody>';
+      out += '<ul class="echo-results">';
       for (i = 0; i < r.rows.length; i++) {
-        var row = r.rows[i];
-        out += '<tr><td>' + esc(row.label) + '</td>' +
-          '<td class="echo-value">' + esc(fmt(row.value, row.places)) +
-          (row.units ? ' ' + esc(row.units) : '') + '</td>' +
-          '<td>' + (row.grade ? '<span class="echo-grade" data-grade="' + esc(row.grade) + '">' +
-            esc(row.grade) + '</span>' : '—') + '</td>' +
-          '<td class="echo-ref">' + esc(row.ref || '') + '</td></tr>';
+        var row = r.rows[i], d = byId(DERIVED, row.id), before = byId(old, row.id);
+        out += '<li class="echo-res' + (HOLES[row.id] ? ' has-hole' : '') + '" data-echo-res="' + esc(row.id) + '">' + (HOLES[row.id] ? holeHtml(row.value, row.id === 'ava' ? f.lvotD : null) : '') +
+          '<span class="echo-name">' + esc(row.label) + '</span>' +
+          '<span class="echo-value">' + esc(fmt(row.value, row.places)) + (row.units ? ' ' + esc(row.units) : '') + '</span>' +
+          (row.grade ? scaleHtml(d.gradeBy, d.gradeFrom ? f[d.gradeFrom] : row.value, before && (d.gradeFrom ? was[d.gradeFrom] : before.value)) +
+            '<span class="echo-foot"><span class="echo-grade" data-grade="' + esc(row.grade) + '">' + esc(row.grade) + '</span> <span class="echo-ref">by this one measurement · ' + esc(row.ref || '') + '</span></span>' : '') + '</li>';
       }
-      out += '</tbody></table>';
+      out += '</ul>';
+      if (r.rows.some(function (x) { return HOLES[x.id]; })) out += '<p class="echo-note">Openings are drawn to one scale' + (num(f.lvotD) && r.rows.some(function (x) { return x.id === 'ava'; }) ? '; the dashed ring is the outflow tract' : '') + '.</p>';
     }
     if (r.missing.length) {
       out += '<details class="echo-missing"><summary>' + esc(r.missing.length) +
@@ -323,13 +456,14 @@
     return out;
   }
 
-  function calculatorHtml(fields) {
-    var groups = GROUPS.map(function (g) {
+  function calculatorHtml(fields, from) {
+    var d = byId(E.DISEASES, from), groups = GROUPS.map(function (g) {
       return '<fieldset class="echo-group"><legend>' + esc(g.title) + '</legend>' + fieldsHtml(fields, g.ids) + '</fieldset>';
     }).join('');
-    return '<div class="echo-calc"><p class="echo-note">Enter measured magnitudes in the displayed units. Blank means not measured. Results update as you type.</p>' + groups +
-      '<aside class="echo-cautions"><strong>Interpret together</strong><p>Valve bands describe one measurement, not an integrated severity diagnosis. Check flow, acquisition quality and discordant measurements.</p><p>PASP assumes no RV outflow or pulmonary valve obstruction. IVC-based RA pressure assumes spontaneous breathing. PISA assumes hemispheric convergence; its displayed bands are for primary MR. Pressure half-time can be unreliable after valvuloplasty or with significant AR.</p></aside>' +
-      '<div class="echo-out" aria-live="polite" aria-atomic="true">' + resultsHtml(fields) + '</div></div>';
+    return '<div class="echo-calc"><div class="echo-inputs"><p class="echo-note">' + (d ? 'These are the model heart’s measurements for ' + esc(d.name.toLowerCase()) + '. Change any of them and watch what follows. ' : 'Enter measured magnitudes in the displayed units. Blank means not measured. Results update as you type.') + '</p>' +
+      '<button type="button" class="echo-key" data-echo-do="clear"' + (Object.keys(fields || {}).length ? '' : ' disabled') + '>Clear all fields</button>' + groups + '</div>' +
+      '<div class="echo-answers"><h2>What follows</h2><div class="echo-out" aria-live="polite" aria-atomic="true">' + resultsHtml(fields) + '</div>' +
+      '<aside class="echo-cautions"><strong>Interpret together</strong><p>Valve bands describe one measurement, not an integrated severity diagnosis. Check flow, acquisition quality and discordant measurements.</p><p>PASP assumes no RV outflow or pulmonary valve obstruction. IVC-based RA pressure assumes spontaneous breathing. PISA assumes hemispheric convergence; its displayed bands are for primary MR. Pressure half-time can be unreliable after valvuloplasty or with significant AR.</p></aside></div></div>';
   }
 
   // Source links are navigation, not remote app resources. Keep literal
@@ -341,28 +475,14 @@
     'artifacts': '<a href="https://www.asecho.org/news/ase-publishes-guideline-document-dedicated-to-cardiac-ultrasound-artifacts/" target="_blank" rel="noopener noreferrer">'
   };
 
-  function visualHtml(state) {
-    var phase = state.phase || 'auto', media = root.ECHO_MEDIA || {};
-    return '<div class="echo-visual">' +
-      '<section class="echo-visual-card"><p class="echo-eyebrow">See the cycle</p><h3>From filling to contraction</h3>' +
-      '<p>Ventricles fill during diastole and eject during systole. Compare chamber size across the cycle before measuring volumes.</p>' +
-      '<div class="echo-cycle" data-phase="' + esc(phase) + '">' +
-      '<svg viewBox="0 0 520 350" role="img" aria-label="Simplified four-chamber diagram: right ventricle and atrium on the left, left ventricle and atrium on the right. Ventricles become smaller during contraction.">' +
-      '<path class="echo-sector" d="M260 12 L28 326 Q260 374 492 326 Z"/>' +
-      '<g class="echo-ventricle echo-rv"><path d="M244 52 Q128 70 120 202 Q160 222 244 207 Z"/></g>' +
-      '<g class="echo-ventricle echo-lv"><path d="M274 52 Q378 68 390 204 Q340 226 274 207 Z"/></g>' +
-      '<path class="echo-atrium" d="M126 233 Q102 321 232 318 L244 235 Z"/>' +
-      '<path class="echo-atrium" d="M276 235 L288 318 Q410 321 386 233 Z"/>' +
-      '<path class="echo-valve" d="M126 221 L180 229 L241 220 M277 220 L330 229 L386 221"/>' +
-      '<g class="echo-diagram-labels"><text x="184" y="155">RV</text><text x="330" y="155">LV</text><text x="179" y="278">RA</text><text x="332" y="278">LA</text><text x="260" y="28">Apex</text></g></svg>' +
-      '<div class="echo-phase-key"><span>Diastole · filling</span><span>Systole · contraction</span></div></div>' +
-      '<div class="echo-phase-controls" role="group" aria-label="Cardiac cycle animation">' +
-      [['auto','Play cycle'],['diastole','Freeze filling'],['systole','Freeze contraction']].map(function(x){return '<button data-echo-phase="' + x[0] + '" aria-pressed="' + (phase === x[0]) + '">' + x[1] + '</button>';}).join('') + '</div>' +
-      '<p class="echo-note">Original teaching schematic, not a patient scan or a measurement model. Motion is illustrative; anatomy is simplified. Reduced-motion settings stop playback.</p></section>' +
-      '<section class="echo-visual-card"><p class="echo-eyebrow">Connect image &amp; anatomy</p><h3>Recognise the view</h3><div class="echo-image-grid">' +
-      '<figure><img class="echo-teaching-image" src="' + esc(media.fourChamber || '') + '" alt="Real four-chamber echocardiogram with the apex pointing down and the left heart on the right of the image" loading="lazy" width="636" height="434"><figcaption><strong>Real echo · four chambers</strong><p>Notice the dark cavities and brighter tissue borders. This example displays the apex down; orientation varies between acquisitions.</p><a href="https://commons.wikimedia.org/wiki/File:Echocardiogram_4chambers.jpg" target="_blank" rel="noopener noreferrer">Kjetil Lenes · public domain · original image</a></figcaption></figure>' +
-      '<figure><img class="echo-teaching-image" src="' + esc(media.plax || '') + '" alt="Anatomical illustration of a parasternal long-axis section showing the left ventricle, mitral valve, left atrium and aortic root" loading="lazy" width="960" height="640"><figcaption><strong>Anatomy illustration · long axis</strong><p>Trace the LV cavity to the mitral valve and atrium, then identify the outflow tract and aortic root.</p><a href="https://commons.wikimedia.org/wiki/File:Heart_lpla_echo_view.jpg" target="_blank" rel="noopener noreferrer">Patrick J. Lynch &amp; C. Carl Jaffe · source (resized by Wikimedia)</a> · <a href="https://creativecommons.org/licenses/by/2.5/" target="_blank" rel="noopener noreferrer">CC BY 2.5</a></figcaption></figure></div></section>' +
-      '<section class="echo-visual-card"><p class="echo-eyebrow">A practical reading path</p><h3>From a clinical question to an integrated answer</h3><ol class="echo-flow">' +
+  function visualHtml(state, ic) {
+    var media = root.ECHO_MEDIA || {}, view = look(state).view;
+    return '<div class="echo-visual">' + liveHtml(state, ic, '<h2>From filling to contraction</h2>' +
+      '<p>Ventricles fill during diastole and eject during systole. Stop at end-diastole and at end-systole, and compare the size of the chambers before measuring volumes.</p>' + getHtml(view) +
+      '<h2>Recognise the view</h2><div class="echo-image-grid">' +
+      '<figure><img class="echo-teaching-image" src="' + esc(media.fourChamber || '') + '" alt="Real four-chamber echocardiogram with the apex pointing down and the left heart on the right of the image" loading="lazy" width="636" height="434">' + press('view', 'a4c', view === 'a4c', 'Show four chambers beating') + '<figcaption><strong>Real echo · four chambers</strong><p>Notice the dark cavities and brighter tissue borders. This example displays the apex down; orientation varies between acquisitions.</p><a href="https://commons.wikimedia.org/wiki/File:Echocardiogram_4chambers.jpg" target="_blank" rel="noopener noreferrer">Kjetil Lenes · public domain · original image</a></figcaption></figure>' +
+      '<figure><img class="echo-teaching-image" src="' + esc(media.plax || '') + '" alt="Anatomical illustration of a parasternal long-axis section showing the left ventricle, mitral valve, left atrium and aortic root" loading="lazy" width="960" height="640">' + press('view', 'plax', view === 'plax', 'Show the long axis beating') + '<figcaption><strong>Anatomy illustration · long axis</strong><p>Trace the LV cavity to the mitral valve and atrium, then identify the outflow tract and aortic root.</p><a href="https://commons.wikimedia.org/wiki/File:Heart_lpla_echo_view.jpg" target="_blank" rel="noopener noreferrer">Patrick J. Lynch &amp; C. Carl Jaffe · source (resized by Wikimedia)</a> · <a href="https://creativecommons.org/licenses/by/2.5/" target="_blank" rel="noopener noreferrer">CC BY 2.5</a></figcaption></figure></div>') +
+      '<section class="echo-visual-card"><h2>From a clinical question to an integrated answer</h2><ol class="echo-flow">' +
       '<li><strong>Start with the question</strong><span>Define what the study needs to explain; note rhythm and relevant context.</span></li>' +
       '<li><strong>Is image quality adequate?</strong><div class="echo-flow-branches"><p><b>No / uncertain</b> Optimise the window and settings. Check another view; record limitations if uncertainty remains.</p><p><b>Yes</b> Acquire the relevant views and Doppler envelopes. Avoid foreshortening and off-axis measurements.</p></div></li>' +
       '<li><strong>Measure consistently</strong><span>Use the correct phase, method and units. Compare chamber size, function, valve morphology and haemodynamics.</span></li>' +
@@ -376,28 +496,29 @@
      button, then the eyebrow, the serif title and one line. Without it (a page that has none), the same heading
      without the two icons. */
   function screenHtml(state, icon) {
-    var s = state || {};
+    var s = Object.assign({}, state);
     var draw = typeof icon === 'function' ? icon : null;
     var ic = function (n, c) { var h = draw ? draw(n, c) : ''; return h ? h + ' ' : ''; };
-    var active = tabId(s.tab);
-    var body = active === 'calculator' ? calculatorHtml(s.fields) : active === 'visual' ? visualHtml(s) : referenceHtml(s);
+    var active = s.tab = tabId(s.tab);
+    var body = active === 'calculator' ? calculatorHtml(s.fields, s.from) : active === 'visual' ? visualHtml(s, draw) : referenceHtml(s, draw);
     return '<section class="echo-studio">' +
-      '<button class="btn sb-back" data-action="goHome">' + ic('arrow-left', 'icon-sm') + 'Home</button>' +
+      '<button class="btn sb-back" type="button" data-action="goLabs">' + ic('arrow-left', 'icon-sm') + 'Labs</button>' +
       '<header class="page-head"><span class="page-eyebrow">' + ic('waveform', 'icon-sm') + 'Labs</span><h1 class="page-title">Echo Studio</h1>' +
       '<p class="page-sub">Acquire, measure, interpret: explore views, connect findings and practise the arithmetic.</p></header>' +
-      '<details class="echo-guidance"><summary>Current guidance &amp; study scope</summary><p>Teaching reference, not a diagnostic report. Valve bands retain their named guideline editions; diastolic teaching reflects the ASE update. Sources open online; this summary works offline.</p>' +
-      E.GUIDANCE.map(function (g) { return '<article>' + SOURCE_ANCHORS[g.link] + esc(g.title) + '</a><p>' + esc(g.note) + '</p></article>'; }).join('') + '</details>' +
       tabsHtml(active) +
       '<div class="echo-panel" id="echo-panel" role="tabpanel" aria-labelledby="echo-tab-' + esc(active) + '">' + body + '</div>' +
+      '<details class="echo-guidance"><summary>Current guidance &amp; study scope</summary><p>Teaching reference, not a diagnostic report. Valve bands retain their named guideline editions; diastolic teaching reflects the ASE update. Sources open online; this summary works offline.</p>' +
+      E.GUIDANCE.map(function (g) { return '<article>' + SOURCE_ANCHORS[g.link] + esc(g.title) + '</a><p>' + esc(g.note) + '</p></article>'; }).join('') + '</details>' +
       '</section>';
   }
 
   root.EchoUI = {
     FIELDS: FIELDS, DERIVED: DERIVED,
-    esc: esc, fmt: fmt, tabId: tabId, tabsHtml: tabsHtml,
-    diseaseListHtml: diseaseListHtml, diseaseHtml: diseaseHtml,
-    measureRowHtml: measureRowHtml,
-    referenceHtml: referenceHtml, compute: compute, fieldsHtml: fieldsHtml,
+    esc: esc, txt: txt, fmt: fmt, tabId: tabId, tabsHtml: tabsHtml,
+    look: look, step: step, viewsOf: viewsOf, captionOf: captionOf, probeAt: probeAt, probeMove: probeMove, playHtml: playHtml,
+    liveHtml: liveHtml, viewCardHtml: viewCardHtml, scaleHtml: scaleHtml, holeHtml: holeHtml,
+    diseaseListHtml: diseaseListHtml, notesHtml: notesHtml, measuredHtml: measuredHtml, measureRowHtml: measureRowHtml,
+    referenceHtml: referenceHtml, visualHtml: visualHtml, compute: compute, fieldsHtml: fieldsHtml,
     resultsHtml: resultsHtml, calculatorHtml: calculatorHtml, screenHtml: screenHtml,
   };
 

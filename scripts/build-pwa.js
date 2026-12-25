@@ -1061,7 +1061,11 @@ step('lift the cycle\'s diagrams and the 12-lead out of the app code', () => {
 });
 
 /* Echo Studio uses these modules together when its screen opens. The split build
-   precaches their content-addressed script for the first offline visit.
+   precaches their content-addressed script for the first offline visit. Its
+   stylesheet goes in that script, which adds it to the page before Echo's
+   markup is drawn (onDemandStyles): 3 KB of the shell's gzipped budget for
+   rules nothing else uses, and no second file to load or lose. The last sheet
+   in the page, so it cascades the same added at the end of the head.
    The 3D heart (src/core/heart3d.js, E1) goes the same way: nothing reads it
    until a heart is first drawn.
    loadHeart3d() in the page fetches HEART3D_SRC then, and Home's heart waits
@@ -1070,16 +1074,25 @@ step('lift the cycle\'s diagrams and the 12-lead out of the app code', () => {
    The lift takes the module only as it is in src/, so a step that edited it
    after its mesh was baked stops the build here. */
 const onDemandModules = {
-  echo: ['src/core/echo.js', 'src/ui/echo.js'],
+  echo: ['src/core/echo.js', 'src/core/echobeats.js', 'src/core/echoheart.js', 'src/core/echoscan.js', 'src/core/echosigns.js',
+    'src/ui/echoview.js', 'src/ui/echo.js', 'src/ui/echocontrols.js'],
   claude: ['src/core/apexclaude.js'],
   heart3d: ['src/core/heart3d.js'],
 };
+const onDemandStyles = { echo: 'app/css/echo.css' };
 for (const [bundle, modules] of Object.entries(onDemandModules)) {
   step('separate ' + bundle + ' from the startup shell', () => {
     const block = modules.map(name => fs.readFileSync(path.join(ROOT, name), 'utf8')).join('\n');
     const at = appCode.indexOf(block);
     if (at < 0 || appCode.indexOf(block, at + 1) >= 0) throw new Error('expected one ' + bundle + ' module bundle');
-    const lean = require('./strip-comments.js').strip(block);
+    let lean = require('./strip-comments.js').strip(block);
+    if (onDemandStyles[bundle]) {
+      const css = fs.readFileSync(path.join(ROOT, onDemandStyles[bundle]), 'utf8'), cat = html.indexOf(css);
+      if (cat < 0 || html.slice(cat + css.length, cat + css.length + 8) !== '</style>') throw new Error(onDemandStyles[bundle] + ' is not the last sheet in the page');
+      html = html.slice(0, cat) + html.slice(cat + css.length);
+      lean += `\n(function(){var s=document.createElement('style');s.setAttribute('data-sheet',${JSON.stringify(bundle)});s.textContent=${JSON.stringify(require('./css-docs.js').stripCssDocs(css, true))};document.head.appendChild(s);})();\n`;
+      new (require('vm').Script)(lean, { filename: bundle });
+    }
     psw[bundle] = 'vendor/' + bundle + '-' + crypto.createHash('sha256').update(lean).digest('hex').slice(0, 12) + '.js';
     psw[bundle + 'Bytes'] = Buffer.from(lean, 'utf8');
     appCode = appCode.slice(0, at) + `window.${bundle.toUpperCase()}_SRC=${JSON.stringify(psw[bundle])};` + appCode.slice(at + block.length);

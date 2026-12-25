@@ -15,8 +15,8 @@
 
    p is what the page has, under the page's own names for it, so the bodies moved as they stood:
 
-       ANNO          the screen's state: q, what is typed, and rows, every annotated question, made by
-                     the page as the screen is drawn. Read here, never changed.
+       ANNO          the screen's state: q, what is typed; rows, every annotated question, made by the page as the
+                     screen is drawn; and from, the screen it was opened from. Read here, never changed.
        S             of the page's state, the flagged and the missed (two Sets) and no more of it
        CH_COLORS     a chapter's colour, by name; a chapter with none takes the teal
        FlagSet       src/core/flagset.js, for words() and highlight()
@@ -41,7 +41,8 @@
 
    The box and the buttons carry no inline handler (docs/ROADMAP.md, E2): the box names the annoInput action,
    which the page's input listener (src/core/actions.js, over INPUT_ACTIONS) calls with what is in the box as
-   a key goes down, and the buttons practiceAnnotated and goStudy, from the page's ACTIONS table. A tap on a
+   a key goes down, and the buttons practiceAnnotated and the way back, from the page's ACTIONS table: goStudy where
+   the screen was opened from Chapters (ANNO.from), else goLabs. A tap on a
    row is caught by the listener install() puts on the document for [data-anno].
 
    THE SCREEN'S WIRING (docs/ROADMAP.md, E1): it was the page's buildAnnotations(), annoShown(), annoInput(),
@@ -55,11 +56,12 @@
        env.screen(s), env.render(), env.top()   the page put on a screen, drawn, and taken to its top
        env.quiz(qs), env.shuffle(a), env.toast(m)  a quiz started, a list shuffled, a line said
        env.jump(id)             the page's jumpTo()
+       env.from()               the screen the page is on as this one is opened
 
      shown(env)            the rows that match what is typed
      screen(env)           the rows made again, then the whole screen for those that match
      input(doc, v, env)    what is typed kept, and the list, the count and the button repainted, where the list is
-     go(env)               the way in: what was typed cleared, the screen shown, drawn and taken to its top
+     go(env)               the way in: what was typed cleared, where it was opened from kept, the screen shown, drawn and taken to its top
      practise(env)         a quiz of the rows shown, shuffled, and a line saying how many; nothing with none
      install(doc, env)     the one listener: a tap on a row jumps to its question
    ═════════════════════════════════════════════ */
@@ -105,6 +107,7 @@ function screenHtml(p,rows){
   /* The pieces, under the names the body below calls them by. */
   const annoPractiseHtml=n=>practiseHtml(p,n), annoCountText=(all,shown)=>countText(p,all,shown), annoListHtml=list=>listHtml(p,list);
   return `<div class="home-wrap anim-fade anno-wrap">
+    <button class="btn sb-back" type="button" data-action="${ANNO.from==='study'?'goStudy':'goLabs'}">${icon('arrow-left','icon-sm')} ${ANNO.from==='study'?'Chapters':'Labs'}</button>
     <header class="page-head"><span class="page-eyebrow">${icon('pencil','icon-sm')} Annotations</span>
       <h1 class="page-title">Your notes on questions</h1>
       <p class="page-sub">What you wrote on a question with the pencil, gathered in one place.</p></header>
@@ -116,7 +119,6 @@ function screenHtml(p,rows){
       </div>
       <div class="sb-row2">
         ${ANNO.rows.length?`<button class="btn btn-next sb-quiz" id="annoPractise" type="button" data-action="practiceAnnotated"${rows.length?'':' disabled'}>${annoPractiseHtml(rows.length)}</button>`:''}
-        <button class="btn sb-back" type="button" data-action="goStudy">${icon('arrow-left','icon-sm')} Chapters</button>
       </div>
     </div>
     <div class="section-label" id="annoCount" role="status"${ANNO.rows.length?'':' hidden'}>${e(annoCountText(ANNO.rows.length,rows.length))}</div>
@@ -138,7 +140,7 @@ function input(doc,v,env){
   const c=doc.getElementById('annoCount'); if(c) c.textContent=countText(env.page(),ANNO.rows.length,rows.length);
   const p=doc.getElementById('annoPractise'); if(p){ p.disabled=!rows.length; p.innerHTML=practiseHtml(env.page(),rows.length); }
 }
-function go(env){ env.state().q=''; env.screen('annotations'); env.render(); env.top(); }
+function go(env){ env.state().q=''; env.state().from=env.from(); env.screen('annotations'); env.render(); env.top(); }
 function practise(env){
   const rows=shown(env); if(!rows.length) return;
   env.quiz(env.shuffle(rows.map(r=>r.q)));

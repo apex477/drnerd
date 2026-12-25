@@ -13,7 +13,8 @@
        S           the page's state. Read, never changed: flagged and missed (two Sets)
        CHAPTERS    the bank's chapter names, in the order the choice lists them
        CH_COLORS   a chapter's colour, by name; a chapter with none takes the teal
-       kit         what the markup uses of the page: { TOPIC_SUGGEST, BANK_BY, TOTAL_Q, chInk, clip, e, icon }
+       kit         what the markup uses of the page: { TOPIC_SUGGEST, BANK_BY, TOTAL_Q, chInk, clip, e, icon,
+                   back }: back, the page of Home that goHome opens, by name, for the way back over the heading
                    TOPIC_SUGGEST the topics offered before anything is typed; BANK_BY whose commentary
                    the bank has ('' for none) and TOTAL_Q how many questions it has, for the hint
 
@@ -112,6 +113,7 @@ function screenHtml(SQ, S, CHAPTERS, CH_COLORS, kit){
   }).join('');
 
   return `<div class="home-wrap anim-fade">
+    <button class="btn sb-back" type="button" data-action="goHome">${icon('arrow-left','icon-sm')} ${kit.back||'Home'}</button>
     <header class="page-head"><span class="page-eyebrow">${icon('search','icon-sm')} Question bank</span>
       <h1 class="page-title">Search</h1>
       <p class="page-sub">Find questions by topic, across the whole bank.</p></header>
@@ -125,7 +127,6 @@ function screenHtml(SQ, S, CHAPTERS, CH_COLORS, kit){
       </div>
       <div class="sb-row2">${chSel}
         ${total?`<button class="btn btn-next sb-quiz" data-action="quizFromSearch">Quiz these ${total} ${icon('arrow-right','icon-sm')}</button>`:''}
-        <button class="btn sb-back" data-action="goHome">${icon('arrow-left','icon-sm')} Home</button>
       </div>
     </div>
     ${!SQ.q?`<div class="section-label">Try a topic</div><div class="chips sug">${chips}</div>

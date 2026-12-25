@@ -671,14 +671,17 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     ['Brain\'s Home', 'homePage=1;goHome();homeGo(1,false)', '#homePage1 .home-back', 'S.screen==="home"&&homePage===0'],
     ['Labs\' Home', 'homePage=2;goHome();homeGo(2,false)', '#homePage2 .home-back', 'S.screen==="home"&&homePage===0'],
     ['Chapters\' Back', 'goStudy()', '.study-back', 'S.screen==="home"'],
-    ['the Rhythm Lab\'s Home', 'goLab()', '.sb-back[data-action="goHome"]', 'S.screen==="home"'],
-    ['Search\'s Home', 'openSearch()', '.sb-back[data-action="goHome"]', 'S.screen==="home"'],
-    ['Progress\'s Home', 'goStats()', '.sb-back[data-action="goHome"]', 'S.screen==="home"'],
+    ['the Rhythm Lab\'s Labs', 'goLab()', '.sb-back[data-action="goLabs"]', 'S.screen==="home"&&homePage===2', 'homePage=0'],
+    ['Echo\'s Labs', 'goEcho()', '.echo-studio .sb-back', 'S.screen==="home"&&homePage===2', 'homePage=0'],
+    ['Search\'s, to the page of Home that was left', 'homePage=1;openSearch()', '.sb-back[data-action="goHome"]', 'S.screen==="home"&&homePage===1'],
+    ['the notes search\'s, to the page of Home that was left', 'homePage=1;goNoteSearch()', '.ns-screen .sb-back', 'S.screen==="home"&&homePage===1'],
+    ['Progress\'s, to the page of Home that was left', 'homePage=1;goStats()', '.sb-back[data-action="goHome"]', 'S.screen==="home"&&homePage===1'],
     ['Sessions\' Labs', 'goSessions()', '#sessionsPage .sb-back', 'S.screen==="home"&&homePage===2', 'homePage=0'],
-    ['Annotations\' Chapters', 'goAnnotations()', '.anno-wrap .sb-back', 'S.screen==="study"'],
-    ['the Practice lab\'s Home', 'goPractice()', '.plab-back[data-act="leave"]', 'S.screen==="home"'],
-    ['Notes\' Back', 'goRefs()', '.ref-new .ref-btns [data-action="goHome"]', 'S.screen==="home"'],
-    ['Memory\'s Back', 'goMemory()', '.ref-btns [data-action="goHome"]', 'S.screen==="home"'],
+    ['Annotations\' Labs, opened from there', 'goAnnotations()', '.anno-wrap .sb-back', 'S.screen==="home"&&homePage===2', 'homePage=0'],
+    ['Annotations\' Chapters, opened from there', 'goStudy();goAnnotations()', '.anno-wrap .sb-back', 'S.screen==="study"'],
+    ['the Practice lab\'s Labs', 'goPractice()', '.plab-back[data-act="leave"]', 'S.screen==="home"&&homePage===2', 'homePage=0'],
+    ['Notes\' Labs', 'goRefs()', '.sb-back[data-action="goLabs"]', 'S.screen==="home"&&homePage===2', 'homePage=0'],
+    ['Memory\'s Labs', 'goMemory()', '.sb-back[data-action="goLabs"]', 'S.screen==="home"&&homePage===2', 'homePage=0'],
   ];
   for (const [what, open, sel, there, before] of BACKS) {
     await page.evaluate(open); await settled(page, () => !window.__vtLive, { label: what + ': its screen' }); await quiet(page);
@@ -689,6 +692,25 @@ const head = t => { section = t; console.log('\n── ' + t + ' ──'); };
     if (went) { await settled(page, () => !window.__vtLive, { label: what + ': where it went' }); await quiet(page); }
     ok(`600×900: ${what}, drawn with no capsule, tapped, goes where it says`, went,
        !drawn ? 'not drawn, or the capsule is up' : !tapped ? 'could not be tapped' : await page.evaluate(() => JSON.stringify({ screen: S.screen, page: homePage })));
+  }
+
+  /* On an iPad, with the capsule up, the same screens keep that button too (the owner's choice, December 2026: under T3.6 it
+     was set aside, and missed). It is one button: the same words for the same place, in the same spot over each heading, tall
+     enough to press. Opened from the Labs page, so each goes back there; its tap is the one held above. */
+  const OPENS = { 'the Rhythm Lab': 'goLab()', Echo: 'goEcho()', 'the Practice lab': 'goPractice()', Sessions: 'goSessions()', Notes: 'goRefs()', Memory: 'goMemory()', Annotations: 'goAnnotations()', Search: 'openSearch()', 'the notes search': 'goNoteSearch()', Progress: 'goStats()', Chapters: 'goStudy()' };
+  for (const [w, h] of [[834, 1194], [1194, 834]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const seen = [];
+    for (const [what, open] of Object.entries(OPENS)) {
+      await page.evaluate(() => { homePage = 2; goHome(); }); await settled(page, () => !window.__vtLive && S.screen === 'home', { label: 'Labs before ' + what });
+      await page.evaluate(open); await settled(page, () => !window.__vtLive && S.screen !== 'home', { label: what }); await quiet(page);
+      /* Chapters' button rises into its place, and where a screen changes with no transition (WebKit) it was measured a pixel
+         short of it. Its place is where it comes to rest: nothing it is in, nor itself, still on the way. */
+      await settled(page, () => { for (let e = document.querySelector('#app .sb-back,#app .plab-back,#app .study-back'); e; e = e.parentElement) if (e.getAnimations().some(m => m.playState === 'running' && m.effect.getComputedTiming().iterations !== Infinity)) return false; return true; }, { label: what + ': its way back at rest' });
+      seen.push(Object.assign({ what }, await page.evaluate(() => { const app = document.getElementById('app'), b = app.querySelector('.sb-back,.plab-back,.study-back'), t = app.querySelector('h1'), r = b && b.getBoundingClientRect(), h1 = t && t.getBoundingClientRect(); return b ? { says: b.textContent.trim(), icon: !!b.querySelector('use[href="#i-arrow-left"]'), x: Math.round(r.left), y: Math.round(r.top), h: Math.round(r.height), over: !!h1 && r.bottom <= h1.top, up: document.body.classList.contains('has-gnav') } : {}; })));
+    }
+    const one = seen[0], odd = seen.filter(s => !(s.up && s.says === 'Labs' && s.icon && s.h >= 44 && s.over && s.x === one.x && s.y === one.y));
+    ok(`${w}×${h}: with the capsule up, each of the eleven screens has the same way back in the same place, over its heading, an arrow and "Labs"`, seen.length === 11 && odd.length === 0, odd.map(s => JSON.stringify(s)).join(' ') || `${one.x}, ${one.y}, ${one.h} px tall`);
   }
 
   /* Tapped: the pages glide and the capsule keeps the focus; Brain's Browse all chapters opens Study (Chapters left

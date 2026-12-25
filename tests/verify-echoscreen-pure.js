@@ -9,24 +9,24 @@
  * EchoUI and a render() that say what they were asked. What each listener should do is worked out here by hand.
  *
  * What is measured, rather than assumed:
- *   - install() adds four listeners, two for a tap, one for a key and one for typing, in that order, and nothing else;
- *   - a tap on a tab chooses it through EchoUI's tabId, on a disease chooses that, draws the screen again and puts
+ *   - install() adds three listeners, one for a tap, one for a key and one for typing, in that order, and nothing else;
+ *   - a tap on a tab chooses it through EchoUI's tabId, on a disease through its step(), draws the screen again and puts
  *     focus on the control of that name in the new markup; a tap on anything else does nothing;
- *   - a tap on a phase button, or on something inside one, chooses that phase, shows the cycle in it, and presses that
- *     button alone; with no cycle on the screen the buttons are still pressed;
  *   - the arrow keys, Home and End move focus along the tabs, round at the ends, and stop the browser's own handling;
  *     the tab under focus is the only one reached by Tab; any other key, or a key on something that is no tab, does
  *     nothing;
  *   - typing a number keeps it as a number, under its field's name; anything that is no finite number, an empty field
- *     among them, forgets the field rather than keeping a nought; and the results alone are repainted;
- *   - repaint() draws the results block from the fields, and does nothing where there is no block;
+ *     among them, forgets the field rather than keeping a nought; the fields as they were are kept beside them, for where
+ *     each scale's pin comes from; and the results alone are repainted;
+ *   - repaint() draws the results block from the fields and the ones before, and does nothing where there is no block;
+ *   - mount() hands the page to EchoControls once it is there, and does nothing before;
  *   - the screen is EchoUI's once it is there; before, the split build's file is added once and the screen says it is
  *     loading; a load that ends is ready, or failed (an error, or a file without EchoUI), and a failed one is taken out
  *     and said, with a Retry; the screen is drawn again only if the page is still on Echo; the way in lets a failed
  *     load go, so it is tried again, and leaves any other;
- *   - the page: the module is written into the page's own script once, after the two slots the split build lifts and not
- *     between them; buildEchoScreen(), goEcho() and echoRepaintResults() are one line each into it, the load is the
- *     module's and the page keeps none of its own; the page installs it once and adds no Echo listener of
+ *   - the page: the module is written into the page's own script once, after the slots the split build lifts, which stand
+ *     together in the order scripts/build-pwa.js names them; buildEchoScreen(), goEcho(), echoRepaintResults() and
+ *     mountEcho() are one line each into it, the last at the end of every draw; the load is the module's and the page keeps none of its own; the page installs it once and adds no Echo listener of
  *     its own; and, through the page's own lines, ECHO_ENV hands the wiring the page's ECHO, EchoUI once it is there,
  *     render() and the repaint, and the way in and the load the page's S, document and window.ECHO_SRC.
  *
@@ -55,8 +55,8 @@ const matches = (el, sel) => sel.split(',').some(p => { p = p.trim(); let m;
   if ((m = /^\.([a-z-]+)$/.exec(p))) return el.cls === m[1];
   return false; });
 
-/* A screen: three tabs in a bar, two diseases, two phase buttons (one with an icon inside it), three fields, and,
-   where asked, the results block and the cycle. render() draws it again, as new elements, when asked to. */
+/* A screen: three tabs in a bar, two diseases, three fields, and, unless told not to, the results block. render() draws it
+   again, as new elements, when asked to. */
 const screen = (o = {}) => {
   const log = []; let els = [], gen = 0;
   const el = (attrs, cls, parent) => {
@@ -70,19 +70,17 @@ const screen = (o = {}) => {
   };
   const draw = () => {
     const bar = el({}, 'echo-tabs'); bar.querySelectorAll = s => els.filter(x => x.parentNode === bar && matches(x, s));
-    const phase = ['diastole', 'systole'].map(p => el({ 'data-echo-phase': p, 'aria-pressed': 'false' }));
     els = [bar, ...['reference', 'calculator', 'visual'].filter(t => !(gen > 0 && o.dropOnRedraw === t)).map(t => el({ 'data-echo-tab': t }, '', bar)),
-      ...['dcm', 'hcm'].map(d => el({ 'data-echo-disease': d })), ...phase, el({}, 'echo-icon', phase[1]),
+      ...['dcm', 'hcm'].map(d => el({ 'data-echo-disease': d })),
       ...['lvotD', 'vti', 'ivc'].map(f => el({ 'data-echo-field': f })), el({ 'data-action': 'goHome' })];
     if (!o.noOut) els.push(el({}, 'echo-out'));
-    if (!o.noCycle) els.push(el({}, 'echo-cycle'));
   };
   draw();
   const listeners = [];
   const doc = { addEventListener: (t, f) => listeners.push([t, f]), querySelector: s => els.find(x => matches(x, s)) || null,
     querySelectorAll: s => els.filter(x => matches(x, s)) };
   const ECHO = { tab: 'reference', disease: null, fields: { lvotD: 1.9 } };
-  const env = { echo: () => ECHO, ui: () => ({ tabId: t => 'id:' + t, resultsHtml: f => 'results ' + J(f) }),
+  const env = { echo: () => ECHO, ui: () => ({ tabId: t => 'id:' + t, resultsHtml: (f, was) => 'results ' + J(f) + ' after ' + J(was), step: (e, what, v) => { log.push('step ' + what + ' ' + v); e.disease = 'chosen ' + v; } }),
     render: () => { log.push('render'); if (o.redraw) { gen++; draw(); } }, repaint: () => log.push('repaint') };
   const find = (a, v) => els.find(x => x.attrs[a] === v), cls = c => els.find(x => x.cls === c);
   const fire = (type, ev) => { ev.preventDefault = () => log.push('preventDefault'); listeners.filter(l => l[0] === type).forEach(l => l[1](ev)); return ev; };
@@ -90,10 +88,10 @@ const screen = (o = {}) => {
 };
 const installed = o => { const s = screen(o); run(() => E.install(s.doc, s.env)); return s; };
 
-head('install(): four listeners on the document, once');
+head('install(): three listeners on the document, once');
 {
   const s = screen(), r = run(() => E.install(s.doc, s.env));
-  ok('two for a tap, one for a key, one for typing, in that order, and nothing else asked of the page', r === undefined && J(s.listeners.map(l => l[0])) === J(['click', 'click', 'keydown', 'input']) && s.log.length === 0,
+  ok('one for a tap, one for a key, one for typing, in that order, and nothing else asked of the page', r === undefined && J(s.listeners.map(l => l[0])) === J(['click', 'keydown', 'input']) && s.log.length === 0,
      J([r, s.listeners.map(l => l[0]), s.log]));
 }
 
@@ -104,8 +102,8 @@ head('a tap on a tab or a disease');
   ok('a tab is chosen through EchoUI\'s tabId, the screen drawn again, and focus put on that tab in the new drawing',
      s.ECHO.tab === 'id:calculator' && J(s.log) === J(['render', 'focus data-echo-tab=calculator (drawing 1)']), J([s.ECHO.tab, s.log]));
   s.log.length = 0; s.fire('click', { target: s.find('data-echo-disease', 'hcm') });
-  ok('a disease is chosen as it is named, the tab left, and focus put on it in the new drawing',
-     s.ECHO.disease === 'hcm' && s.ECHO.tab === 'id:calculator' && J(s.log) === J(['render', 'focus data-echo-disease=hcm (drawing 2)']), J([s.ECHO, s.log]));
+  ok('a disease is chosen through EchoUI\'s step(), the tab left, and focus put on it in the new drawing',
+     s.ECHO.disease === 'chosen hcm' && s.ECHO.tab === 'id:calculator' && J(s.log) === J(['step disease hcm', 'render', 'focus data-echo-disease=hcm (drawing 2)']), J([s.ECHO, s.log]));
   const n = installed();
   n.fire('click', { target: n.find('data-echo-tab', 'visual') });
   ok('where drawing again leaves the same markup, focus goes back to the control tapped', n.ECHO.tab === 'id:visual' && J(n.log) === J(['render', 'focus data-echo-tab=visual (drawing 0)']),
@@ -117,22 +115,6 @@ head('a tap on a tab or a disease');
   const q = installed(), before = J(q.ECHO);
   [q.find('data-action', 'goHome'), q.find('data-echo-field', 'vti'), null, {}].forEach(t => run(() => q.fire('click', { target: t })));
   ok('a tap on anything else, on nothing, or on a node that cannot look up its ancestors, does nothing', J(q.ECHO) === before && J(q.log) === J([]), J([q.ECHO, q.log]));
-}
-
-head('a tap on a phase');
-{
-  const s = installed();
-  s.fire('click', { target: s.find('data-echo-phase', 'systole') });
-  const pressed = () => s.els().filter(x => 'data-echo-phase' in x.attrs).map(x => x.attrs['data-echo-phase'] + ':' + x.attrs['aria-pressed']);
-  ok('the phase is chosen, the cycle shown in it, and that button alone pressed', s.ECHO.phase === 'systole' && s.cls('echo-cycle').attrs['data-phase'] === 'systole' && J(pressed()) === J(['diastole:false', 'systole:true']),
-     J([s.ECHO.phase, s.cls('echo-cycle').attrs, pressed()]));
-  s.fire('click', { target: s.find('data-echo-phase', 'diastole') });
-  ok('another phase moves both', s.ECHO.phase === 'diastole' && s.cls('echo-cycle').attrs['data-phase'] === 'diastole' && J(pressed()) === J(['diastole:true', 'systole:false']), J(pressed()));
-  s.fire('click', { target: s.cls('echo-icon') });
-  ok('a tap on the icon inside a button is a tap on the button', s.ECHO.phase === 'systole' && J(pressed()) === J(['diastole:false', 'systole:true']), J([s.ECHO.phase, pressed()]));
-  const n = installed({ noCycle: true }), r = run(() => n.fire('click', { target: n.find('data-echo-phase', 'systole') }));
-  ok('with no cycle on the screen, the phase is still chosen and its button pressed', typeof r === 'object' && n.ECHO.phase === 'systole' && n.find('data-echo-phase', 'systole').attrs['aria-pressed'] === 'true', String(r && r.target ? 'ran' : r));
-  ok('and neither tap draws the screen again', s.log.length === 0 && n.log.length === 0, J([s.log, n.log]));
 }
 
 head('keys on the tabs');
@@ -160,13 +142,14 @@ head('keys on the tabs');
 head('typing in a field');
 {
   const typed = (field, value) => { const s = installed(); const el = s.find('data-echo-field', field); el.value = value;
-    s.fire('input', { target: el }); return { fields: s.ECHO.fields, log: s.log.join(' | ') }; };
+    s.fire('input', { target: el }); return { fields: s.ECHO.fields, was: s.ECHO.was, log: s.log.join(' | ') }; };
   const numbers = [['vti', '21'], ['vti', '2.1'], ['vti', ' 3 '], ['vti', '1e3'], ['vti', '.5'], ['vti', '0'], ['vti', '2.1.3'], ['vti', '4 cm']].map(([f, v]) => typed(f, v));
   ok('a number is kept as a number, under its field\'s name, beside what was there; what parseFloat reads from the front of it is what is kept',
      J(numbers.map(n => n.fields.vti)) === J([21, 2.1, 3, 1000, 0.5, 0, 2.1, 4]) && numbers.every(n => n.fields.lvotD === 1.9), J(numbers.map(n => n.fields)));
   const gone = [['lvotD', ''], ['lvotD', 'abc'], ['lvotD', 'Infinity'], ['lvotD', '-Infinity'], ['lvotD', 'NaN']].map(([f, v]) => typed(f, v));
   ok('an empty field, a word, or a number that is not finite forgets the field, rather than keeping a nought', gone.every(n => !('lvotD' in n.fields)) && J(gone.map(n => n.fields)) === J([{}, {}, {}, {}, {}]),
      J(gone.map(n => n.fields)));
+  ok('and the fields as they were before it are kept beside them, untouched', J(numbers.concat(gone).map(n => n.was)) === J(numbers.concat(gone).map(() => ({ lvotD: 1.9 }))), J(numbers.concat(gone).map(n => n.was)));
   const minus = typed('ivc', '-0');
   ok('minus nought is a number, and is kept', 'ivc' in minus.fields && Object.is(minus.fields.ivc, -0), J(minus));
   ok('every keystroke repaints the results alone: the screen is not drawn again', numbers.concat(gone, [minus]).every(n => n.log === 'repaint'), J(numbers.concat(gone).map(n => n.log)));
@@ -177,11 +160,23 @@ head('typing in a field');
 
 head('repaint()');
 {
-  const s = screen(); s.ECHO.fields = { lvotD: 2, vti: 20 };
+  const s = screen(); s.ECHO.fields = { lvotD: 2, vti: 20 }; s.ECHO.was = { lvotD: 2 };
   const r = run(() => E.repaint(s.doc, s.env));
-  ok('the results block is drawn from the fields as they are now', r === undefined && s.cls('echo-out').innerHTML === 'results {"lvotD":2,"vti":20}', J([r, s.cls('echo-out').innerHTML]));
+  ok('the results block is drawn from the fields as they are now, and as they were', r === undefined && s.cls('echo-out').innerHTML === 'results {"lvotD":2,"vti":20} after {"lvotD":2}', J([r, s.cls('echo-out').innerHTML]));
+  const c = screen(), clear = { attrs: { 'data-echo-do': 'clear' }, disabled: 'as drawn' }; c.els().push(clear);
+  const on = [{ hr: 60 }, {}, { hr: 0 }].map(f => { c.ECHO.fields = f; run(() => E.repaint(c.doc, c.env)); return clear.disabled; });
+  ok('and Clear, which is outside it, is on while there is something to clear and off when there is not', J(on) === J([false, true, false]), J(on));
   const n = screen({ noOut: true }), rn = run(() => E.repaint(n.doc, Object.assign({}, n.env, { ui: () => { throw new Error('asked'); } })));
   ok('with no results block, nothing is drawn and EchoUI is not asked', rn === undefined, String(rn));
+}
+
+head('mount()');
+{
+  const s = screen(), asked = [], env = Object.assign({}, s.env, { controls: () => undefined });
+  const before = run(() => E.mount(s.doc, env));
+  env.controls = () => ({ mount: (d, e) => asked.push([d === s.doc, e === env]) });
+  const after = run(() => E.mount(s.doc, env));
+  ok('before EchoControls is there nothing happens; once it is, it is handed the document and the page', before === undefined && after === undefined && J(asked) === J([[true, true]]), J([before, after, asked]));
 }
 
 head('putting the screen on the page, and loading its code the first time');
@@ -248,13 +243,19 @@ head('the page');
   const raw = fs.readFileSync(path.join(__dirname, '..', 'app', 'systole.html'), 'utf8');
   const shell = blankComments(raw);
   const n = t => shell.split(t).length - 1;
-  const lifted = '@@SLOT[src:src/core/echo.js]@@\n@@SLOT[src:src/ui/echo.js]@@', slot = '@@SLOT[src:src/app/echoscreen.js]@@';
-  ok('the module is written into the page once, after the two slots the split build lifts as one block, and not between them',
-     n(slot) === 1 && n(lifted) === 1 && shell.indexOf(slot) > shell.indexOf(lifted), [n(slot), n(lifted), shell.indexOf(slot) - shell.indexOf(lifted)].join(' '));
+  /* The split build looks for these modules' texts as one block, in this order (onDemandModules); a slot moved, or a module
+     added to one of the two and not to the other, stops the build. Read from it, so the two are compared. */
+  const build = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'build-pwa.js'), 'utf8'), names = ((build.match(/\n  echo: \[([^\]]*)\],/) || [])[1] || '').match(/src\/[\w/]+\.js/g) || [];
+  const lifted = names.map(f => '@@SLOT[src:' + f + ']@@').join('\n'), slot = '@@SLOT[src:src/app/echoscreen.js]@@';
+  const echoFiles = ['core', 'ui'].flatMap(d => fs.readdirSync(path.join(__dirname, '..', 'src', d)).filter(f => /^echo/.test(f)).map(f => 'src/' + d + '/' + f)).sort();
+  ok('the split build lifts every Echo module there is, and its stylesheet, the last sheet in the page', J(names.slice().sort()) === J(echoFiles) && /onDemandStyles = \{ echo: 'app\/css\/echo\.css' \}/.test(build) && n('@@SLOT[app:app/css/echo.css]@@</style>') === 1, J([names.length, echoFiles.length]));
+  ok('the module is written into the page once, after the slots the split build lifts as one block, and not between them',
+     n(slot) === 1 && names.length > 1 && n(lifted) === 1 && shell.indexOf(slot) > shell.indexOf(lifted), [n(slot), n(lifted), shell.indexOf(slot) - shell.indexOf(lifted)].join(' '));
   const LINES = ['function buildEchoScreen(){ return EchoScreen.screenHtml(document,ECHO_LOAD,ECHO_ENV); }', 'function goEcho(){ EchoScreen.go(ECHO_LOAD,ECHO_ENV); }',
-    'function echoRepaintResults(){ EchoScreen.repaint(document,ECHO_ENV); }', 'EchoScreen.install(document,ECHO_ENV);', 'const ECHO_LOAD=EchoScreen.loader();'];
-  ok('buildEchoScreen(), goEcho() and echoRepaintResults() are one line each into it, declared once; the load is the module\'s; the page installs the listeners once; all below the slot',
-     LINES.every(l => n(l) === 1 && shell.indexOf(l) > shell.indexOf(slot)) && ['buildEchoScreen', 'goEcho', 'echoRepaintResults'].every(f => n('function ' + f + '(') === 1),
+    'function echoRepaintResults(){ EchoScreen.repaint(document,ECHO_ENV); }', 'function mountEcho(){ EchoScreen.mount(document,ECHO_ENV); }', 'EchoScreen.install(document,ECHO_ENV);', 'const ECHO_LOAD=EchoScreen.loader();'];
+  ok('and the page\'s draw calls mountEcho() at its end, on every screen, so the picture is taken off when Echo is left', n('mountEcho:()=>mountEcho()') === 1 && blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'page.js'), 'utf8')).split("if(typeof env.mountEcho==='function') env.mountEcho();").length === 2);
+  ok('buildEchoScreen(), goEcho(), echoRepaintResults() and mountEcho() are one line each into it, declared once; the load is the module\'s; the page installs the listeners once; all below the slot',
+     LINES.every(l => n(l) === 1 && shell.indexOf(l) > shell.indexOf(slot)) && ['buildEchoScreen', 'goEcho', 'echoRepaintResults', 'mountEcho'].every(f => n('function ' + f + '(') === 1),
      LINES.map(l => n(l)).join(' '));
   ok('and the page keeps no load of its own: no echoLoadState, and no script made for ECHO_SRC', n('echoLoadState') === 0 && n('window.ECHO_SRC;') === 0 && n('script.src = window.ECHO_SRC') === 0,
      [n('echoLoadState'), n('script.src = window.ECHO_SRC')].join(' '));
@@ -268,11 +269,11 @@ head('the page');
   const ctx = { document: s.doc, calls: [] }; ctx.window = ctx; vm.createContext(ctx);
   const loaded = run(() => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'echoscreen.js'), 'utf8') + '\nvar ECHO={tab:"reference",fields:{}};\nvar S={screen:"home"};\nfunction render(){ calls.push("render on " + S.screen); }\n' + pageLines + '\n"loaded"', ctx));
   /* EchoUI arrives after the page has loaded, as the split build's does. */
-  ctx.EchoUI = { tabId: t => 'ui:' + t, resultsHtml: f => 'from the page ' + J(f) };
+  ctx.EchoUI = { tabId: t => 'ui:' + t, resultsHtml: (f, was) => 'from the page ' + J(f) + J(was) };
   const tap = run(() => { s.fire('click', { target: s.find('data-echo-tab', 'visual') }); const el = s.find('data-echo-field', 'vti'); el.value = '7'; s.fire('input', { target: el });
     return J({ calls: ctx.calls, tab: vm.runInContext('ECHO.tab', ctx), fields: vm.runInContext('ECHO.fields', ctx), out: s.cls('echo-out').innerHTML, listeners: s.listeners.length }); });
   ok('through the page\'s own lines, ECHO_ENV hands the wiring the page\'s ECHO, the EchoUI that arrived after it, its render() and its repaint',
-     loaded === 'loaded' && tap === J({ calls: ['render on home'], tab: 'ui:visual', fields: { vti: 7 }, out: 'from the page {"vti":7}', listeners: 4 }), String(loaded === 'loaded' ? tap : loaded));
+     loaded === 'loaded' && tap === J({ calls: ['render on home'], tab: 'ui:visual', fields: { vti: 7 }, out: 'from the page {"vti":7}{}', listeners: 3 }), String(loaded === 'loaded' ? tap : loaded));
   /* The way in and the load, through the page's own lines: the split build's file named on window, the screen put on
      by the page's S and render(), the script made and added on the page's document, and EchoUI arriving with it. */
   const scripts = []; s.doc.createElement = t => { const x = { t, src: '', remove() { ctx.calls.push('remove ' + this.src); } }; scripts.push(x); return x; };
@@ -294,6 +295,12 @@ head('the page');
   const iconed = run(() => { vm.runInContext('function icon(name, cls){ return "[icon " + name + " " + cls + "]"; }', ctx);
     ctx.EchoUI = { screenHtml: (e, ic) => 'EchoUI on ' + e.tab + ' with ' + (typeof ic === 'function' ? ic('waveform', 'icon-sm') : 'no icon') };
     return vm.runInContext('buildEchoScreen()', ctx); });
+  /* What the live picture asks of the page: its window, its way to the top, whether the device asks for less motion, and
+     EchoControls, which arrives with EchoUI. */
+  const lent = run(() => { ctx.calls.length = 0; vm.runInContext('function toTop(){ calls.push("top"); }', ctx); const none = vm.runInContext('mountEcho(); [ECHO_ENV.win()===window, ECHO_ENV.reducedMotion()].join()', ctx);
+    ctx.matchMedia = q => ({ matches: q === '(prefers-reduced-motion: reduce)' }); ctx.EchoControls = { mount: (d, e) => ctx.calls.push('mount ' + (d === s.doc) + ' ' + e.reducedMotion()) };
+    vm.runInContext('mountEcho(); ECHO_ENV.toTop()', ctx); return J([none, ctx.calls]); });
+  ok('and it lends the live picture its window, whether motion is to be reduced, its toTop(), and EchoControls once that is there', lent === J(['true,false', ['mount true true', 'top']]), String(lent));
   ok('EchoUI draws the screen with the page\'s icon(), handed through ECHO_ENV', iconed === 'EchoUI on ui:visual with [icon waveform icon-sm]', String(iconed));
 }
 

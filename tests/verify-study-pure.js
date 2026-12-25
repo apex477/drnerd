@@ -63,7 +63,7 @@ const READY = { status: 'on-track', total: 10, seen: 4, retention: 0.8, text: 'Y
 function kitOf(over, asked) {
   const say = (name, v) => (...a) => { if (asked) asked.push([name].concat(a)); return typeof v === 'function' ? v(...a) : v; };
   return Object.assign({
-    CH_SHORT: { Rhythm: 'Rh' }, CH_ICONS: { Rhythm: 'zap' }, POOL, TOTAL_Q: 5, NOTES: {}, INK: {}, QBYID: {}, _flagArm: false, _runsShown: [],
+    back: 'Labs', CH_SHORT: { Rhythm: 'Rh' }, CH_ICONS: { Rhythm: 'zap' }, POOL, TOTAL_Q: 5, NOTES: {}, INK: {}, QBYID: {}, _flagArm: false, _runsShown: [],
     dueQuestions: say('dueQuestions', [1, 2, 3]), startedCount: say('startedCount', 4), masteryFor: say('masteryFor', ch => (ch === 'Rhythm' ? 0.25 : 0)),
     planNow: say('planNow', { text: 'Ten minutes on "what" & is due' }), recentPerDay: say('recentPerDay', 12), examDaysLeft: say('examDaysLeft', null), flaggedQs: say('flaggedQs', []),
     firstTries: say('firstTries', { Rhythm: { correct: 1, total: 3 } }), todayISO: () => '2026-11-15', FSRS: { daysBetween: (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5) },
@@ -185,7 +185,7 @@ head('topic runs, missed, flagged and annotated: only when there is something');
   ok('annotated: FlagSet is asked of the notes, the ink and the bank; how many, opening them', an.includes('3 questions you wrote on') && one.includes('1 question you wrote on') && an.startsWith('feed-card anno-card" id="annoCard" type="button" data-action="goAnnotations">') && asked.length === 1 && asked[0].length === 3 && !draw().includes('anno-card'));
   const all = card(draw(), 'all-card');
   ok('shuffle the whole bank, by startAll, saying how many', all.startsWith('feed-card all-card" data-action="startAll">') && all.includes('Shuffle all 5'));
-  ok('the head goes home, and says how many questions and chapters', draw().includes('<button class="study-back" data-action="goHome">[icon arrow-left icon-sm] Home</button>') && draw().includes('<h1 class="page-title">Chapters</h1>') && draw().includes('<p class="page-sub">5 questions across 2 chapters'));
+  ok('the head goes back, by the goHome action, named for the page of Home that opens, or Home; and it says how many questions and chapters', draw().includes('<button class="study-back" type="button" data-action="goHome">[icon arrow-left icon-sm] Labs</button>') && draw({ back: undefined }).includes('[icon arrow-left icon-sm] Home</button>') && draw().includes('<h1 class="page-title">Chapters</h1>') && draw().includes('<p class="page-sub">5 questions across 2 chapters'));
   const order = ['review-card', 'plan-card', 'run-card', 'miss-card', 'flag-card', 'anno-card', 'all-card'].map(c => draw({ _runsShown: runs, flaggedQs: () => [1], FlagSet: { annotated: () => [1], phrase: String } }, { missed: new Set(['a']) }).indexOf('feed-card ' + c));
   ok('the cards come in one order', order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), J(order));
 }
@@ -205,7 +205,7 @@ const KIT_READS = new Set(), S_READS = new Set();
   const html = run(() => M.screenHtml(watched(S, S_READS, 'S'), CHAPTERS, COLORS, watched(kit, KIT_READS, 'kit')));
   const names = s => [...s].sort().join(' ');
   ok('of the state it reads chStats, examDate, missed, reviewStreak and srs', !html.startsWith('THREW') && names(S_READS) === 'chStats examDate missed reviewStreak srs', names(S_READS));
-  ok('of the kit, the names below and nothing else', names(KIT_READS) === 'CH_ICONS CH_SHORT FSRS FlagSet INK NOTES POOL QBYID StudyPlan TOTAL_Q _flagArm _runsShown chIcon chInk dueQuestions e examDaysLeft firstTries flaggedQs icon masteryFor planNow recentPerDay startedCount todayISO', names(KIT_READS));
+  ok('of the kit, the names below and nothing else', names(KIT_READS) === 'CH_ICONS CH_SHORT FSRS FlagSet INK NOTES POOL QBYID StudyPlan TOTAL_Q _flagArm _runsShown back chIcon chInk dueQuestions e examDaysLeft firstTries flaggedQs icon masteryFor planNow recentPerDay startedCount todayISO', names(KIT_READS));
   ok('it sets, deletes and defines nothing on either', !html.startsWith('THREW') && wrote.length === 0, wrote.join(', ') || 'nothing');
   const deep = o => { if (o && typeof o === 'object' && !(o instanceof Set)) { Object.values(o).forEach(deep); Object.freeze(o); } return o; };
   /* Two runs, the longer first: a module that put them in order where they stood would move them. */
@@ -230,7 +230,7 @@ head('the page works the runs out, hands the module what it has, and keeps what 
   ok('the module is written into the page once, above them, and the page declares none of the three names', count(SLOT) === 1 && OWN.every(l => page.indexOf(l) > page.indexOf(SLOT))
      && !/(let|var|const)\s+_runs(Key|Shown)?\b/.test(page) && count('_runsShown=') === 0, `${count(SLOT)} slot(s)`);
   const handed = String(g1(page, /kit:\(\)=>\(\{([^}]*)\}\)\};/)).replace(/\s+/g, '').replace('_runsShown:STUDY_RUNS.shown', '_runsShown');
-  ok('the kit is the names the module was seen to ask for, each the page\'s own under its own name, the runs from STUDY_RUNS', KIT_READS.size === 25 && handed.split(',').sort().join(' ') === [...KIT_READS].sort().join(' '), handed);
+  ok('the kit is the names the module was seen to ask for: each the page\'s own under its own name, the runs from STUDY_RUNS, and back the name of the page Home opens on', KIT_READS.size === 26 && handed.split(',').map(x => x.split(':')[0]).sort().join(' ') === [...KIT_READS].sort().join(' ') && handed.split(',').filter(x => x.includes(':')).join() === 'back:homeName()', handed);
   /* What the buttons do moved into the module (docs/ROADMAP.md, E1); it reads the runs through STUDY_STATE, from _runsShown. */
   const MOD = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'study.js'), 'utf8'));
   ok('run() reads the runs from STUDY_RUNS.shown, where build() put them, through STUDY_STATE', MOD.split('const r=env.study().runs[i];').length === 2 && count('get runs(){ return STUDY_RUNS.shown; }') === 1 && MOD.split('env.runs().shown=env.runsNow();').length === 2);
@@ -284,7 +284,7 @@ head('the page works the runs out, hands the module what it has, and keeps what 
   ctx.window = ctx; vm.createContext(ctx);
   const ask = code => { try { return vm.runInContext(code, ctx); } catch (err) { return 'THREW ' + err.message; } };
   /* The page's own buildStudy(), topicRunsNow(), runs' state, views and env, as they stand in the page, not this file's copy. */
-  const own = whole('const STUDY_RUNS=StudyScreen.runsState();', 'chIcon,chInk,e,icon})};');
+  const own = whole('const STUDY_RUNS=StudyScreen.runsState();', 'chIcon,chInk,e,icon,back:homeName()})};') + '\nfunction homeName(){ return "Labs"; }';
   const loaded = ask(['fsrs', 'calib', 'studyplan', 'reviewqueue', 'topicrun', 'flagset', 'progressstats'].map(m => read('src/core/' + m + '.js')).join('\n') + '\n' + parts + '\n' + read('src/app/study.js') + '\n' + own + '\n"loaded"');
   const html = String(ask('buildStudy()'));
   ok('the page\'s own lines draw the screen over the real modules', loaded === 'loaded' && !html.startsWith('THREW') && html.includes('study-wrap'), String(loaded).slice(0, 80) + ' · ' + html.slice(0, 60));
@@ -460,7 +460,7 @@ head('the wiring: the way in, a plan, a run, the exam date and clearing the flag
   const LENDS = ['state:()=>S', 'study:()=>STUDY_STATE', 'dwell:()=>FLAG_DWELL_MS', 'flagged:()=>flaggedQs()', 'plan:m=>planNow(m)', 'byId:()=>QBYID', 'quiz:(ch,mode,deck)=>startQuiz(ch,mode,deck)',
     'validDate:v=>validExamDate(v)', 'observe:d=>observeReviewQueue(d)', 'today:()=>todayISO()', 'save:()=>save()', 'render:()=>render()', 'top:()=>toTop()', 'focus:sel=>focusEl(sel)', 'toast:m=>toast(m)',
     'runs:()=>STUDY_RUNS', 'runsNow:()=>topicRunsNow()', 'due:()=>dueQuestions()', 'pool:()=>POOL', 'topicRun:()=>TopicRun', 'chapters:()=>CHAPTERS', 'colors:()=>CH_COLORS',
-    'kit:()=>({CH_SHORT,CH_ICONS,POOL,TOTAL_Q,NOTES,INK,QBYID,_flagArm,_runsShown:STUDY_RUNS.shown,dueQuestions,startedCount,masteryFor,planNow,recentPerDay,examDaysLeft,flaggedQs,firstTries,todayISO,StudyPlan,FlagSet,FSRS,chIcon,chInk,e,icon})'];
+    'kit:()=>({CH_SHORT,CH_ICONS,POOL,TOTAL_Q,NOTES,INK,QBYID,_flagArm,_runsShown:STUDY_RUNS.shown,dueQuestions,startedCount,masteryFor,planNow,recentPerDay,examDaysLeft,flaggedQs,firstTries,todayISO,StudyPlan,FlagSet,FSRS,chIcon,chInk,e,icon,back:homeName()})'];
   const lent = ENV.replace(/^const STUDY_ENV=\{|\};$/g, '').replace(/\s*\n\s*/g, '');
   ok('the env lends the twenty-three names the module asks for, each the page\'s own, asked when used', count('const STUDY_ENV={') === 1 && LENDS.every(l => lent.includes(l)) && lent.length === LENDS.join(',').length, lent.slice(0, 160));
   const STATE = (page.match(/const STUDY_STATE=\{[\s\S]*?\};/) || [''])[0];

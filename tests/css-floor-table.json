@@ -157,6 +157,7 @@
       "opacity",
       "order",
       "outline",
+      "outline-color",
       "outline-offset",
       "overflow",
       "overflow-wrap",
@@ -326,6 +327,16 @@
       "class": "accepted",
       "note": "gap on a flex box is not read before the version in this row (on a grid it already is). The items of a row close up: a chip against its icon, a button against the next. Measured on Chromium with gap: 0 put on every flex box: every screen changes, and the three looked at (home, study, a question answered) lose nothing. Not fixed: it would need a runtime shim for every gap in the stylesheets, since whether a rule's box is a flex box is the cascade's to say and not the text's."
     },
+    "media forced-colors": {
+      "since": "16",
+      "class": "progressive",
+      "note": "The optional system-color ECG border applies only when the browser exposes forced colors. Older Safari retains the theme border."
+    },
+    "media prefers-reduced-transparency": {
+      "since": null,
+      "class": "progressive",
+      "note": "The optional preference disables ECG blur and uses the opaque theme surface when supported. Browsers without the media feature retain the default surface; no controls or content depend on it."
+    },
     "property aspect-ratio": {
       "since": "15",
       "class": "fallback",
@@ -396,6 +407,16 @@
       "guard": ".scroll-reveal",
       "note": "The scroll-reveal offset: an @supports not rule shows the item at once where translate is not read, and not at opacity 0 waiting for a slide it cannot make."
     },
+    "selector ::-webkit-slider-runnable-track": {
+      "since": "18",
+      "class": "progressive",
+      "note": "Echo Studio's slider is drawn as the beat only inside @supports selector(::-webkit-slider-thumb); where the parts are not read it keeps the device's own look, and works the same."
+    },
+    "selector ::-webkit-slider-thumb": {
+      "since": "18",
+      "class": "progressive",
+      "note": "As ::-webkit-slider-runnable-track."
+    },
     "selector ::view-transition-new": {
       "since": "18",
       "class": "progressive",
@@ -417,6 +438,11 @@
       "class": "fallback",
       "how": "split",
       "note": "As :focus-visible. The one rule that holds it alone is a refinement, and the pair that keeps a unit's menu above the cards below it is two rules."
+    },
+    "supports selector()": {
+      "since": "14.5",
+      "class": "progressive",
+      "note": "The rules inside are skipped, so Echo Studio's slider is the device's own."
     },
     "unit dvh": {
       "since": "15.4",
@@ -487,16 +513,6 @@
       "sim": "translate",
       "guard": ".scroll-reveal",
       "note": "As property translate."
-    },
-    "media forced-colors": {
-      "since": "16",
-      "class": "progressive",
-      "note": "The optional system-color ECG border applies only when the browser exposes forced colors. Older Safari retains the theme border."
-    },
-    "media prefers-reduced-transparency": {
-      "since": null,
-      "class": "progressive",
-      "note": "The optional preference disables ECG blur and uses the opaque theme surface when supported. Browsers without the media feature retain the default surface; no controls or content depend on it."
     }
   },
   "watch": {
@@ -626,6 +642,9 @@
       "safe": "17.6",
       "start": "15.4",
       "unsafe": "17.6"
+    },
+    "justify-self": {
+      "anchor-center": "26"
     },
     "left": {
       "anchor": "26",

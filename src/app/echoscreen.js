@@ -1,23 +1,25 @@
 /* ═════════════════════════════════════════════
-   echoscreen.js — Echo Studio's wiring: putting the screen on the page, loading its code the first time, the four
+   echoscreen.js — Echo Studio's wiring: putting the screen on the page, loading its code the first time, the three
    listeners the page puts on the document for it, and the repaint of its results (docs/ROADMAP.md, E1).
 
    EchoUI (src/ui/echo.js) writes the screen's markup; this is what the page does with it. It is written into the
-   page's own script, not beside EchoUI, because the split build lifts EchoUI and src/core/echo.js into vendor/ and
+   page's own script, not beside EchoUI, because the split build lifts EchoUI and the modules it works with into vendor/ and
    loads them when the screen is first drawn (scripts/build-pwa.js), while these listeners are on the document from
-   the start.
+   the start. What the live picture's own buttons do is loaded with it (src/ui/echocontrols.js).
 
-     install(doc, env)   the four listeners, added to doc once and in this order, so a render that replaces the panel
+     install(doc, env)   the three listeners, added to doc once and in this order, so a render that replaces the panel
                          leaves no listener dead and needs none attached again:
                            a tap on a tab or a disease: it is chosen, the screen drawn again, and focus put back on
                              the control of that name in the new markup
-                           a tap on a phase button: it is chosen, the cycle shown in that phase, and that button
-                             alone pressed
                            an arrow key, Home or End on a tab: focus moves along the tabs and none is chosen (manual
                              activation; Enter and Space are the button's own)
                            typing in a field: its number kept, or the field forgotten when it holds none, and the
                              results alone drawn again, so the field typed in is not rebuilt under the caret
-     repaint(doc, env)   the results block (.echo-out) drawn again from the fields, where there is one
+     repaint(doc, env)   the results block (.echo-out) drawn again from the fields, where there is one, with the fields as
+                         they were before the last change (echo.was), for where each scale's pin slides from; and the Clear
+                         button, which is outside it, on or off with them
+     mount(doc, env)     at the end of every draw of the page: the live picture put back on the screen, or taken off it,
+                         by EchoControls once it is there
 
      loader()                   a load's state, { state: 'idle' }: then 'loading', and 'ready' or 'failed'
      screenHtml(doc, load, env) the screen's markup: EchoUI's, once it is there. Before, where the split build left
@@ -27,17 +29,17 @@
      go(load, env)              the way in: a load that failed is let go, so it is tried again, and the screen shown
 
    env is what they use of the page, each asked when it is used:
-     env.echo()      the page's ECHO: the tab, the disease, the phase and the fields
+     env.echo()      the page's ECHO: the tab, the disease, what the picture shows of it, and the fields
      env.ui()        EchoUI, once it is there
+     env.controls()  EchoControls, once it is there
      env.render()    the page's render()
      env.repaint()   the page's echoRepaintResults()
      env.src()       the file the split build left EchoUI in (window.ECHO_SRC), or nothing where it is in the page
      env.screen()    the screen the page is on
      env.show()      the page's own way of putting Echo on: S.screen set, and render()
 
-   They were the page's buildEchoScreen(), goEcho(), echoRepaintResults() and the four document.addEventListener calls
-   below them, moved unchanged; the page keeps the three names as one line each, and installs the listeners where it
-   added them.
+   They were the page's buildEchoScreen(), goEcho(), echoRepaintResults() and the document.addEventListener calls below
+   them; the page keeps the three names as one line each, and installs the listeners where it added them.
    tests/verify-echoscreen-pure.js holds them over a document of its own, and verify-echo and verify-pwa (the split build's
    late load) in a browser.
 
@@ -47,8 +49,14 @@
 'use strict';
 
 function repaint(doc, env){
-  var out = doc.querySelector('.echo-out');
-  if (out) out.innerHTML = env.ui().resultsHtml(env.echo().fields);
+  var out = doc.querySelector('.echo-out'), clear = doc.querySelector('[data-echo-do="clear"]');
+  if (out) out.innerHTML = env.ui().resultsHtml(env.echo().fields, env.echo().was);
+  if (clear) clear.disabled = !Object.keys(env.echo().fields).length;
+}
+
+function mount(doc, env){
+  var controls = env.controls();
+  if (controls) controls.mount(doc, env);
 }
 
 function install(doc, env){
@@ -59,24 +67,12 @@ function install(doc, env){
     if (!el) return;
     var echo = env.echo();
     if (el.hasAttribute('data-echo-tab')) echo.tab = env.ui().tabId(el.getAttribute('data-echo-tab'));
-    else echo.disease = el.getAttribute('data-echo-disease');
+    else env.ui().step(echo, 'disease', el.getAttribute('data-echo-disease'));
     var attribute = el.hasAttribute('data-echo-tab') ? 'data-echo-tab' : 'data-echo-disease';
     var value = el.getAttribute(attribute);
     env.render();
     var replacement = doc.querySelector('[' + attribute + '="' + value + '"]');
     if (replacement) replacement.focus();
-  });
-
-  doc.addEventListener('click', function(e){
-    var button = e.target && e.target.closest && e.target.closest('[data-echo-phase]');
-    if (!button) return;
-    var echo = env.echo();
-    echo.phase = button.getAttribute('data-echo-phase');
-    var cycle = doc.querySelector('.echo-cycle');
-    if (cycle) cycle.setAttribute('data-phase', echo.phase);
-    doc.querySelectorAll('[data-echo-phase]').forEach(function(b){
-      b.setAttribute('aria-pressed', String(b === button));
-    });
   });
 
   // Manual tab activation: arrows move focus, Enter/Space use the native button.
@@ -103,6 +99,7 @@ function install(doc, env){
     /* Absent, not zero. An empty field means "not measured", and the module
        below reports that as missing rather than computing from a nought. */
     var echo = env.echo();
+    echo.was = Object.assign({}, echo.fields);
     if (typeof n === 'number' && isFinite(n)) echo.fields[id] = n;
     else delete echo.fields[id];
     env.repaint();
@@ -134,6 +131,6 @@ function go(load, env){
   env.show();
 }
 
-root.EchoScreen = { install: install, repaint: repaint, loader: loader, screenHtml: screenHtml, go: go };
+root.EchoScreen = { install: install, repaint: repaint, mount: mount, loader: loader, screenHtml: screenHtml, go: go };
 
 })(typeof window !== 'undefined' ? window : this);

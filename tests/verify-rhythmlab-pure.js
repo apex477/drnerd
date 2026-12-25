@@ -100,7 +100,7 @@ head('the monitor, and a chip for every rhythm');
      J(chips.map(c => c.says)) === J(['E(Ventricular tachycardia)', 'E(Sinus rhythm)', 'E(Asystole)', 'E(Atrial fibrillation)']), chips.map(c => c.says).join(' | '));
   ok('only the chosen rhythm\'s chip is marked', J(chips.map(c => c.hot)) === J([true, false, false, false]) && J(rhythmChips(draw(page({ labKind: 'afib' }))).map(c => c.hot)) === J([false, false, false, true]), J(chips.map(c => c.hot)));
   ok('each chip names the setLab action, with its own key as data', J(chips.map(c => c.does)) === J(KEYS.map(k => 'setLab ' + k)), chips.map(c => c.does).join(' | '));
-  ok('the Home button names the goHome action', vt.includes('<button class="btn sb-back" data-action="goHome">[icon arrow-left icon-sm] Home</button>'));
+  ok('it opens with the way back to Labs, before its heading, by the goLabs action', vt.indexOf('<button class="btn sb-back" type="button" data-action="goLabs">[icon arrow-left icon-sm] Labs</button>') > 0 && vt.indexOf('sb-back') < vt.indexOf('page-head'));
   ok('the monitor has one canvas for the page to draw into, and says the traces are models, not recordings',
      times(vt, '<canvas id="labCanvas" aria-label="Live electrocardiogram trace"></canvas>') === 1 && vt.includes('Traces are generated from waveform models, not recordings'));
   ok('the Rhythm section contains the trace and 12-lead, followed by the Loop section with the cycle',
@@ -610,8 +610,8 @@ head('the page hands over what it has, and keeps what is chosen');
 
   const all = draw(page({ labKind: 'sinus', physioView: 'pv', twelveLead: 'V1' }));
   const handlers = [...new Set(actionsOf(all))].sort();
-  ok('its markup names two actions, and carries no inline handler, in any panel', J(handlers) === J(['goHome', 'setLab']) && inlineOf(all).length === 0 && inlineOf(draw(page({ labKind: 'vt', physioView: 'wiggers' }))).length === 0, handlers.join(' ') + ' · ' + (inlineOf(all).join(' ') || 'no on* attribute'));
-  const TABLE = { goHome: 'goHome:()=>goHome(),', setLab: 'setLab:el=>setLab(el.dataset.kind),' };
+  ok('its markup names two actions, and carries no inline handler, in any panel', J(handlers) === J(['goLabs', 'setLab']) && inlineOf(all).length === 0 && inlineOf(draw(page({ labKind: 'vt', physioView: 'wiggers' }))).length === 0, handlers.join(' ') + ' · ' + (inlineOf(all).join(' ') || 'no on* attribute'));
+  const TABLE = { goLabs: 'goLabs:()=>goLabs(),', setLab: 'setLab:el=>setLab(el.dataset.kind),' };
   const table = (shell.match(/const ACTIONS=\{([\s\S]*?)\n\};/) || [])[1] || '';
   ok('each is in the page\'s ACTIONS table once, calling the page\'s function of that name, which the page declares once; setLab passes the key from the chip\'s data',
      handlers.length === 2 && handlers.every(n => table.split(TABLE[n]).length === 2 && count('function ' + n + '(') === 1) && count('Actions.install(document,ACTIONS);') === 1,
@@ -692,19 +692,19 @@ head('the page hands over what it has, and keeps what is chosen');
   ok('with Reduce Motion on, the first drawing finds the cycle paused, because the page was asked and decided',
      J(playOf(still.shown)) === J(['Play the cycle', 'Play']) && still.ask('physioPlaying') === false, J(playOf(still.shown)) + ' · physioPlaying ' + still.ask('physioPlaying'));
   /* A tap, as the page takes it: the real src/core/actions.js listening on a stand-in document, the page's own ACTIONS
-     table over stand-ins for setLab() and goHome() that record their calls, and each button the page's own line drew,
+     table over stand-ins for setLab() and goLabs() that record their calls, and each button the page's own line drew,
      with the attributes it drew, as the element tapped. */
   const calls = [];
   const tctx = { calls }; tctx.window = tctx; vm.createContext(tctx);
-  vm.runInContext(file('src/core/actions.js') + '\nfunction goHome(){ calls.push("goHome"); }\nfunction setLab(k){ calls.push("setLab " + k); }\nfunction memForget(){ calls.push("memForget"); }\nfunction memForgetAll(){ calls.push("memForgetAll"); }\n'
+  vm.runInContext(file('src/core/actions.js') + '\nfunction goLabs(){ calls.push("goLabs"); }\nfunction setLab(k){ calls.push("setLab " + k); }\nfunction memForget(){ calls.push("memForget"); }\nfunction memForgetAll(){ calls.push("memForgetAll"); }\n'
     + (shell.match(/const ACTIONS=\{[\s\S]*?\n\};/) || ['const ACTIONS={};'])[0].replace(/^const /, 'var ') + '\nvar listeners=[]; var doc={ addEventListener:(t,f)=>listeners.push([t,f]), removeEventListener(){}, contains:()=>true };\nActions.install(doc,ACTIONS);', tctx);
   const tapped = [...w.shown.matchAll(/<button\b([^>]*)>/g)].map(m => Object.fromEntries([...m[1].matchAll(/([a-z-]+)="([^"]*)"/g)].map(x => [x[1], x[2]]))).filter(at => 'data-action' in at);
   for (const at of tapped) {
     const el = { nodeType: 1, getAttribute: k => (k in at ? at[k] : null), dataset: { kind: at['data-kind'] }, closest: sel => (sel === '[data-action]' ? el : null) };
     tctx.listeners.filter(l => l[0] === 'click').forEach(l => l[1]({ target: el }));
   }
-  ok('tapped through the real Actions and the page\'s table, the buttons the page\'s own line drew go home and set each rhythm by its own key',
-     J(calls) === J(['goHome', 'setLab sinus', 'setLab vt']), J(calls));
+  ok('tapped through the real Actions and the page\'s table, the buttons the page\'s own line drew go back to Labs and set each rhythm by its own key',
+     J(calls) === J(['goLabs', 'setLab sinus', 'setLab vt']), J(calls));
   /* What the page lends the handlers, LAB_ENV, over stand-ins for the document, the store, the draw and the two mounts'
      functions, called through the page's own lines as a tap would call them. */
   const live = world('var labKind="sinus", physioView="wiggers", physioSlow=2, physioIv="base", twelveLead=null;', { reduce: false });
