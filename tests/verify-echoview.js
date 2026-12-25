@@ -27,7 +27,7 @@
 const path = require('path');
 const { launch, isEngineNoise } = require('./_engine');
 const { onDeath, watch } = require('./_deathnote.js');
-const { booted, onScreen, quiet, resolved, resized } = require('./_render.js');
+const { booted, onScreen, quiet, resolved, resized, atRest } = require('./_render.js');
 
 const target = process.argv[2];
 if (!target) { console.error('usage: node tests/verify-echoview.js <build.html>'); process.exit(1); }
@@ -258,14 +258,19 @@ const HELPERS = () => {
 
   head('an iPad either way up, and a phone');
   {
+    /* Where things stand is measured here, so nothing may be on its way. The page glides to where it is sent, by this or by the
+       focus a tap moves, and on a busy machine it had not begun to when two readings alike were taken for its end (WebKit in CI, 25
+       December 2026): it goes at once instead. And what a tap draws rises into its place, which is waited for. */
+    await page.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; });
     for (const [name, w, h] of [['an iPad upright', 834, 1194], ['an iPad on its side', 1194, 834], ['a small iPad on its side', 1024, 768], ['a phone', 390, 844]]) {
-      await resized(page, w, h); await page.evaluate(() => { document.querySelector('[data-echo-disease="as"]').click(); }); await quiet(page);
+      await resized(page, w, h); await page.evaluate(() => { document.querySelector('[data-echo-disease="as"]').click(); }); await quiet(page); await atRest(page, { grace: 0 });
       const at = await page.evaluate(async () => {
-        const port = document.getElementById('app'), last = [...document.querySelectorAll('.echo-sign')].pop(), sc = document.querySelector('.echo-screen'); const settle = async () => { for (let i = 0, was = null; i < 100; i++) { const now = last.getBoundingClientRect().top; if (now === was) return; was = now; await __echo.wait(80); } };   // the page glides to where it is sent
-        last.scrollIntoView({ block: 'end' }); await settle(); scrollBy(0, 40); port.scrollTop += 40; await settle();
+        const port = document.getElementById('app'), last = [...document.querySelectorAll('.echo-sign')].pop(), sc = document.querySelector('.echo-screen');
+        const drawn = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        last.scrollIntoView({ block: 'end' }); scrollBy(0, 40); port.scrollTop += 40; await drawn();
         const p = sc.getBoundingClientRect(), l = last.getBoundingClientRect(), bar = document.querySelector('#navbar .nav').getBoundingClientRect(), c = __echo.canvas();
         const small = [...document.querySelectorAll('.echo-studio button, .echo-studio input, .echo-studio summary')].map(b => [b, b.getBoundingClientRect(), b.closest('.echo-seg')]).filter(([, r, seg]) => r.width && (seg ? seg.getBoundingClientRect().height : r.height) < 43.5).map(([b]) => (b.textContent || b.className).trim().slice(0, 24));
-        return { wide: Math.max(document.documentElement.scrollWidth - innerWidth, port.scrollWidth - port.clientWidth), picture: [Math.round(p.top), Math.round(p.bottom)], bar: Math.round(bar.bottom), sign: [Math.round(l.top), Math.round(l.bottom)], sharp: Math.abs(c.width - p.width * Math.min(2, devicePixelRatio)) <= 2, small, beside: l.left >= p.right - 1, end: await (async () => { document.querySelector('.echo-notes').scrollIntoView({ block: 'end' }); await settle(); const q = sc.getBoundingClientRect(); return [Math.round(q.top), Math.round(q.bottom)]; })() }; });
+        return { wide: Math.max(document.documentElement.scrollWidth - innerWidth, port.scrollWidth - port.clientWidth), picture: [Math.round(p.top), Math.round(p.bottom)], bar: Math.round(bar.bottom), sign: [Math.round(l.top), Math.round(l.bottom)], sharp: Math.abs(c.width - p.width * Math.min(2, devicePixelRatio)) <= 2, small, beside: l.left >= p.right - 1, end: await (async () => { document.querySelector('.echo-notes').scrollIntoView({ block: 'end' }); await drawn(); const q = sc.getBoundingClientRect(); return [Math.round(q.top), Math.round(q.bottom)]; })() }; });
       ok(`${name}: it fits across, and is redrawn to its size`, at.wide <= 0 && at.sharp, J([at.wide, at.sharp]));
       const whole = p => p[0] >= at.bar && p[1] <= h;
       ok(`${name}: the picture is whole under the bar while the last sign is read, beside it or below, and to the end of what is beside it`, whole(at.picture) && whole(at.end) && at.sign[1] <= h && (at.beside ? w > h : at.sign[0] >= at.picture[1] - 1), J(at));
