@@ -249,10 +249,34 @@ function traceFileRequests(browser) {
   browser.newContext = async (o) => { const ctx = await newContext(o); ctx.on('request', r => noteBrowserRequest(r.url())); return ctx; };
 }
 
+/* ── a day does not end under a suite ─────────────────────────────────────────
+   The app counts by the day: today's tally, the streak, what is due tomorrow. A
+   suite reads those at one moment and again at another, so one that is running
+   when midnight comes finds its own answers on two days. CI had two of them do
+   it at 00:00 UTC on 25 December 2026: verify-lab's twelve answers were 7 and
+   5, and verify-flags compared one day's tally with the next's. Many of the
+   suites that open a browser read a date, so it is seen to here, once.
+
+   In the last hour of the day a suite is run further west: the same date, with
+   hours of it left. Nothing waits and no clock is faked. The zone is given as
+   TZ, to Node and to a browser that reads it, and as each context's own, since
+   a browser on Windows does not. A context its suite gives a zone keeps it. */
+let zone = null;
+function westward(now = new Date()) {
+  if (now.getHours() < 23) return null;
+  const to = Math.max(-12, Math.floor(-now.getTimezoneOffset() / 60) - 6);   // six hours, or as far west as there are zones
+  return 'Etc/GMT' + (to ? (to < 0 ? '+' : '-') + Math.abs(to) : '');       // in whose names west is +
+}
+
 async function launch(opts = {}) {
   const name = engineName();
   const playwright = require('playwright');
+  if (!zone && (zone = westward())) {
+    process.env.TZ = zone;
+    console.log(`  note: it is the last hour of the day here, so this suite runs in ${zone}, where the date is the same and midnight is hours away.`);
+  }
   const browser = await playwright[name].launch(launchOptions(opts, name));
+  if (zone) { const inZone = browser.newContext.bind(browser); browser.newContext = o => inZone({ timezoneId: zone, ...o }); }
   traceFileRequests(browser);
   if (!webkitTransitionsOff(name)) return browser;
   console.log('  note: view transitions are OFF in this WebKit run (Playwright WebKit 26.6 crashes on them); screens swap instantly. SYSTOLE_WEBKIT_TRANSITIONS=1 restores them.');
@@ -294,5 +318,5 @@ async function routablePage(browser, opts = {}) {
   return context.newPage();
 }
 
-module.exports = { ENGINES, DEFAULT_ENGINE, engineName, launchOptions, launch, routablePage, webkitTransitionsOff,
+module.exports = { ENGINES, DEFAULT_ENGINE, engineName, launchOptions, launch, westward, routablePage, webkitTransitionsOff,
                    cpuThrottle, heapUsedBytes, isEngineNoise, isEngineNoiseError, clipboardPermissions };
