@@ -27,7 +27,7 @@
  * command that failed: none of those may read as "nothing changed".
  *
  * WHAT THE LISTS ARE BASED ON, checked by reading the code rather than assumed:
- *   - No browser suite reads docs/, tasks/, .claude/ or a top-level .md; the
+ *   - No browser suite reads docs/, tasks/, .claude/, .agents/ or a top-level .md; the
  *     suites that do (such as verify-stats) are in the logic job, which
  *     always runs, as do syntax and build-guard.
  * tests/verify-cichanges-pure.js holds each list against the jobs it skips.
@@ -47,7 +47,7 @@ const fs = require('fs');
    lists above were. The other root dotfiles are NOT here: .node-version picks
    the runtime for every job, and .gitattributes can change what a checkout
    even contains. */
-const DOCS = [/^docs\//, /^tasks\//, /^\.claude\//, /^[^/]+\.md$/, /^\.gitignore$/];
+const DOCS = [/^docs\//, /^tasks\//, /^\.claude\//, /^\.agents\//, /^[^/]+\.md$/, /^\.gitignore$/];
 
 const any = (res, f) => res.some(re => re.test(f));
 

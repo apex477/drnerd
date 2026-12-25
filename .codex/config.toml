@@ -4,8 +4,8 @@ args = ["scripts/chrome-devtools-mcp.js"]
 startup_timeout_sec = 60
 
 [mcp_servers.browser-compat]
-command = "npx"
-args = ["--yes", "--ignore-scripts", "@cyanheads/browser-compat-mcp-server@0.3.2"]
+command = "node"
+args = ["scripts/browser-compat-mcp.js"]
 startup_timeout_sec = 60
 
 [mcp_servers.context7]

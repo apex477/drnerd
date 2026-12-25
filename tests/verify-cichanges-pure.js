@@ -38,6 +38,10 @@ head('a pull request skips only the job its files cannot reach');
   ok('the bundled heart alone runs the public-browser job', classify(['assets/medical-heart/heart.glb']).public === true);
   const docs = ['docs/BUILD.md', 'README.md', 'tasks/lessons.md', '.claude/agents/planner.md'];
   ok('docs only: both browser jobs are skipped', is(docs, false, false), show(classify(docs)));
+  ok('an .agents skill alone skips both browser jobs', is(['.agents/skills/systole-ipad-review/SKILL.md'], false, false),
+     show(classify(['.agents/skills/systole-ipad-review/SKILL.md'])));
+  ok('.agents beside docs still skips both', is(docs.concat(['.agents/environment.json']), false, false));
+  ok('.agents beside the shell runs both', is(['.agents/skills/ponytail/SKILL.md', 'app/systole.html'], true, true));
   /* .gitignore read only by verify-engine and verify-leakguard, both in the logic job,
      which runs regardless of this decision. It used to start every browser job. */
   ok('.gitignore alone skips both browser jobs', is(['.gitignore'], false, false), show(classify(['.gitignore'])));

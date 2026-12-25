@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Starts the browser-compat MCP server (@cyanheads/browser-compat-mcp-server) for an agent session; .mcp.json runs it.
+ * Starts the browser-compat MCP server (@cyanheads/browser-compat-mcp-server) for an agent session; .mcp.json and .codex/config.toml run it.
  *
  * The server uses a regular expression that Node 22 does not read, so it stopped as it started ("Invalid group") in a
  * cloud container, whose default node is 22. Node 24 (.node-version) reads it. The node running this is used when it is
