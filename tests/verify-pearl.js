@@ -691,6 +691,40 @@ const pearlMeasured = () => { const c = document.getElementById('pearlCard'); re
        `least ${(+w.leastFill).toFixed(2)} of ${w.texts}`);
   }
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  /* The owner's layout check, 25 December 2026: on an iPad on its side with Safari's bars, up to two taps in five on Another
+     pearl gave one cut inside its card, under a Show all. The closer packing of a long pearl was for upright windows alone,
+     and a pearl too long for the window was given as readily as any other. Four steps of the length the notes have, and a
+     library half of which cannot fit, so that this asks the same of any bank. */
+  await head('another pearl is one that can be taken in where it is asked for');
+  for (const [vw, vh] of [[1133, 700], [1194, 770], [744, 1000]]) {
+    await page.keyboard.press('Shift');
+    await page.setViewportSize({ width: vw, height: vh });
+    await page.evaluate(() => { try { dismissHello(); } catch (_) {} S.screen = 'home'; render(); });
+    await settled(page, () => !!document.querySelector('.pearl-next') && !document.getElementById('homeHello') && !window.__vtLive, { label: `${vw}x${vh}: Another pearl` });
+    const w = await page.evaluate(async () => {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const was = { cache: pearlCache, current: pearlCurrent, picked: pearlPicked }, nap = ms => new Promise(r => setTimeout(r, ms));
+      const more = () => !document.getElementById('pearlMore').hidden, over = () => { const b = document.getElementById('pearlBody'); return b.firstElementChild.offsetHeight - b.clientHeight; };
+      const ask = async () => { document.querySelector('.pearl-next').click(); const given = pearlCurrent; await nap(80); return { given, over: over(), more: more(), kept: pearlCurrent === given && pearlPicked === null }; };
+      const short = pearlAll().filter(p => Pearl.lesson(p.text).length > 1).sort((a, b) => a.text.length - b.text.length).slice(0, 12);
+      const long = short.map((p, i) => Object.assign({}, p, { id: 'long' + i, concept: 'Long ' + i, text: Array(8).fill(p.text).join(' ') }));
+      const four = Object.assign({}, short[0], { id: 'four', concept: 'Pericarditis', text: 'In pericarditis, the first-choice agent should be started within 24 hours of the first finding, whereas the second agent should be avoided until the blood marker falls again. The pericarditis marker is always measured twice in a week. The second reading then decides the whole course of action in a patient like this one.' });
+      try {
+        pearlCache = [four, Object.assign({}, four, { id: 'four too' })]; const whole = await ask();
+        whole.steps = document.querySelectorAll('#pearlBody .pearl-step').length; whole.scale = +document.getElementById('pearlCard').style.getPropertyValue('--pz');
+        pearlCache = long.slice(); const none = await ask();
+        pearlCache = long.concat(short); const taps = []; for (let i = 0; i < 20; i++) taps.push(await ask());
+        const said = document.getElementById('pearlAnnounce').textContent, last = pearlCurrent.concept || pearlCurrent.title;
+        return { whole: { steps: whole.steps, over: whole.over, more: whole.more, scale: +whole.scale.toFixed(2) }, none: { long: /^long/.test(none.given.id), over: none.over, more: none.more, kept: none.kept },
+          cut: taps.filter(t => t.over > 1 || t.more).length, moved: taps.filter(t => !t.kept).length, taps: taps.length, kinds: new Set(taps.map(t => t.given.id)).size, said: said === 'New pearl: ' + last };
+      } finally { pearlCache = was.cache; pearlCurrent = was.current; pearlPicked = was.picked; render(); }
+    });
+    const at = `${vw}x${vh}`;
+    ok(`${at}: a pearl of four steps is whole on its card, with no Show all`, w.whole.steps === 4 && w.whole.over <= 0 && !w.whole.more && w.whole.scale >= 0.84, JSON.stringify(w.whole));
+    ok(`${at}: of a library half too long for it, every one given fits and stays, and is the one announced`, w.taps === 20 && w.cut === 0 && w.moved === 0 && w.kinds > 2 && w.said, JSON.stringify(w));
+    ok(`${at}: where none fits one is given all the same, with Show all, and stays`, w.none.long && w.none.over > 4 && w.none.more && w.none.kept, JSON.stringify(w.none));
+  }
   await page.keyboard.press('Shift');
   await page.setViewportSize({ width: 1100, height: 1100 });
 

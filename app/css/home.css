@@ -797,13 +797,16 @@ body.on-home .nav-sub{display:block;overflow:hidden;text-overflow:ellipsis}
 #homePage0 .pearl-card .pearl-step .pearl-role{line-height:1.4;margin-bottom:4px}
 #homePage0 .pearl-actions{gap:8px;padding-top:12px;margin-top:12px}
 #homePage0 .pearl-actions button{min-height:44px}
-@media(min-width:700px) and (max-height:1100px) and (orientation:portrait){
+/* A long pearl in a short window, either way up: the landscape height is the one the question beside it is packed closer at. */
+@media(min-width:700px) and (max-height:1100px) and (orientation:portrait),(min-width:700px) and (max-height:800px) and (orientation:landscape){
  #app[data-screen="home"] #homePage0 .pearl-dense .pearl-concept{margin:0 0 6px}
  #app[data-screen="home"] #homePage0 .pearl-dense .pearl-steps{gap:2px}
  #app[data-screen="home"] #homePage0 .pearl-dense .pearl-step{gap:6px;padding:2px 6px}
  #homePage0 .pearl-card.pearl-dense .pearl-step .pearl-txt,
  #homePage0 .pearl-card.pearl-dense .pearl-body{line-height:1.35}
  #homePage0 .pearl-card.pearl-dense .pearl-actions{padding-top:6px;margin-top:6px}
+}
+@media(min-width:700px) and (max-height:1100px) and (orientation:portrait){
  #homePage0 .hello{padding:10px 14px}
 }
 
