@@ -11,7 +11,7 @@
  *   - a well-formed record restores to the state the app keeps, with each default where a field is absent;
  *   - a restore refuses, with an Error and before anything is returned, a record holding: a day that is not on the
  *     calendar, more correct than answered (per day, per chapter, per practice), a negative or non-numeric count, a
- *     card whose due or last day is missing or is not a day, a resume index past its deck, a map that is a list, a string field that is
+ *     card whose due day is missing or is not a day, or whose last day is present and is not a day, a resume index past its deck, a map that is a list, a string field that is
  *     not a string, a missed list with a non-string, an exam entry the app never wrote, and a flag list that is not
  *     a list of question ids;
  *   - an absent flag list leaves the flags alone, and a list, even an empty one, replaces them;
@@ -97,7 +97,7 @@ head('a record the app never wrote is refused, whole, before anything is taken')
     }),
     bad('a card due on a day that is not a day', r => { r.srs.q1.due = '2026-13-01'; }),
     bad('a card with no due day', r => { r.srs.q1.due = null; }),
-    bad('a card with no last review day', r => { delete r.srs.q1.last; }),
+    bad('a card whose last review day is not a day', r => { r.srs.q1.last = '2026-02-30'; }),
     bad('a resume index past its deck', r => { r.resume.review.i = 2; }),
     bad('a resume deck holding a number', r => { r.resume.review.ids = ['q1', 7]; }),
     bad('a map that is a list', r => { r.srs = [r.srs.q1]; }),
@@ -113,6 +113,9 @@ head('a record the app never wrote is refused, whole, before anything is taken')
   ok('each of ' + cases.length + ' bad records is refused with an Error', let_in.length === 0, let_in.map(([l]) => l).join('; ') || 'all refused');
   ok('and says which kind of thing was wrong', cases.every(([, r]) => /^Invalid (statistics|missed list|exam history|flagged list)\.$/.test(r.refused || '')),
      [...new Set(cases.map(([, r]) => r.refused))].join(' | '));
+  const noLast = copy(GOOD); delete noLast.srs.q1.last;
+  const kept = restore(noLast);
+  ok('a card with a due day and no last review day is kept', !kept.refused && kept.state && kept.state.srs.q1 && kept.state.srs.q1.due === '2026-03-10' && kept.state.srs.q1.last == null, kept.refused || show(kept.state && kept.state.srs.q1));
 }
 
 head('the flags: absent says nothing; a list replaces them');
