@@ -1,6 +1,6 @@
 # Reviews and audits, archived
 
-Finished reviews, audits and branch snapshots, oldest first. Each is a record of the commit it names, not a maintained claim; the open review is [REVIEW-2026-12-14.md](REVIEW-2026-12-14.md), and items live in [ROADMAP-NOTES.md](ROADMAP-NOTES.md).
+Finished reviews, audits and branch snapshots, oldest first. Each is a record of the commit it names, not a maintained claim; the open review is [REVIEW-2026-12-14.md](REVIEW-2026-12-14.md), and items live in [ROADMAP-NOTES.md](ROADMAP-NOTES.md). The 26 December 2026 physiology source check is [REVIEW-2026-12-26-physiology.md](REVIEW-2026-12-26-physiology.md).
 
 ## Review fixes, updated to master
 
