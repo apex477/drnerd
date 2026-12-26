@@ -10,8 +10,11 @@ The regression in `tests/verify-apexctx-pure.js` uses the application's actual
 index and search code over an invented bank. Strong bank matches suppress a
 weaker matching note in mixed search. Grounded context and tool results must
 still return that note, with its reference identifier and without bank answer
-material. Both assertions failed before the fix. Browser grounding and boundary
-suites additionally inspect provider requests with mocked responses.
+material. Both assertions failed before the fix. A second check keeps the notes
+fixed and changes only bank commentary: grounded ranking of those notes, and
+the follow-up tool's winner, must stay the same. That check failed while
+notes-only search still scored against mixed-bank statistics. Browser grounding
+and boundary suites additionally inspect provider requests with mocked responses.
 
 These checks establish what evidence Apex receives. They do not establish that
 every model answer follows its instructions or is clinically correct.

@@ -115,11 +115,11 @@ The shell functions with the most distinct callers. A screen moved to `src/app/`
 | `buildStudy` | 1 | 0 | 0 | none |
 | `buildLab` | 2 | 3 | 0 | `LAB` |
 | `buildMemory` | 1 | 3 | 1 | none |
-| `buildNoteSearch` | 1 | 6 | 1 | none |
 | `buildRefs` | 1 | 4 | 1 | none |
 | `buildSearch` | 1 | 5 | 1 | none |
 | `buildSessions` | 1 | 1 | 1 | none |
 | `buildQuiz` | 2 | 6 | 1 | none |
+| `buildNoteSearch` | 1 | 6 | 2 | none |
 
 What each screen owns:
 
@@ -134,11 +134,11 @@ What each screen owns:
 - `buildStudy`: `buildStudy`
 - `buildLab`: `buildLab` `physioIsPlaying`
 - `buildMemory`: `buildMemory`
-- `buildNoteSearch`: `buildNoteSearch`
 - `buildRefs`: `buildRefs`
 - `buildSearch`: `buildSearch`
 - `buildSessions`: `buildSessions`
 - `buildQuiz`: `buildQuiz` `fmtInterval`
+- `buildNoteSearch`: `buildNoteSearch`
 
 ### 5. Last: the state itself
 
@@ -751,7 +751,7 @@ Each `src:` or `app:` slot in the script, in order: the names it gives the scrip
 - **`REF_SEED_KEY`** const, value
 - *slot:* `src/core/refseed.js`
 - **`refHash(s)`** — *a call into RefSeed.hash* · modules `RefSeed.hash`
-- **`REF_SEED_ENV`** const, table · calls `invalidateIndex` `saveJSON` · constants `REF_KEY` `REF_SEED_KEY`
+- **`REF_SEED_ENV`** const, table · calls `invalidateIndex` `saveJSON` · constants `REF_KEY` `REF_SEED_KEY` · through its calls: writes
 - **`refSeedApply(cur,seed)`** — *a call into RefSeed.sync* · modules `RefSeed.sync` · constants `REF_SEED_ENV`
 - *slot:* `src/core/ranker.js`
 - **`IDX`** let, value

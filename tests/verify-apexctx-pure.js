@@ -20,7 +20,8 @@
  *   - the performance tool says how they answer and whether they are on track; the plan tool builds the session the page
  *     builds and queues it to open after the reply; a quiz can be asked of the flagged questions;
  *   - while a mock block is open every tool refuses, the bank door included, and nothing queued opens: a reply that was on its
- *     way when the block was opened cannot carry into it.
+ *     way when the block was opened cannot carry into it;
+ *   - grounded ranking of the same notes stays the same when only bank commentary changes.
  */
 'use strict';
 const vm = require('vm');
@@ -253,6 +254,38 @@ head('grounded retrieval ranks notes before bank results can crowd them out');
   ok('grounded search tool retains the note and cites only the material it returns',
     result.cite?.length === 1 && result.cite[0].kind === 'r' && result.cite[0].id === 'note-alpha' &&
     result.result.includes('Alpha is the topic') && !result.result.includes('BANK-ONLY-ANSWER-SENTINEL'));
+}
+
+head('grounded ranking is independent of bank commentary');
+{
+  /* The earlier check asks whether a strong bank match can crowd a note out.
+     This one asks whether bank commentary can change which notes survive
+     against each other. The notes stay the same; only the commentary changes. */
+  const w = world({ grounded: true });
+  w.REF.push({ id: 'a', title: 'Alpha', body: 'alpha' },
+             { id: 'b', title: 'Beta', body: 'beta' });
+  const query = 'alpha beta';
+  const seen = [];
+  for (const ex of ['alpha', 'beta']) {
+    w.ALL_Q = w.POOL = Array.from({ length: 60 }, (_, i) =>
+      ({ ...q, id: 'bank-' + i, s: 'synthetic', o: [{ t: 'test' }], ci: 0, ex }));
+    w.invalidateIndex();
+    w.search('synthetic');
+    const ids = w.groundedContext(query, null).hits.map(h => h.id);
+    const tool = w.runTool('search_question_bank', { query, limit: 1 });
+    seen.push({ ex, ids: ids.join(), winner: tool.cite && tool.cite[0] && tool.cite[0].id });
+    ok('both equally matching notes survive with ' + ex + ' commentary', ids.join() === 'a,b', ids.join());
+    ok('the follow-up tool keeps the same winner with ' + ex + ' commentary', tool.cite && tool.cite[0] && tool.cite[0].id === 'a',
+       tool.cite && tool.cite[0] && tool.cite[0].id);
+  }
+  ok('changing bank commentary does not change the grounded ranking',
+    seen[0].ids === seen[1].ids && seen[0].winner === seen[1].winner, JSON.stringify(seen));
+  w.REF.splice(0, 1);
+  w.invalidateIndex();
+  /* groundedContext drops a hit whose note is gone, so a stale notes index
+     would still look empty there. Search itself is what the index returns. */
+  const left = w.search('alpha', { kind: 'r', limit: 6 }).map(h => h.meta.id).join();
+  ok('a deleted note leaves the reference index', left === '', left);
 }
 
 head('grounded searches in one reply share one budget');
