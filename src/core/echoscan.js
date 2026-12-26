@@ -40,10 +40,11 @@ const CB = 80, CS = 96;                                                 // colou
 const RANGE = 62;                                                       // decibels from black to white
 
 /* How loudly each tissue answers, in dB below the loudest, and how coarse its speckle is. */
-const LOUD = new Float32Array(16), GRAIN = new Float32Array(16), WET = new Uint8Array(16);
-[[K.VOID, -70, 0], [K.CHEST, -19, 0.55], [K.LUNG, -29, 1.2], [K.BLOOD, -58, 0.7], [K.MUSCLE, -23, 0.95], [K.VALVE, -9, 0.95], [K.PERI, -3, 0.95],
+const LOUD = new Float32Array(16), GRAIN = new Float32Array(16), WET = new Uint8Array(16), FLOW = new Uint8Array(16);
+[[K.VOID, -70, 0], [K.CHEST, -19, 0.55], [K.LUNG, -29, 1.2], [K.BLOOD, -58, 0.7], [K.MUSCLE, -23, 0.95], [K.VALVE, -5, 0.95], [K.PERI, -3, 0.95],
   [K.CALC, 1, 0.95], [K.FLUID, -62, 0.7], [K.LIVER, -24, 0.95], [K.SMOKE, -58, 0.8], [K.FAT, -20, 0.95], [K.CHORD, -31, 0.95]].forEach(t => { LOUD[t[0]] = t[1]; GRAIN[t[0]] = t[2]; });
 [K.VOID, K.BLOOD, K.FLUID, K.SMOKE].forEach(k => { WET[k] = 1; });
+[K.BLOOD, K.SMOKE].forEach(k => { FLOW[k] = 1; });     // colour is intracardiac blood; fluid and the far field stay grey
 
 /* The speckle: the size of a sum of two random waves, smoothed over about a beam's width across and a pulse's length
    along, in dB about its mean. */
@@ -133,7 +134,7 @@ function scanner(w, h) {
           const id = part[q];
           e += N[(u + 40 + du[id] & 255) * NY + (v + 60 - dv[id] & 511)] * (k === K.MUSCLE ? rough : GRAIN[k]);
           if (k === K.CHEST) e += 5 * Math.sin(v * 0.46) + 3 * Math.sin(v * 0.19 + u * 0.02); else if (k === K.LUNG) e -= v / NS * D * 0.55;
-          if (v > 6 && v < NS - 6 && (was || was2)) e += (was ? 13 : 10.4) * facing(u, q);
+          if (v > 6 && v < NS - 6 && (was || was2)) e += (was ? 21 : 16.5) * facing(u, q) + (k === K.VALVE ? 6.5 * facing(u, q) : 0);
           if (k === K.CALC && shade < 20) shade += 1.7;
         }
         was2 = was; was = is;
@@ -154,7 +155,7 @@ function scanner(w, h) {
     for (let i = Math.max(0, Math.floor((ulo / HALF + 1) / 2 * CB - 0.5)), iEnd = Math.min(CB - 1, Math.ceil((uhi / HALF + 1) / 2 * CB)); i <= iEnd; i++) {
       const th = ((i + 0.5) / CB * 2 - 1) * HALF, sx = Math.sin(th), sy = Math.cos(th), beam = Math.min(NB - 1, Math.round((i + 0.5) / CB * (NB - 1))) * NS;
       for (let j = Math.max(0, Math.floor(vlo / D * CS - 0.5)), jEnd = Math.min(CS - 1, Math.ceil(vhi / D * CS)); j <= jEnd; j++) {
-        if (!WET[kind[beam + Math.min(NS - 1, Math.round((j + 0.5) / CS * (NS - 1)))]]) continue;
+        if (!FLOW[kind[beam + Math.min(NS - 1, Math.round((j + 0.5) / CS * (NS - 1)))]]) continue;
         const r = (j + 0.5) / CS * D, x = sx * r, y = sy * r; let best = 1e9, bi = 0, bk = 0;
         for (let q = 0; q < n - 1; q++) { const ex = L[q + 1][0] - L[q][0], ey = L[q + 1][1] - L[q][1], k = clamp(((x - L[q][0]) * ex + (y - L[q][1]) * ey) / (ex * ex + ey * ey || 1), 0, 1), d = Math.hypot(x - L[q][0] - ex * k, y - L[q][1] - ey * k) / mix(W[q], W[q + 1], k); if (d < best) { best = d; bi = q; bk = k; } }
         let s = 0, soft = 0, rough = 0;
@@ -187,8 +188,11 @@ function scanner(w, h) {
     for (let p = 0; p < n; p++) {
       const q = ix[p], x = ax[p], y = ay[p], g0 = seen[q], g1 = seen[q + NS], a = g0 + (seen[q + 1] - g0) * y, g = a + (g1 + (seen[q + NS + 1] - g1) * y - a) * x;
       if (tint) {
+        const pix = at[p], xx = pix % w, yy = (pix / w) | 0, Xcm = (xx + 0.5 - geom.ox) / geom.px, Ycm = (yy + 0.5 - geom.oy) / geom.px, rr = Math.sqrt(Xcm * Xcm + Ycm * Ycm);
+        const uu = Math.max(0, Math.min(NB - 1, Math.round(beamOf(Math.atan2(Xcm, Ycm))))), vv = Math.max(0, Math.min(NS - 1, Math.round(rr / geom.depth * (NS - 1))));
         const c = cx[p], sum = ca[c] + ca[c + 1] + ca[c + CS] + ca[c + CS + 1];
-        if (sum > 0.02 && g < 0.66) {
+        /* Colour stays in the blood, and a margin inside the sector, so a stream that reaches the far wall does not paint the rim. */
+        if (FLOW[kind[uu * NS + vv]] && rr < geom.depth - 0.55 && sum > 0.02 && g < 0.66) {
           const X = bx[p], Y = by[p], w0 = (1 - X) * (1 - Y), w1 = (1 - X) * Y, w2 = X * (1 - Y), w3 = X * Y;
           const A = (ca[c] * w0 + ca[c + 1] * w1 + ca[c + CS] * w2 + ca[c + CS + 1] * w3) * (g > 0.5 ? (0.66 - g) / 0.16 : 1), G = g * g * (1.62 - 0.62 * g) * 243 * (1 - A), k = A / Math.max(1e-3, ca[c] * w0 + ca[c + 1] * w1 + ca[c + CS] * w2 + ca[c + CS + 1] * w3);
           out[at[p]] = (255 << 24 | (cb[c] * w0 + cb[c + 1] * w1 + cb[c + CS] * w2 + cb[c + CS + 1] * w3) * k + G << 16 | (cg[c] * w0 + cg[c + 1] * w1 + cg[c + CS] * w2 + cg[c + CS + 1] * w3) * k + G << 8 | (cr[c] * w0 + cr[c + 1] * w1 + cr[c + CS] * w2 + cr[c + CS + 1] * w3) * k + G) >>> 0;

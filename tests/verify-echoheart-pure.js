@@ -22,7 +22,8 @@
  *   - each line of "What to look for" has one sign, in a view its diagnosis names, at a mark that is inside the picture;
  *   - on the scan itself: fluid lies thick round the heart in tamponade and in no other; calcium casts a shadow; a leak is past the
  *     Doppler limit inside the atrium and a normal heart has none; filling runs toward the probe and ejection away; a wall
- *     stands between the pulmonary artery and the left atrium;
+ *     stands between the pulmonary artery and the left atrium; walls and valves are brighter than the cavities they bound;
+ *     and four-chamber colour in early filling stays a margin inside the sector edge;
  *   - the same moment is the same picture each time, and one half swept is empty past the beam.
  * What it does not hold: that a cardiologist would take the picture for a patient's. That was judged by eye, on stills.
  */
@@ -190,6 +191,20 @@ head('on the scan');
   ok('toward is red and away is blue, as the colour bar says', red > blue + 80 && b2 > r2 + 80, `${Math.round(red)}/${Math.round(blue)} and ${Math.round(r2)}/${Math.round(b2)}`);
   const walls = HEARTS.map(id => { const s = scan(id, 'psax-av', 0.3), pa = s.pose.labels.find(l => l[0] === 'PA'), la = s.pose.labels.find(l => l[0] === 'LA'); let n = 0; for (let k = 0; k <= 1; k += 0.005) { const t = s.at(pa[1] + (la[1] - pa[1]) * k, pa[2] + (la[2] - pa[2]) * k); if (t !== K.BLOOD && t !== K.SMOKE) n++; } return [id, n]; });
   ok('a wall stands between the pulmonary artery and the left atrium in every heart', walls.every(w => w[1] > 5), walls.map(w => w.join(' ')).join(', '));
+  const meanOf = (view, t, tissue) => { const s = scan('normal', view, t), g = s.g; let n = 0, sum = 0;
+    for (let y = 0; y < 352; y += 2) for (let x = 0; x < 480; x += 2) { const X = (x + 0.5 - g.ox) / g.px, Y = (y + 0.5 - g.oy) / g.px; if (s.at(X, Y) !== tissue) continue; n++; sum += px[y * 480 + x] & 255; }
+    return n ? sum / n : 0; };
+  const wallLit = meanOf('plax', 0.22, K.MUSCLE), valveLit = meanOf('plax', 0.40, K.VALVE), cavityLit = meanOf('plax', 0.22, K.BLOOD);
+  const borderLit = (() => { const s = scan('normal', 'plax', 0.22), g = s.g; let n = 0, sum = 0;
+    for (let y = 1; y < 351; y++) for (let x = 1; x < 479; x++) { const X = (x + 0.5 - g.ox) / g.px, Y = (y + 0.5 - g.oy) / g.px; if (s.at(X, Y) !== K.MUSCLE) continue;
+      if (![[0.08, 0], [-0.08, 0], [0, 0.08], [0, -0.08]].some(([dx, dy]) => s.at(X + dx, Y + dy) === K.BLOOD)) continue; n++; sum += px[y * 480 + x] & 255; }
+    return n ? sum / n : 0; })();
+  ok('a chamber wall and a valve are brighter than the cavity beside them, so the picture reads as walls and leaflets', wallLit > cavityLit + 40 && valveLit > wallLit + 20 && cavityLit < 20 && borderLit > 100, `wall ${wallLit.toFixed(0)}, border ${borderLit.toFixed(0)}, valve ${valveLit.toFixed(0)}, cavity ${cavityLit.toFixed(0)}`);
+  const rim = (t => { const s = scan('normal', 'a4c', t, { colour: true }), g = s.g, D = s.pose.depth; let n = 0, far = 0, maxR = 0;
+    for (let y = 0; y < 352; y++) for (let x = 0; x < 480; x++) { const v = px[y * 480 + x] >>> 0, r = v & 255, gg = (v >>> 8) & 255, b = (v >>> 16) & 255; if (!(r > gg + 25 && r > b + 25) && !(b > r + 25 && b > gg + 15)) continue;
+      const X = (x + 0.5 - g.ox) / g.px, Y = (y + 0.5 - g.oy) / g.px, d = Math.hypot(X, Y); n++; if (d > maxR) maxR = d; if (d > D - 0.5) far++; }
+    return { n, far, maxR, D }; })(0.76);
+  ok('four-chamber colour in early filling stays a margin inside the sector edge', rim.n > 200 && rim.far === 0 && rim.maxR < rim.D - 1.2, `${rim.n} colour pixels, farthest ${rim.maxR.toFixed(2)} of ${rim.D}, ${rim.far} on the rim`);
   scan('normal', 'plax', 0.5); const one = Buffer.from(px.buffer.slice(0)); scan('hcm', 'a4c', 0.3); scan('normal', 'plax', 0.5);
   ok('the same moment is the same picture, whatever was scanned between, and another frame has its own grain', one.equals(Buffer.from(px.buffer)) && (scan('normal', 'plax', 0.5, { frame: 7 }), !one.equals(Buffer.from(px.buffer))));
   const half = scan('normal', 'plax', 0.5, { reveal: 0.5 }), left = grey(-4, -1.5, 5, 9, half.g), right = grey(1.5, 4, 5, 9, half.g); scan('normal', 'plax', 0.5); const whole = grey(1.5, 4, 5, 9, half.g);

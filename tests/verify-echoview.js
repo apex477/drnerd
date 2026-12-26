@@ -21,7 +21,9 @@
  *   - the visual guide opens in 2D even if the reference tab was in Doppler;
  *   - with Reduce Motion on it starts still, whole, and a new diagnosis is there at once; Play still plays it;
  *   - on an iPad either way up and on a phone it fits, stays in sight while its signs are read, every control is at
- *     least 44 px, and the Apex button covers no Echo control.
+ *     least 44 px, and the Apex button covers no Echo control;
+ *   - at 1180×820 the mode, speed and stop keys are on the first screen, and Getting this view's values have room to read;
+ *   - in a short landscape window the live picture keeps a usable width.
  * Pixels are read from the canvas itself, not from a photograph of the page, so nothing over it can stand in for it.
  */
 'use strict';
@@ -272,6 +274,20 @@ const HELPERS = () => {
        focus a tap moves, and on a busy machine it had not begun to when two readings alike were taken for its end (WebKit in CI, 25
        December 2026): it goes at once instead. And what a tap draws rises into its place, which is waited for. */
     await page.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; });
+    for (const [name, w, h] of [['an iPad on its side at 1180×820', 1180, 820], ['an iPad upright', 834, 1194]]) {
+      await resized(page, w, h); await page.evaluate(() => { document.getElementById('app').scrollTop = 0; }); await quiet(page); await atRest(page, { grace: 0 });
+      const fold = await page.evaluate(() => {
+        const keys = [...document.querySelectorAll('[data-echo-do="mode"], [data-echo-do="speed"], [data-echo-do="stop"]')];
+        const hidden = keys.filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.bottom > innerHeight + 0.5 || r.top < 0); }).map(el => (el.getAttribute('aria-label') || el.textContent).trim());
+        return { n: keys.length, hidden };
+      });
+      ok(`${name}: the mode, speed, End-diastole and End-systole keys are on the first screen`, fold.n >= 8 && fold.hidden.length === 0, J(fold));
+      const got = await page.evaluate(() => { document.querySelector('.echo-get').scrollIntoView({ block: 'center' }); return [...document.querySelectorAll('.echo-view dd')].map(el => Math.round(el.getBoundingClientRect().width)); });
+      ok(`${name}: Getting this view's values have room to read`, got.length >= 5 && Math.min.apply(null, got) >= 140, J(got));
+    }
+    await resized(page, 1180, 500); await page.evaluate(() => { document.getElementById('app').scrollTop = 0; }); await quiet(page); await atRest(page, { grace: 0 });
+    const short = await page.evaluate(() => { const r = document.querySelector('.echo-screen').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
+    ok('a short landscape window keeps a usable live picture', short.w >= 200 && short.h >= 140, J(short));
     for (const [name, w, h] of [['an iPad upright', 834, 1194], ['an iPad on its side', 1194, 834], ['a small iPad on its side', 1024, 768], ['a phone', 390, 844]]) {
       await resized(page, w, h); await page.evaluate(() => { document.querySelector('[data-echo-disease="as"]').click(); }); await quiet(page); await atRest(page, { grace: 0 });
       const at = await page.evaluate(async () => {
