@@ -9,7 +9,8 @@
  * This suite holds its rules one at a time on a small library: the index it builds, and the same index built a slice at
  * a time; BM25's rarer word counting for more; the fellow's notes boosted over long commentaries; a kind, an exclusion
  * and a limit honoured; the weak tail cut; a stub standing for the words it begins, and a short or known word never one;
- * the query's words in order credited. And that the page keeps each old name as one line into the module.
+ * the query's words in order credited. Notes-only find ranks a notes-only index, so bank commentary cannot
+ * change which notes survive. And that the page keeps each old name as one line into the module.
  */
 'use strict';
 const fs = require('fs');
@@ -179,6 +180,20 @@ head('the page\'s index over INDEX_ENV (E1 part 7n): build, warm, invalidate and
   R.invalidate(b.env);
   ok('invalidate: the index, its vocabulary, the job and the pearl\'s cache all thrown away', b.env.IDX === null && b.env.VOCAB === null && b.env.IDXJOB === null && b.env.pearlCache === null,
      JSON.stringify([b.env.IDX, b.env.VOCAB, b.env.IDXJOB, b.env.pearlCache]));
+  /* Grounded Apex asks find() for notes alone. Bank documents must not enter
+     that ranking's document frequencies, average length or prefix vocabulary. */
+  const notes = [{ id: 'a', title: 'Alpha', tags: '', body: 'alpha' }, { id: 'b', title: 'Beta', tags: '', body: 'beta' }];
+  const bankOf = ex => Array.from({ length: 60 }, (_, i) => Q('bank-' + i, 'synthetic', ex));
+  const ranked = [];
+  for (const ex of ['alpha', 'beta']) {
+    const env = { IDX: null, VOCAB: null, IDXJOB: null, IDXWARM: null, pearlCache: null, INDEX_SLICE_MS: 8,
+      indexJob: () => R.job(bankOf(ex), notes),
+      indexStep: (j, u) => R.indexStep(j, u, env), buildIndex: () => R.build(env),
+      indexYield: () => {}, stubTerms: t => R.stubTerms(env.IDX, () => env.VOCAB || (env.VOCAB = Object.keys(env.IDX.df).sort()), t) };
+    const hits = R.find(('alpha beta ').repeat(3), { kind: 'r', limit: 6 }, env);
+    ranked.push(hits.map(h => h.meta.id).join());
+  }
+  ok('notes-only find ranks the same notes whichever commentary the bank holds', ranked[0] === 'a,b' && ranked[1] === 'a,b', ranked.join(' / '));
   const c = mk();
   R.warm(c.env); R.warm(c.env);
   ok('warm: one job made and marked, one slice queued, however many ask', c.env.IDXJOB && c.env.IDXWARM === c.env.IDXJOB && c.queue.length === 1 && c.calls.filter(x => x === 'job').length === 1, JSON.stringify(c.calls));

@@ -23,7 +23,9 @@
      build(env)                          the job found (or a new one) finished at once; the index
      warm(env)                           the index built a slice of INDEX_SLICE_MS at a time, yielding between slices
      invalidate(env)                     the index, its vocabulary, the job and the pearl's cache thrown away
-     find(query, opts, env)              search() over the page's index, built first if there is none
+     find(query, opts, env)              search() over the page's index, built first if there is none;
+                                         kind 'r' ranks a notes-only index, so bank documents cannot
+                                         change grounded scores, prefixes or the weak-tail cut
 
    No DOM, no storage: the pure part reads only the clock it is handed, the page's index the browser's performance.now(). ES2015; Safari 13.4 is the floor (README).
    tests/verify-ranker-pure.js holds the ranking rules; tests/verify-phrase-pure.js and verify-indexwarm-pure.js run
@@ -212,9 +214,33 @@ function warm(env){
   };
   env.indexYield(slice);
 }
+/* Grounded retrieval asks for kind 'r'. Filtering the mixed index after scoring
+   still lets bank documents set IDF, average length, pair rarity and prefixes,
+   so changing commentary can change which notes survive. The notes-only index
+   is built from the same job's refs and thrown away with the mixed one. */
+const referenceIndexes=new WeakMap();
+function referenceIndex(env){
+  let entry=referenceIndexes.get(env);
+  if(!entry){
+    const refs=((env.indexJob&&env.indexJob())||{}).refs||[];
+    const idx=step(job([],refs),0,()=>0);
+    entry={idx,vocab:null};
+    referenceIndexes.set(env,entry);
+  }
+  return entry;
+}
 function invalidate(env){
+  referenceIndexes.delete(env);
   env.pearlCache=null; env.IDX=null; env.VOCAB=null; env.IDXJOB=null; }
-function find(query,opts,env){ if(!env.IDX) env.buildIndex(); return search(env.IDX,query,opts,env.stubTerms); }
+function find(query,opts,env){
+  if(opts&&opts.kind==='r'){
+    const entry=referenceIndex(env);
+    const vocab=()=>entry.vocab||(entry.vocab=Object.keys(entry.idx.df).sort());
+    return search(entry.idx,query,opts,t=>stubTerms(entry.idx,vocab,t));
+  }
+  if(!env.IDX) env.buildIndex();
+  return search(env.IDX,query,opts,env.stubTerms);
+}
 
 root.Ranker = { job, add, step, stubTerms, search, PREFIX_MIN, indexStep, build, warm, invalidate, find };
 

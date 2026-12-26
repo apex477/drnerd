@@ -67,7 +67,8 @@ function sections(body){
 function parse(raw,filename){
   try{
     const j=JSON.parse(raw);
-    if(Array.isArray(j)) return j.map(x=>({title:x.title||'Untitled',body:x.body||'',tags:x.tags||''}));
+    if(Array.isArray(j)) return j.map(x=>({title:x.title||'Untitled',body:x.body||'',tags:x.tags||'',
+      source:typeof x.source==='string'?x.source:''}));
   }catch(_){}
   const {body,meta}=frontmatter(raw);
   const fmTitle=(meta&&meta.title)||'';
