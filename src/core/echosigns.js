@@ -145,11 +145,11 @@ function read(id, name, E) {
 const LVOT = 2.2;                                        // cm: at 2.0 the continuity area of this stenosis cannot give a dimensionless index under 0.25, and the LVOT VTI sits above 22 cm
 function measure(id, E) {
   const c = H.CASES[id]; if (!c || id === 'normal') return null;
-  const b = H.beat(id), dt = 0.8 / 64, sum = f => { let x = 0; for (let i = 0; i < 64; i++) x += f(i) * dt; return x; }, top = n => b.ch[n].hi, to = (x, p) => +x.toFixed(p);
+  const b = H.beat(id), dt = (b.beatSec || 0.8) / 64, sum = f => { let x = 0; for (let i = 0; i < 64; i++) x += f(i) * dt; return x; }, top = n => b.ch[n].hi, to = (x, p) => +x.toFixed(p);
   const ero = c.engine.valves && c.engine.valves.mitral && c.engine.valves.mitral[1] || 0, back = -b.ch.umv.lo, lost = ero ? ero * 100 * sum(i => Math.max(0, -b.ch.umv.a[i])) : 0;
   const volumes = { edv: Math.round(top('vlv')), esv: Math.round(b.ch.vlv.lo) }, vein = { ivcD: c.ivc ? c.ivc[0] : H.SHAPE.ivc[0], ivcCollapse: Math.round((c.ivc ? c.ivc[1] : H.SHAPE.ivc[1]) * 100) };
   const tract = { lvotD: LVOT, lvotVti: to((top('vlv') - b.ch.vlv.lo - lost) / E.csa(LVOT), 1) }, tr = { trVmax: to(top('utr'), 1) };
-  if (id === 'as') return Object.assign(tract, { avVti: to(100 * sum(i => b.ch.uav.a[i]), 0), avVmax: to(top('uav'), 1), hr: 75 }, volumes);
+  if (id === 'as') return Object.assign(tract, { avVti: to(100 * sum(i => b.ch.uav.a[i]), 0), avVmax: to(top('uav'), 1), hr: b.hr || 75 }, volumes);
   if (id === 'mr') return Object.assign({ pisaR: to(Math.sqrt(ero * back * 100 / (2 * Math.PI * 62)), 2), alias: 62, regVmax: Math.round(back * 100), regVti: Math.round(lost / ero) }, volumes);
   if (id === 'ms') return Object.assign({ pht: read(id, 'stenosis', E).ms }, tr, vein);
   if (id === 'rv-strain') return Object.assign(tr, vein, volumes);
