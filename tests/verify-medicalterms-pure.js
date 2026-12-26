@@ -13,10 +13,12 @@
  *     missing form;
  *   - STEMI is not NSTEMI, including non-STEMI and non-ST-elevation, and HFrEF is not HFpEF;
  *   - AS, MS, MR, PE and RA are not expanded;
- *   - a comparator keeps its number, so EF ≥ 40% and EF < 35% are different queries;
- *   - a negated word is marked, including don't, and an affirmative query is not;
+ *   - a comparator keeps its number, so EF ≥ 40% and EF < 35% are different queries, and an EF token is bound
+ *     only when EF or LVEF is the label immediately before that comparator;
+ *   - a negated word is marked, including don't, an affirmative query is not, and a cue does not cross a sentence;
+ *   - a clinical token is not completed by prefix, so FFR < 0.8 is not FFR < 0.85;
  *   - on the invented library, each of those queries ranks the matching note first and keeps the other form,
- *     and does not keep the sibling diagnosis;
+ *     and does not keep the sibling diagnosis, including when the library is only the acronym note and the full name;
  *   - the page loads the module once, after Terms, and the ranker asks it for tokens.
  */
 'use strict';
@@ -64,9 +66,16 @@ head('comparators and negation');
 {
   ok('EF ≥ 40% keeps the greater-or-equal threshold, with the percent', J(tokens('EF ≥ 40%')) === J(['~ge~40pct', '~ef~ge~40pct']), J(tokens('EF ≥ 40%')));
   ok('EF < 35% keeps the less-than threshold, and the two are not the same tokens', J(tokens('EF < 35%')) === J(['~lt~35pct', '~ef~lt~35pct']) && J(tokens('EF < 35%')) !== J(tokens('EF ≥ 40%')), J(tokens('EF < 35%')));
+  ok('EF 60%; LVESD < 35 mm keeps the LVESD threshold and does not bind it to EF',
+     J(tokens('EF 60%; LVESD < 35 mm')) === J(['~lt~35']) && J(tokens('EF < 35')) === J(['~lt~35', '~ef~lt~35']),
+     J(tokens('EF 60%; LVESD < 35 mm')) + ' / ' + J(tokens('EF < 35')));
   ok('do not give aspirin marks give and aspirin as negated', J(tokens('do not give aspirin')) === J(['~neg~give', '~neg~aspirin']), J(tokens('do not give aspirin')));
   ok('don\'t give aspirin marks the same words', J(tokens("don't give aspirin")) === J(['~neg~give', '~neg~aspirin']), J(tokens("don't give aspirin")));
   ok('do give aspirin marks nothing', J(tokens('do give aspirin')) === J([]), J(tokens('do give aspirin')));
+  ok('No pain. Give aspirin. marks pain and does not mark give or aspirin',
+     J(tokens('No pain. Give aspirin.')) === J(['~neg~pain']), J(tokens('No pain. Give aspirin.')));
+  ok('a decimal point does not clear negation before the word after it',
+     J(tokens('Do not use 0.85 mg aspirin')) === J(['~neg~use', '~neg~aspirin']), J(tokens('Do not use 0.85 mg aspirin')));
 }
 
 const refs = [
@@ -120,6 +129,40 @@ head('ranking on invented notes');
      first('do not give aspirin') === 'deny' && first('do give aspirin') === 'give', first('do not give aspirin') + ' / ' + first('do give aspirin'));
   ok('AS does not retrieve the aortic stenosis note', ids('AS').length === 0, ids('AS').join(',') || '(none)');
   ok('aortic stenosis still finds that note', first('aortic stenosis') === 'aortic', ids('aortic stenosis').join(','));
+}
+
+head('two notes, and a threshold the index does not hold');
+{
+  const pair = (a, b) => {
+    const built = R.step(R.job([], [a, b]), 0, () => 0);
+    const stub = t => R.stubTerms(built, () => Object.keys(built.df).sort(), t);
+    return q => R.search(built, q, { kind: 'r', limit: 8 }, stub);
+  };
+  const hf = pair(
+    { id: 'hfref', title: '', tags: '', body: 'HFrEF follow-up.' },
+    { id: 'fullhf', title: '', tags: '', body: 'Heart failure with reduced ejection fraction follow-up.' });
+  const hfIds = q => hf(q).map(h => h.meta.id);
+  ok('with only those two notes, HFrEF still returns the acronym note and the full-name note',
+     hfIds('HFrEF').includes('hfref') && hfIds('HFrEF').includes('fullhf'), hfIds('HFrEF').join(',') || '(none)');
+  ok('and the reduced full name still returns both',
+     hfIds('heart failure with reduced ejection fraction').includes('hfref') && hfIds('heart failure with reduced ejection fraction').includes('fullhf'),
+     hfIds('heart failure with reduced ejection fraction').join(',') || '(none)');
+  const tavr = pair(
+    { id: 'tavr', title: '', tags: '', body: 'TAVR follow-up.' },
+    { id: 'fulltavr', title: '', tags: '', body: 'Transcatheter aortic valve replacement follow-up.' });
+  const tavrIds = q => tavr(q).map(h => h.meta.id);
+  ok('with only those two notes, TAVR still returns the acronym note and the full-name note',
+     tavrIds('TAVR').includes('tavr') && tavrIds('TAVR').includes('fulltavr'), tavrIds('TAVR').join(',') || '(none)');
+  ok('and the TAVR full name still returns both',
+     tavrIds('transcatheter aortic valve replacement').includes('tavr') && tavrIds('transcatheter aortic valve replacement').includes('fulltavr'),
+     tavrIds('transcatheter aortic valve replacement').join(',') || '(none)');
+  const ffr = pair(
+    { id: 'lo', title: '', tags: '', body: 'FFR < 0.85.' },
+    { id: 'plain', title: '', tags: '', body: 'FFR.' });
+  const ffrScore = (q, id) => { const h = ffr(q).find(x => x.meta.id === id); return h ? h.score : 0; };
+  ok('FFR < 0.8 scores the 0.85 note below FFR < 0.85, because 0.8 is not completed to 0.85',
+     ffrScore('FFR < 0.8', 'lo') > 0 && ffrScore('FFR < 0.8', 'lo') < ffrScore('FFR < 0.85', 'lo'),
+     ffrScore('FFR < 0.8', 'lo').toFixed(2) + ' / ' + ffrScore('FFR < 0.85', 'lo').toFixed(2));
 }
 
 head('the page and the ranker');
