@@ -644,12 +644,13 @@ const restore = `(text) => new Promise((resolve, reject) => {
     const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;let blob=null;
     URL.createObjectURL=b=>{blob=b;return 'blob:stub';};HTMLAnchorElement.prototype.click=()=>{};
     let result;try{result=await exportMarkup();}finally{URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click;}
-    return {kept,lost,result,text:blob?await blob.text():null,toast:(document.getElementById('toast')||{}).textContent||''};
+    return {kept,lost,result,confirmable:!!pendingBackupSave,text:blob?await blob.text():null,toast:(document.getElementById('toast')||{}).textContent||''};
   });
   const partialEnv=partial.text?JSON.parse(partial.text):null;
   ok('the backup is still written',partial.result===true&&!!partialEnv,JSON.stringify(partial.toast));
   ok('with the ink and the image that is here, and without the one that is not',
      !!partialEnv&&!!partialEnv.ink['synthetic-ink']&&!!partialEnv.assets[partial.kept]&&!(partial.lost in partialEnv.assets));
+  ok('the rescue export cannot be mistaken for a complete backup',partial.confirmable===false&&/differs/.test(partial.toast));
   ok('and the user is told an image was left out',/without 1 image/.test(partial.toast),JSON.stringify(partial.toast));
 
   /* Export and Import both await Store.ready(). An indexedDB.open() that
@@ -853,12 +854,16 @@ const restore = `(text) => new Promise((resolve, reject) => {
     HTMLAnchorElement.prototype.click=function(){};
     RefAssets.backup=async()=>({assets:{},missing:[]});
     try{
+      // The missing-image case deliberately changed live ink without saving
+      // it. A complete file must agree with this device before confirmation.
+      saveJSON('accsap12.ink',INK);
+      const durable=await Store.flush();
       S.sinceBackup=150;S.lastBackup=123;S.screen='stats';save();
       const exported=await exportMarkup();
       const unchanged=S.sinceBackup===150&&S.lastBackup===123;
       S.sinceBackup+=7;
       if(typeof confirmBackupSaved==='function')confirmBackupSaved();
-      return {exported,unchanged,confirmed:S.sinceBackup===7&&S.lastBackup>123};
+      return {exported:exported&&durable,unchanged,confirmed:S.sinceBackup===7&&S.lastBackup>123};
     }finally{HTMLAnchorElement.prototype.click=click;RefAssets.backup=backup;}
   });
   ok('download requests retain the reminder and confirmation preserves later reviews',assurance.exported&&assurance.unchanged&&assurance.confirmed);

@@ -668,7 +668,7 @@ async function exportBackup(encrypted, trigger, doc, env){
     const screen=env.state().screen;
     if(screen==='stats'||screen==='home')env.render();
     if(interrupted)env.toast('Restore unconfirmed. This export may be incomplete. Keep your original backup.');
-    else if(stale||changed)env.toast('Exported progress differs from this session.'+(missing.length?' Images are also missing.':'')+
+    else if(stale||changed)env.toast('Exported progress differs from this session.'+(missing.length?' Exported without '+missing.length+' image'+(missing.length>1?'s':'')+'.':'')+
       ' Keep your original backup and retry after checking storage.');
     else if(!missing.length)env.toast('Download requested. After checking the saved file, confirm it in Progress → Your data.');
     else if(missing.length) env.toast('Backup exported without '+missing.length+' image'+(missing.length>1?'s':'')+' your notes cite: '+(missing.length>1?'they are':'it is')+' not on this device.');
