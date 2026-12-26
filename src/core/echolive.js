@@ -75,7 +75,7 @@ function channels(run, beats, n, beatSec) {
       umv: run.qmv[i] > 0 ? through(run.qmv[i], V.mitral[0], run.zmv[i]) : V.mitral[1] ? -across(run.plv[i], run.pla[i]) : 0,
       uav: run.qav[i] > 0 ? through(run.qav[i], V.aortic[0], run.zav[i]) : V.aortic[1] && run.zav[i] < 0.05 ? -across(run.pao[i], run.plv[i]) : 0,
       utr: across(run.prv[i], run.pra[i]),
-      upv: through(run.qpv[i], V.pulmonic[0], run.zpv[i]),
+      upv: run.qpv[i] > 0 ? through(run.qpv[i], V.pulmonic[0], run.zpv[i]) : V.pulmonic[1] && run.zpv[i] < 0.05 ? -across(run.ppa[i], run.prv[i]) : 0,
     };
     CHANNELS.forEach(name => {
       ch[name].a[i] = row[name];
