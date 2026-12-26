@@ -93,6 +93,8 @@ function reload(prev, opts) {
     await S.ready();
     S.set(KEY, { offline: true });
     await settle();
+    ok('a rescue export cannot certify data hidden behind an unavailable database',
+      await S.checkBackup({notes:{offline:true}})===null);
     ok('the write still lands in localStorage', web.ls.get(KEY) !== undefined);
     ok('and is stamped', JSON.parse(web.ls.get('accsap12.store.fellback') || '[]').indexOf(KEY) > -1);
     ok('get() reads it back within the session', JSON.stringify(S.get(KEY)) === '{"offline":true}',

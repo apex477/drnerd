@@ -1141,14 +1141,16 @@ function progressWritten(text,reviews){
   else captured=null;
 }
 function validBackup(token){
-  if(!token||!captured||captured.token!==token||logBlocked||conflicts.size||unsaved.size)return false;
+  if(!db||!token||!captured||captured.token!==token||logBlocked||conflicts.size||unsaved.size)return false;
   try{
     return device().getItem(BACKUP_TOKEN)===token&&device().getItem('accsap12.v2')===captured.progress&&
       device().getItem('accsap12.dailyq')===captured.daily;
   }catch(_){return false;}
 }
 async function checkBackup(copy){
-  if(conflicts.size||logBlocked||Object.keys(unread).length)return null;
+  // A window that fell back to localStorage cannot see a peer's IndexedDB
+  // writes. Its export is useful for rescue, never proof of a full backup.
+  if(!db||conflicts.size||logBlocked||Object.keys(unread).length)return null;
   captured=null;
   const token=newRev(), reviews=copy.stats&&copy.stats.sinceBackup||0;
   let progress,daily;
@@ -1167,8 +1169,8 @@ async function checkBackup(copy){
   const fallback=new Set(fellBack());
   for(const key of MANAGED){
     const name=key.slice('accsap12.'.length), empty=key===LOG?[]:{};
-    const read=db?await idbRead(db,key):{value:lsGet(key)};
-    if(read.failed || (db&&fallback.has(key)) || json(read.value||empty)!==json(copy[name]||empty))return null;
+    const read=await idbRead(db,key);
+    if(read.failed || fallback.has(key) || json(read.value||empty)!==json(copy[name]||empty))return null;
   }
   captured={token,progress,daily,reviews};
   return validBackup(token)?token:null;
