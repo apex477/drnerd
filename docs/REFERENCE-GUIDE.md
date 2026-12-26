@@ -66,7 +66,7 @@ hypotension. Diuresis is the mainstay; these ventricles are preload dependent.
 | Field | Why it matters |
 |---|---|
 | `title` | Prefixes every section, so a citation names the chapter. Without it a note is just "Recognition", which tells you nothing. |
-| `tags` | Fed straight into the search index. **Include synonyms and abbreviations both** — `ATTR, transthyretin` — because matching is literal. |
+| `tags` | Fed straight into the search index. **Include synonyms and abbreviations both** — `ATTR, transthyretin`. A short list of unambiguous cardiology names (STEMI, HFrEF, and the others in `src/core/medicalterms.js`) also matches the other form. Anything outside that list still matches only the words in the note. |
 | `source` | Travels into the prompt and comes back in the citation. This is what makes a grounded answer *checkable*. Include page numbers if you have them. |
 
 `citation:` and `ref:` also work if you prefer them to `source:`.

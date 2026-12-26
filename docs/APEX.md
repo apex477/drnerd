@@ -19,6 +19,14 @@ and boundary suites additionally inspect provider requests with mocked responses
 These checks establish what evidence Apex receives. They do not establish that
 every model answer follows its instructions or is clinically correct.
 
+Retrieval still tokenizes with `Terms.tok`, which drops numbers and "not" and
+keeps an abbreviation apart from its full name. `src/core/medicalterms.js` adds
+tokens beside that baseline. An unambiguous abbreviation and its full name share
+one token, and the query gains the form it lacks. STEMI stays distinct from
+NSTEMI, and HFrEF from HFpEF. AS, MS, MR, PE and RA are not expanded. A
+comparator keeps its number, and a negated word is marked. `tests/verify-medicalterms-pure.js`
+holds those rules on invented notes. Semantic embeddings are not part of this.
+
 ### Sources on each answer
 
 Expand **Sources supplied** under an answer to see which notes and related
