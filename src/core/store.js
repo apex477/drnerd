@@ -311,9 +311,10 @@ let usable = null;                  // null = unknown, false = fall back to loca
 /* Whether this session started from a whole copy of each managed key while it
    has no database: localStorage held the key at load, and nothing marked that
    copy as partial. Read before any application code can write. See WHOLE_KEY. */
-const wholeAtLoad = Object.create(null);
+const wholeAtLoad = Object.create(null), initialCopies=Object.create(null);
 {
   const stamped = fellBack(), whole = wholeCopies();
+  for (const key of KEYED_MAPS)initialCopies[key]=lsRaw(key+'.base');
   for (const key of MANAGED)
     wholeAtLoad[key] = lsGet(key) !== undefined && (stamped.indexOf(key) < 0 || whole.indexOf(key) > -1);
 }
@@ -434,6 +435,7 @@ const lastOf = a => (Array.isArray(a) && a.length ? a[a.length - 1] : undefined)
    whether the database still holds that snapshot, and then fold back only the rows the copy added (foldOffline()). Without
    it, or with another generation, the copy is kept and the page asks, as before. */
 const LOG_BASE = 'accsap12.log.base';
+let fallbackBase=lsRaw(LOG_BASE);
 /* THE FOLDS ALREADY APPLIED, in the database beside the log and written in the same transaction as the folded log: the
    ids of the last few offline copies folded back. A launch that folded a copy and was closed before it removed it from
    localStorage finds the copy's id here, and removes the copy instead of adding its rows a second time. */
@@ -465,6 +467,7 @@ function putLog(d, rows, cap, migrationClock, why, foldId) {
     tx.oncomplete = () => {
       clearTimeout(timer);
       if (!next) return resolve(false);
+      invalidateBackup(!!cap);
       logClock = next;
       logAnchor = committedLast; anchorKnown = true;
       if (plan) {
@@ -525,20 +528,27 @@ function putLog(d, rows, cap, migrationClock, why, foldId) {
    (verify-store-pure, "a stored key the session could not read"). */
 function idbRead(d, key) {
   return new Promise(resolve => {
-    let tx, r;
-    try { tx = d.transaction(STORE, 'readonly'); r = tx.objectStore(STORE).get(key); }
-    catch (_) { return resolve({ failed: true }); }
-    if (key === LOG) {
-      const stamp = tx.objectStore(STORE).get(LOG_CLOCK);
-      stamp.onerror = () => resolve({failed:true});
-      stamp.onsuccess = () => resolve({failed:false, value:r.result,
-        clock:stamp.result || {...initialClock,length:Array.isArray(r.result)?r.result.length:0}});
-    } else if (KEYED_MAPS.indexOf(key) > -1) {
-      const rev = tx.objectStore(STORE).get(REV + key);
-      rev.onerror = () => resolve({ failed: true });
-      rev.onsuccess = () => resolve({ failed: false, value: r.result, rev: rev.result || 0 });
-    } else r.onsuccess = () => resolve({ failed: false, value: r.result });
-    r.onerror = () => resolve({ failed: true });
+    let tx, timer, settled=false;
+    const done = result => {
+      if(settled)return;
+      settled=true; clearTimeout(timer); resolve(result);
+    };
+    const fail = () => done({failed:true});
+    try {
+      tx=d.transaction(STORE,'readonly');
+      const kv=tx.objectStore(STORE), r=kv.get(key);
+      const stamp=key===LOG?kv.get(LOG_CLOCK):KEYED_MAPS.includes(key)?kv.get(REV+key):null;
+      tx.onerror=tx.onabort=r.onerror=fail;
+      if(stamp)stamp.onerror=fail;
+      tx.oncomplete=()=>{
+        if(settled)return;
+        const result={failed:false,value:r.result};
+        if(key===LOG)result.clock=stamp.result||{...initialClock,length:Array.isArray(r.result)?r.result.length:0};
+        else if(stamp)result.rev=stamp.result||0;
+        done(result);
+      };
+      timer=setTimeout(()=>{fail();try{tx.abort();}catch(_){}},WRITE_TIMEOUT_MS);
+    }catch(_){fail();}
   });
 }
 function idbGet(d, key) {
@@ -586,6 +596,10 @@ const REV = 'rev:';
 const who = Date.now().toString(36) + Math.random().toString(36).slice(2);
 let nthWrite = 0;
 const newRev = () => who + ':' + (++nthWrite);
+// A restore changes the generation. A stale fallback cannot cross it.
+const epoch = rev => String(rev).split('/').slice(0,-1).join('/');
+const nextMapRev = (rev,reset) => (reset?newRev():epoch(rev))+'/'+newRev();
+const committed=Object.create(null), heldCopies=Object.create(null), conflicts=new Set();
 const issued = Object.create(null);        // key → the revision of this window's last write, sent or landed
 const base = Object.create(null);          // key → a snapshot of the map at the last revision this window read or wrote
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -668,11 +682,11 @@ function takeInto(map, next) {
 function putMap(d, key, map) {
   if (!isPlainObj(map)) return idbPut(d, key, map);
   return mapWrite(d, (kv, tx) => {
-    const expect = issued[key] || 0, next = newRev(), sent = snapshot(key, map), ask = kv.get(REV + key);
+    const expect = issued[key] || 0, next = nextMapRev(expect), sent = snapshot(key, map), ask = kv.get(REV + key);
     kv.put(map, key); kv.put(next, REV + key);
     issued[key] = next;
     ask.onsuccess = () => { if ((ask.result || 0) !== expect) { tx.stale = true; tx.abort(); } };
-    return () => { base[key] = sent; };
+    return () => { committed[key]=next; base[key] = sent; };
   }).then(r => (r !== 'stale' ? r : mem[key] === map ? joinMap(d, key, map) : true));   // replaced meanwhile: nothing to join
 }
 /* A migration's write and a restore's: the value as it is, put together with nothing, and the revision moved so that an
@@ -681,27 +695,32 @@ function putMap(d, key, map) {
    it keeps what another window had saved. */
 const marked = new WeakSet();
 function replacing(value) { if (value && typeof value === 'object') marked.add(value); return value; }
-function replaceMap(d, key, value) {
-  return mapWrite(d, kv => {
-    const next = newRev(), sent = snapshot(key, value);
+function replaceMap(d, key, value, expected) {
+  return mapWrite(d, (kv,tx) => {
+    if(expected!==undefined){
+      const check=kv.get(REV+key);
+      check.onsuccess=()=>{if((check.result||0)!==expected)tx.abort();};
+    }
+    const next = nextMapRev(expected,expected===undefined), sent = snapshot(key, value);
     kv.put(value, key); kv.put(next, REV + key);
     issued[key] = next;
-    return () => { base[key] = sent; };
+    return () => { committed[key]=next; base[key] = sent; };
   });
 }
 function joinMap(d, key, map) {
   return mapWrite(d, (kv, tx) => {
     let joined, mine;
-    const next = newRev(), held = kv.get(key);
+    let next; const revision=kv.get(REV+key), held = kv.get(key);
     held.onsuccess = () => {
       try {
+        next=nextMapRev(revision.result);
         mine = snapshot(key, map);
         joined = mergeMaps(openSnap(base[key]), isPlainObj(held.result) ? held.result : {}, map);
         kv.put(joined, key); kv.put(next, REV + key);
       } catch (_) { tx.abort(); }
     };
     return () => {
-      issued[key] = next; base[key] = snapshot(key, joined);
+      issued[key] = committed[key] = next; base[key] = snapshot(key, joined);
       takeInto(map, mergeMaps(openSnap(mine), joined, map));                        // with whatever was added meanwhile
     };
   });
@@ -717,7 +736,7 @@ function mapWrite(d, work) {
     /* A timeout tells the caller the write failed, and the caller falls back.
        If the transaction still completes, landed() must not run: the caller
        has already been told it did not. */
-    tx.oncomplete = () => { if (settled) return; try { landed(); } catch (_) {} done(true); };
+    tx.oncomplete = () => { if (settled) return; try { landed(); invalidateBackup(); } catch (_) {} done(true); };
     tx.onerror = tx.onabort = undone;
     try { landed = work(tx.objectStore(STORE), tx); } catch (_) { try { tx.abort(); } catch (__) {} return done(false); }
     timer = setTimeout(() => { timer = null; try { tx.abort(); } catch (_) {} done(false); }, WRITE_TIMEOUT_MS);
@@ -841,6 +860,41 @@ async function remirror(d) {
   return restored;
 }
 
+// Save only the old entries this fallback changed. Unchanged ink need not be copied twice.
+function recoveryBase(key,value,replace){
+  const old=lsGet(key+'.base');
+  if(!usable && old)return {...old,id:newRev(),whole:true};
+  const before=openSnap(base[key]), changes=[];
+  for(const k of new Set([...Object.keys(before),...Object.keys(value)])){
+    if(json(before[k])!==json(value[k]))changes.push(own(before,k)?[k,before[k]]:[k]);
+  }
+  // A large deletion must not require another full ink archive in localStorage.
+  // When the delta is too big, recovery requires the exact base revision.
+  const exact=!!replace||json(changes).length>65536;
+  return {id:newRev(),rev:committed[key]||0,changes:exact?[]:changes,whole:exact};
+}
+function recoverMap(key,local,read){
+  const mark=lsGet(key+'.base'), stored=read.value||{};
+  if(!mark)return read.rev?null:local;
+  if(!mark.id||mark.rev==null)return null;
+  if(mark.rev===read.rev)return local;
+  if(mark.whole||epoch(mark.rev)!==epoch(read.rev)||!Array.isArray(mark.changes))return null;
+  const result=Object.assign(Object.create(null),stored);
+  for(const row of mark.changes){
+    if(!Array.isArray(row)||typeof row[0]!=='string')return null;
+    const [k,old]=row;
+    if(json(stored[k])!==json(old)&&json(stored[k])!==json(local[k]))return null;
+    if(own(local,k))result[k]=local[k];else delete result[k];
+  }
+  return result;
+}
+function retireMap(key,token){
+  if(lsRaw(key+'.base')!==token)return;
+  try{device().removeItem(key);device().removeItem(key+'.base');}catch(_){return;}
+  clearFellBack(key);
+  delete fellThisSession[key]; delete heldCopies[key];
+}
+
 /* Copy → verify → delete. Never delete → copy, and never delete without
    reading back what was written: a quota failure inside IndexedDB is silent
    from here, and deleting on the strength of a write that did not land is how
@@ -850,26 +904,40 @@ async function migrate(d) {
   for (const key of MANAGED) {
     const local = lsGet(key);
     if (local === undefined) continue;                 // nothing here to move
+    const token=lsRaw(key+'.base');
     const read = await idbRead(d, key);
     if (read.failed) continue;                         // unknown, so not written over; next launch tries again
     const already = read.value;
-    const migrateValue = value => key === LOG ? putLog(d,value,0,read.clock) : replaceMap(d,key,value);
+    if(token!==lsRaw(key+'.base')||json(local)!==json(lsGet(key)))continue;
+    if(key!==LOG && (stamped.includes(key)||already===undefined)){
+      const value=whole.includes(key)?recoverMap(key,local,read):already===undefined?local:merge(key,already,local);
+      if(value===null||!await replaceMap(d,key,value,read.rev))continue;
+      const saved=await idbRead(d,key);
+      if(saved.failed||saved.rev!==committed[key]||json(saved.value)!==json(value))continue;
+      if(json(local)===json(lsGet(key)))retireMap(key,token);
+      moved.push(key);
+      continue;
+    }
+    const migrateValue = value => putLog(d,value,0,read.clock);
     /* An offline fallback is folded back only when its snapshot is the database's still (foldOffline()); otherwise both
        copies are kept, and it is never replayed over a restore. */
     if (key === LOG && read.clock.revision && stamped.includes(key)) {
       const base = lsGet(LOG_BASE);
+      if(session && (!base||base.scope!==session.profile.scope))continue;
       const applied = base && base.id && (await idbGet(d, LOG_FOLDS) || []).indexOf(base.id) > -1;
       const fold = applied ? { rows: null } : foldOffline(read.value, local, read.clock, base);
       if (!fold) continue;
       if (fold.rows && !(await putLog(d, fold.rows, fold.cap, read.clock, undefined, base.id))) continue;
-      try { device().removeItem(key); device().removeItem(LOG_BASE); } catch (_) {}
+      if(token!==lsRaw(LOG_BASE)||json(local)!==json(lsGet(key)))continue;
+      try { device().removeItem(key); device().removeItem(LOG_BASE); } catch (_) {continue;}
       clearFellBack(key);
-      fallbackLog = null;        // the copy is gone: a later fallback this session starts from nothing, not from it
+      fallbackLog = fallbackBase = null;        // the copy is gone: a later fallback this session starts from nothing, not from it
       moved.push(key);
       continue;
     }
     if (already !== undefined) {
       if (stamped.indexOf(key) < 0) {
+        if(fellBack().includes(key))continue;
         /* Both copies exist and nothing stamped this one, so an earlier
            migration wrote the database and was interrupted before it cleared
            localStorage. The two are identical; finish the job. */
@@ -930,7 +998,7 @@ function ready() {
     for (const key of MANAGED) reads[key] = await idbRead(d, key);
     for (const key of MANAGED) {
       const read = reads[key];
-      if (read.failed) { unread[key] = 1; continue; }
+      if (read.failed) { unread[key] = 1; if(onFail)onFail(key); continue; }
       if (key === LOG) {
         logClock = read.clock;
         logAnchor = lastOf(read.value); anchorKnown = true;
@@ -945,11 +1013,21 @@ function ready() {
           continue;
         }
       }
-      if (KEYED_MAPS.indexOf(key) > -1) { issued[key] = read.rev; base[key] = snapshot(key, read.value); }
+      if (KEYED_MAPS.indexOf(key) > -1) { issued[key] = committed[key] = read.rev; base[key] = snapshot(key, read.value); }
       let stored = read.value;
       const left = stamped.indexOf(key) > -1 ? lsGet(key) : undefined;
       if (left !== undefined) {
-        stored = (stored === undefined || whole.indexOf(key) > -1) ? left : merge(key, stored, left);
+        if(key!==LOG){
+          heldCopies[key]=lsRaw(key+'.base');
+          if(whole.includes(key)){
+            stored=recoverMap(key,left,read);
+            if(stored===null){
+              conflicts.add(key); mem[key]=left;
+              if(onFail)onFail(key);
+              continue;
+            }
+          }else stored=stored===undefined?left:merge(key,stored,left);
+        }else stored=stored===undefined||whole.includes(key)?left:merge(key,stored,left);
         fellThisSession[key] = 1;
       }
       if (stored === undefined) continue;
@@ -966,6 +1044,7 @@ function ready() {
        writes made before hydration, and they were the ones lost silently. */
     for (const key of pending) {
       if (!(await landed(d, key, key === LOG ? pendingLogCap : 0))) {
+        unsaved.add(key);
         if (key === LOG) deferLog();
         else if (onFail) { try { onFail(key); } catch (_) {} }
       }
@@ -1040,12 +1119,83 @@ function get(key, fallback) {
 
    So a failed write now falls back to localStorage and stamps the key, which
    both keeps the data and tells the next migrate() which copy is newer. */
-const pendingWrites = new Set();
+const pendingWrites = new Set(), unsaved = new Set();
 let onFail = null;
 function onFailure(fn) { onFail = typeof fn === 'function' ? fn : null; }
 
+// A pending export holds a bank-scoped lease. A change in any window invalidates it.
+const BACKUP_TOKEN='accsap12.backupToken';
+let captured=null;
+function invalidateBackup(append){
+  try{
+    const token=device().getItem(BACKUP_TOKEN);
+    // The confirmation deducts only reviews included in the file. An append
+    // here stays outstanding. An append in a peer must invalidate this file.
+    if(append&&captured&&token===captured.token)return;
+    if(token)device().removeItem(BACKUP_TOKEN);
+  }catch(_){}
+}
+function progressWritten(text,reviews){
+  if(!captured||text===captured.progress)return;
+  if(reviews>captured.reviews)captured.progress=text;
+  else captured=null;
+}
+function validBackup(token){
+  if(!token||!captured||captured.token!==token||logBlocked||conflicts.size||unsaved.size)return false;
+  try{
+    return device().getItem(BACKUP_TOKEN)===token&&device().getItem('accsap12.v2')===captured.progress&&
+      device().getItem('accsap12.dailyq')===captured.daily;
+  }catch(_){return false;}
+}
+async function checkBackup(copy){
+  if(conflicts.size||logBlocked||Object.keys(unread).length)return null;
+  captured=null;
+  const token=newRev(), reviews=copy.stats&&copy.stats.sinceBackup||0;
+  let progress,daily;
+  try{
+    device().setItem(BACKUP_TOKEN,token);
+    progress=device().getItem('accsap12.v2');
+    daily=device().getItem('accsap12.dailyq');
+    if('stats' in copy&&json(copy.stats)!==json(JSON.parse(progress)||{}))return null;
+    if('daily' in copy&&json(copy.daily)!==json(JSON.parse(daily)||null))return null;
+    if('refs' in copy&&json(copy.refs)!==json(JSON.parse(device().getItem('accsap12.ref'))||[]))return null;
+    // Memory.all() sorts by recency, while storage is in insertion order.
+    const memories=JSON.parse(device().getItem('accsap12.mem'))||[];
+    if('mem' in copy&&json(copy.mem.map(json).sort())!==json(memories.map(json).sort()))return null;
+  }catch(_){return null;}
+  if(!await flush())return null;
+  const fallback=new Set(fellBack());
+  for(const key of MANAGED){
+    const name=key.slice('accsap12.'.length), empty=key===LOG?[]:{};
+    const read=db?await idbRead(db,key):{value:lsGet(key)};
+    if(read.failed || (db&&fallback.has(key)) || json(read.value||empty)!==json(copy[name]||empty))return null;
+  }
+  captured={token,progress,daily,reviews};
+  return validBackup(token)?token:null;
+}
+// Serialize the synchronous daily check and save across tabs on Safari without Web Locks.
+function dailyAction(fn){
+  const key='accsap12.dailyq';
+  const failed=()=>{if(onFail)onFail(key);};
+  if(root.navigator&&root.navigator.locks)return root.navigator.locks.request(DB_NAME+'.daily',fn).catch(failed);
+  return open().then(d=>{
+    if(!d)return fn();
+    return new Promise(resolve=>{
+      const tx=d.transaction(STORE,'readwrite');
+      let ran=false;
+      const timer=setTimeout(()=>{if(!ran){ran=true;failed();resolve();}},WRITE_TIMEOUT_MS);
+      tx.objectStore(STORE).get(key).onsuccess=()=>{
+        if(ran)return;
+        ran=true;clearTimeout(timer);
+        try{fn();}catch(_){failed();}finally{resolve();}
+      };
+      tx.onabort=()=>{if(!ran){ran=true;clearTimeout(timer);failed();resolve();}};
+    });
+  }).catch(failed);
+}
 function set(key, value) {
   const logCap = key === LOG && root.ReviewLog ? root.ReviewLog.savingCap(value) : 0;
+  if(MANAGED.includes(key)||['accsap12.dailyq','accsap12.ref','accsap12.mem'].includes(key))invalidateBackup(!!logCap);
   if (MANAGED.indexOf(key) < 0) return lsSet(key, value);
   const whole = isPlainObj(value) && marked.delete(value);
   if (key === LOG && logBlocked) return deferLog();
@@ -1060,9 +1210,10 @@ function set(key, value) {
   }
   const write = open().then(d => {
     if (!d) return lsFallback(key, value);
-    if (!hydrated) return true;          // ready() will flush it against the merge
+    if (!hydrated) return ready().then(() => !unsaved.has(key));
     return landed(d, key, logCap, value, whole);
   }).catch(() => key === LOG ? logFallback(mem[key], logCap) : lsFallback(key, mem[key])).then(ok => {
+    if(ok)unsaved.delete(key); else unsaved.add(key);
     if (!ok && key === LOG) return deferLog();
     if (!ok && onFail) { try { onFail(key); } catch (_) {} }
     return ok;
@@ -1076,7 +1227,7 @@ function set(key, value) {
    the managed writes queued by that import to reach durable storage. */
 async function flush() {
   const outcomes = await Promise.all([...pendingWrites]);
-  return outcomes.every(Boolean);
+  return !unsaved.size && outcomes.every(Boolean);
 }
 
 /* Write the current value; fall back if the database refuses it. When it
@@ -1103,22 +1254,20 @@ function landed(d, key, logCap, rows, whole) {
       if (!ok) return why.conflict ? false : logFallback(rows || mem[key], logCap);
       /* Landed: a copy this session fell back to is now in the database, and left in place the next launch would add
          its rows a second time. */
-      if (fellThisSession[key]) {
-        try { device().removeItem(key); device().removeItem(LOG_BASE); } catch (_) {}
-        clearFellBack(key); fallbackLog = null;
+      if (fellThisSession[key] && fallbackLog===lsRaw(key) && fallbackBase===lsRaw(LOG_BASE)) {
+        try { device().removeItem(key); device().removeItem(LOG_BASE); } catch (_) {return true;}
+        clearFellBack(key); fallbackLog = fallbackBase = null;
         delete fellThisSession[key];
       }
       return true;
     });
   }
-  if (unread[key]) return lsFallback(key, mem[key]);
+  if(conflicts.has(key)&&!whole)return Promise.resolve(false);
+  if (unread[key]) return Promise.resolve(lsFallback(key, mem[key]));
   return (whole ? replaceMap(d, key, rows) : putMap(d, key, mem[key])).then(stored => {
-    if (!stored) return lsFallback(key, mem[key]);
-    if (fellThisSession[key]) {
-      try { device().removeItem(key); } catch (_) {}
-      clearFellBack(key);
-      delete fellThisSession[key];
-    }
+    if (!stored) return !conflicts.has(key)&&lsFallback(key, mem[key],whole);
+    if(whole&&conflicts.delete(key))retireMap(key,heldCopies[key]);
+    if (fellThisSession[key])retireMap(key,heldCopies[key]);
     return true;
   });
 }
@@ -1127,6 +1276,7 @@ function landed(d, key, logCap, rows, whole) {
    session has read the database's log; a session that never read it records none, and its copy is kept for the page to
    ask about rather than folded. The first fallback of a session sets it: later rows grow from the same snapshot. */
 function logFallback(rows, cap) {
+  if(fallbackLog!==lsRaw(LOG)||fallbackBase!==lsRaw(LOG_BASE))return deferLog();
   if (!fellThisSession[LOG]) {
     /* A copy kept from an earlier session, which this one could not fold and the page has kept for export ("Both copies
        will be kept"), is not this session's to overwrite: the rows only it holds would be in neither place. The log is
@@ -1135,9 +1285,10 @@ function logFallback(rows, cap) {
     try {
       if (hydrated && !unread[LOG] && logClock.revision) {
         device().setItem(LOG_BASE, JSON.stringify({ generation: logClock.generation, revision: logClock.revision,
-          length: logClock.length, cap: cap || 0, id: Date.now().toString(36) + Math.random().toString(36).slice(2) }));
+          scope: session?session.profile.scope:'', length: logClock.length, cap: cap || 0, id: Date.now().toString(36) + Math.random().toString(36).slice(2) }));
       } else device().removeItem(LOG_BASE);
-    } catch (_) {}
+      fallbackBase=lsRaw(LOG_BASE);
+    } catch (_) { if(lsRaw(LOG_BASE)!==null)return deferLog(); }
   }
   return lsFallback(LOG, rows);
 }
@@ -1164,13 +1315,21 @@ function foldOffline(stored, local, clock, base) {
    the stamp that stops migrate() from preferring a stale database copy over
    it. Unstamped on success is not an option — an unstamped local copy is
    exactly what migrate() is entitled to delete. */
-function lsFallback(key, value) {
+function lsFallback(key, value,replace) {
   const prevRaw = lsRaw(key);
-  if (key === LOG && prevRaw !== fallbackLog) return deferLog();
+  if (key === LOG && (prevRaw !== fallbackLog || fallbackBase!==lsRaw(LOG_BASE))) return deferLog();
   const prevFell = fellBack(), prevWhole = wholeCopies();
   const whole = unread[key] ? false : usable === true ? hydrated : wholeAtLoad[key];
+  const map=key!==LOG, token=map?lsRaw(key+'.base'):null;
+  if(map && token && token!==heldCopies[key] && (usable||token!==initialCopies[key]))return false;
+  const mark=map&&whole?json(recoveryBase(key,value,replace)):null;
   if (!markFellBack(key, whole)) return false;
+  if(mark){
+    try{device().setItem(key+'.base',mark);}
+    catch(_){writeList(FALLBACK_KEY,prevFell);writeList(WHOLE_KEY,prevWhole);return false;}
+  }
   if (!lsSet(key, value)) {
+    if(mark)try{if(token)device().setItem(key+'.base',token);else device().removeItem(key+'.base');}catch(_){}
     writeList(FALLBACK_KEY, prevFell);
     writeList(WHOLE_KEY, prevWhole);
     return false;
@@ -1183,6 +1342,7 @@ function lsFallback(key, value) {
     return false;
   }
   if (key === LOG) fallbackLog = JSON.stringify(value);
+  else heldCopies[key]=mark;
   fellThisSession[key] = 1;
   return true;
 }
@@ -1212,7 +1372,7 @@ function readyOrNull(ms){
   return Promise.race([ready(),new Promise(r=>setTimeout(()=>r(null),ms))]);
 }
 
-root.Store = { logConflict, onLogConflict, onHydrate, ready, get, set, replacing, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
+root.Store = { progressWritten, dailyAction, checkBackup, validBackup, logConflict, onLogConflict, onHydrate, ready, get, set, replacing, flush, available, isHydrated, isRestoring, onFailure, bytes, merge, health, mirror,
                MANAGED, MIRRORED, MIRROR_PREFIX, DB_NAME, STORE, readyOrNull };
 
 })(typeof window !== 'undefined' ? window : this);

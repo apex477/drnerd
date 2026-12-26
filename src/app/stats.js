@@ -393,6 +393,9 @@ function survey(env){
 function confirmBackup(env){
   const pending=env.pending();
   if(!pending)return;
+  if(pending.token && !root.Store.validBackup(pending.token)){
+    env.setPending(null);env.render();env.toast('Study data changed. Export a fresh backup before confirming.');return;
+  }
   if(root.Store&&root.Store.logConflict&&root.Store.logConflict()){
     env.setPending(null);
     env.render();
@@ -426,8 +429,10 @@ function reset(env){
   env.unsummarise();
   S.quizCorrect=0;S.quizTotal=0;S.srs={};S.practice={};S.reviewStreak=0;S.lastReviewDay=null;S.daily={};
   S.resume={};S.resumed=false;S.examDate=null;
-  S.mocks=[];S.mockLast=null;S.mock=null;env.clearMock();env.clearDaily();
-  env.save();env.home();
+  S.mocks=[];S.mockLast=null;S.mock=null;env.clearMock();
+  const cleared=env.clearDaily();
+  const saved=env.save();env.home();
+  if(cleared===false||saved===false)env.toast('Reset incomplete. Check storage and retry.');
 }
 function go(env){ env.state().screen='stats'; env.render(); env.top(); }
 
@@ -450,7 +455,7 @@ function storageOK(env){
 // A tab can close between the synchronous writes and the IndexedDB flush.
 // Keep only the names of sections still needing a confirmed restore.
 const RESTORE_KEY='accsap12.restorePending';
-const RESTORE_SECTIONS=['refs','stats','mem','ink','notes','log','chat'];
+const RESTORE_SECTIONS=['refs','stats','mem','ink','notes','log','chat','daily'];
 function restorePending(storage,key){
   return !!storage.getItem(key)||!!(root.RefAssets&&root.RefAssets.hasStaged());
 }
@@ -634,18 +639,21 @@ async function exportBackup(encrypted, trigger, doc, env){
     if(!(await env.storeReady())){ env.toast('Storage is not responding, so the backup was not exported. Reload and try again.'); return false; }
     env.flushLog();
     env.flushInk();
+    if(root.Store&&root.Store.flush)await root.Store.flush();
     const {assets,missing}=await env.refAssets().backup(B.refs.map(r=>r.body));
     const chat=env.load('accsap12.chat',{}),stats=env.usable(env.load('accsap12.v2',{})),daily=env.load('accsap12.dailyq',null);
     const state=env.state();
     const stale=(root.Store&&root.Store.logConflict&&root.Store.logConflict())||['sessionTotal','sessionCorrect','sinceBackup','lastBackup'].some(k=>
       (state[k]||0)!==(stats[k]||0))||(state.examDate||null)!==(stats.examDate||null);
     const bank=env.bankSession?root.BankSeal.evidence(env.bankSession()):{};
-    const text=JSON.stringify({v:6,bankSeal:bank.bankSeal,bankAnchor:bank.bankAnchor,ink:B.ink,notes:B.notes,assets,
+    const snapshot={v:6,bankSeal:bank.bankSeal,bankAnchor:bank.bankAnchor,ink:B.ink,notes:B.notes,assets,
       refs:B.refs,
       log:B.log,
       chat,stats,daily,
-      mem:env.memory().all()});
+      mem:env.memory().all()};
+    const text=JSON.stringify(snapshot);
     const prepared={at:env.now(),reviews:env.state().sinceBackup||0};
+    if(root.Store&&root.Store.checkBackup)prepared.token=await root.Store.checkBackup(snapshot);
     const output=encrypted?JSON.stringify(await env.crypto().encrypt(text,passphrase)):text;
     const blob=env.blob([output],{type:'application/json'});
     const a=doc.createElement('a');
@@ -654,12 +662,13 @@ async function exportBackup(encrypted, trigger, doc, env){
     a.click(); env.later(()=>env.url().revokeObjectURL(a.href),4000);
     let interrupted=true;
     try{ interrupted=restorePending(env.progressEnv().storage(),RESTORE_KEY); }catch(_){}
-    B.pending=missing.length||stale||interrupted?null:prepared;
+    const changed='token' in prepared&&!root.Store.validBackup(prepared.token);
+    B.pending=missing.length||stale||changed||interrupted?null:prepared;
     // Home mounts Brain's Progress panel even while another pager page is active.
     const screen=env.state().screen;
     if(screen==='stats'||screen==='home')env.render();
     if(interrupted)env.toast('Restore unconfirmed. This export may be incomplete. Keep your original backup.');
-    else if(stale)env.toast('Exported progress differs from this session.'+(missing.length?' Images are also missing.':'')+
+    else if(stale||changed)env.toast('Exported progress differs from this session.'+(missing.length?' Images are also missing.':'')+
       ' Keep your original backup and retry after checking storage.');
     else if(!missing.length)env.toast('Download requested. After checking the saved file, confirm it in Progress → Your data.');
     else if(missing.length) env.toast('Backup exported without '+missing.length+' image'+(missing.length>1?'s':'')+' your notes cite: '+(missing.length>1?'they are':'it is')+' not on this device.');
@@ -749,6 +758,7 @@ async function restoreRecords(d,progress,env){
       (recovered?'':'Some records may have changed. ')+'Keep the original backup and retry.');
     return;
   }
+  if(d.daily&&B.setDaily)B.setDaily(d.daily);
   if(d.ink)B.ink=d.ink;
   if(d.notes)B.notes=d.notes;
   if(d.refs){B.refs=d.refs;env.invalidate();}
@@ -766,7 +776,7 @@ async function restoreRecords(d,progress,env){
 // Only labels and counts reach the dialog. An empty collection still replaces local data.
 function restorePreview(d,identity){
   const labels={refs:'References',stats:'Study progress',mem:'Apex memories',ink:'Ink entries',
-    notes:'Note entries',log:'Review log',chat:'Chats'};
+    notes:'Note entries',log:'Review log',chat:'Chats',daily:'Daily quiz'};
   const sections=RESTORE_SECTIONS.filter(k=>d[k]!=null).map(k=>{
     const count=Array.isArray(d[k])?d[k].length:Object.keys(d[k]).length;
     const unit=k==='stats'?(count===1?' field':' fields'):'';
@@ -929,6 +939,20 @@ function validate(d,env){
   safe(d);
   for(const k of ['ink','notes','chat','stats']) if(d[k]!=null&&!record(d[k])) throw new Error('Invalid '+k);
   for(const k of ['refs','log','mem']) if(d[k]!=null&&!Array.isArray(d[k])) throw new Error('Invalid '+k);
+  if(d.daily!=null){
+    const r=d.daily;
+    if(!record(r)||!Number.isSafeInteger(r.streak)||r.streak<0||
+       (r.picked!=null&&(!Number.isSafeInteger(r.picked)||r.picked<0||!r.id||!r.day))||
+       (r.id!=null&&(typeof r.id!=='string'||!r.id)))throw new Error('Invalid daily record.');
+    if(root.DailyQ){
+      const cleaned=root.DailyQ.clean(r);
+      for(const k of ['day','last','graceDay'])if(r[k]!=null&&r[k]!==cleaned[k])throw new Error('Invalid daily date.');
+      if(r.id&&env.dailyQuestion){
+        const q=env.dailyQuestion(r.id);
+        if(!q||r.picked!=null&&r.picked>=q.o.length)throw new Error('Unknown daily question or choice.');
+      }
+    }
+  }
   if(d.refs&&d.refs.some(r=>!record(r)||typeof r.body!=='string'||!env.noteReviews().valid(r.recallSchedule,env.fsrs()))) throw new Error('Invalid reference.');
   if(d.v===6&&!record(d.assets)) throw new Error('Missing backup images.');
   if(d.assets!=null) env.refAssets().validateBackup(d.assets);

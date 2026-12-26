@@ -88,7 +88,9 @@ function save(S,env){if(env.halted())return;try{const text=JSON.stringify(Object
   srs:S.srs,reviewStreak:S.reviewStreak,lastReviewDay:S.lastReviewDay,daily:S.daily,
   practice:S.practice,sinceBackup:S.sinceBackup,lastBackup:S.lastBackup,
   resume:S.resume,focusMode:!!S.focusMode,examDate:S.examDate||null,exams:S.mocks,flagged:[...S.flagged]}));
-  env.storage().setItem(KEY,text); env.seen()[KEY]=text;return true;}
+  env.storage().setItem(KEY,text); env.seen()[KEY]=text;
+  if(root.Store&&root.Store.progressWritten)root.Store.progressWritten(text,S.sinceBackup);
+  return true;}
   /* This holds the statistics and all 639 FSRS cards. It had a bare catch, so
      the one store whose loss you would most want to hear about was the only
      one that died without a word. */

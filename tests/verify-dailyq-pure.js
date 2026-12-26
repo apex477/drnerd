@@ -182,9 +182,9 @@ head('the page keeps the record and names the actions');
   ok('the record is read through loadJSON and cleaned, and is the page\'s, lent to the module through DAILYQ_ENV',
      n('let dailyRec=DailyQ.clean(loadJSON(DAILYQ_KEY,null));') === 1 && n('get dailyRec(){ return dailyRec; },set dailyRec(v){ dailyRec=v; }') === 1 && n('localStorage.setItem(DAILYQ_KEY') === 0);
   ok('each of the card\'s actions is in the page\'s table, by its own name, the option by its place in data-opt and its question in data-qid',
-     n('dailyAnswer:el=>dailyAnswer(Number(el.dataset.opt),el.dataset.qid),') === 1 && n('dailyAnother:()=>dailyAnother(),') === 1 && n('dailyOpen:()=>dailyOpen(),') === 1 && n('dailyAsk:()=>dailyAsk(),') === 0);
-  const LINES = ['function dailyPaint(){ return DailyQ.paint(DAILYQ_ENV); }', 'function dailyAnswer(idx,qid){ return DailyQ.choose(idx,qid,DAILYQ_ENV); }',
-    'function dailyAnother(){ return DailyQ.swap(DAILYQ_ENV); }', 'function duoShow(v){ return DailyQ.show(v,DAILYQ_ENV); }', 'function dailyOpen(){ return DailyQ.open(DAILYQ_ENV); }'];
+     n('dailyAnswer:el=>dailyAnswer(Number(el.dataset.opt),el.dataset.qid,el.dataset.day),') === 1 && n('dailyAnother:()=>dailyAnother(),') === 1 && n('dailyOpen:el=>dailyOpen(el.dataset),') === 1 && n('dailyAsk:()=>dailyAsk(),') === 0);
+  const LINES = ['function dailyPaint(){ return DailyQ.paint(DAILYQ_ENV); }', 'function dailyAnswer(idx,qid,day){ return DailyQ.choose(idx,qid,DAILYQ_ENV,day); }',
+    'function dailyAnother(){ return DailyQ.swap(DAILYQ_ENV); }', 'function duoShow(v){ return DailyQ.show(v,DAILYQ_ENV); }', 'function dailyOpen(shown){ return DailyQ.open(DAILYQ_ENV,shown); }'];
   const badLines = LINES.filter(l => n(l) !== 1 || n(l.slice(0, l.indexOf('{') + 1)) !== 1);
   ok('the card\'s five handlers are one line each into the module, declared once', badLines.length === 0, badLines.join(' | '));
   const env = page.indexOf('const DAILYQ_ENV={'), envEnd = env < 0 ? -1 : page.indexOf('};\n', env) + 2;
@@ -258,6 +258,12 @@ head('the card\'s handlers, over an env (part 7u)');
   const old = card({ q: Q('b2') }), was = old.env.dailyRec; old.M.choose(1, 'a1', old.env);
   ok('an option of a question that is no longer the day\'s is not an answer to the one that is: nothing kept or recorded, the card drawn again',
      old.env.dailyRec === was && J(old.log) === J(['dailyPaint']), J(old.log));
+  const repeat=card({q:QA});
+  repeat.M.choose(1,'a1',repeat.env,'2026-12-08');
+  ok('a stale choice is refused even when the next day has the same question',J(repeat.log)===J(['dailyPaint']));
+  const restored=card({q:QA,rec:{day:'2026-12-09',id:'a1',picked:2,last:'2026-12-09',streak:1}});
+  restored.M.open(restored.env,{day:'2026-12-09',qid:'a1',picked:'1'});
+  ok('a button from before a changed answer must refresh first',J(restored.log)===J(['dailyPaint']));
   const none = card({ q: null }); none.M.choose(0, 'a1', none.env); none.M.open(none.env);
   ok('with no question, an answer and Open do nothing', none.log.length === 0, J(none.log));
   const s = card({ rec: { day: '2026-12-09', id: 'a1', picked: 1, last: '2026-12-09', streak: 1 } }); s.M.swap(s.env);
@@ -271,6 +277,9 @@ head('the card\'s handlers, over an env (part 7u)');
   ok('and one not answered today is not opened answered: yesterday\'s choice, or another question\'s, is not this one\'s',
      opened({ day: '2026-12-08', id: 'a1', picked: 3, last: '2026-12-08', streak: 1 }) === J(['jumpTo a1 null']) && opened({ day: '2026-12-09', id: 'b2', picked: 3, last: '2026-12-09', streak: 1 }) === J(['jumpTo a1 null'])
      && opened({ day: '2026-12-09', id: 'a1', picked: null, last: null, streak: 0 }) === J(['jumpTo a1 null']));
+  const stale=card({rec:{ day:'2026-12-08',id:'a1',picked:3 },q:Q('b2')});
+  stale.M.open(stale.env,{day:'2026-12-08',qid:'a1'});
+  ok('an old explanation cannot launch another question',J(stale.log)===J(['dailyPaint']),J(stale.log));
   const d = card(); d.M.show('q', d.env);
   ok('the switch to the question: the page\'s duoView set, the card told, the tab pressed', d.env.duoView === 'q' && d.els.homeDuo.dataset.view === 'q' && J(d.tabs.map(t => t.attrs['aria-pressed'])) === J(['false', 'true']));
   d.M.show('anything', d.env);

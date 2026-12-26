@@ -521,7 +521,7 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
   const ENV = "const STATS_ENV={state:()=>S,render:()=>render(),top:()=>toTop(),save:()=>save(),toast:m=>toast(m),home:()=>goHome(),\n"
     + "  pending:()=>pendingBackupSave,setPending:v=>{ pendingBackupSave=v; },unsummarise:()=>{ sessionSummarised=false; },\n"
     + "  clearMock:()=>{ mockWrite(MOCK_KEY,null); mockWrite(MOCK_LAST_KEY,null); },\n"
-    + "  clearDaily:()=>{ dailyRec=DailyQ.clean(null); try{ localStorage.removeItem(DAILYQ_KEY); }catch(_){} },\n"
+    + "  clearDaily:()=>{ try{ BankSession.storage.removeItem(DAILYQ_KEY); if(BankSession.storage.getItem(DAILYQ_KEY)!==null)return false; dailyRec=DailyQ.clean(null); return true; }catch(_){return false;} },\n"
     + "  capable:()=>typeof offlineCapable==='function'&&offlineCapable(),busy:()=>offlineJob.busy,later:f=>setTimeout(f,0),survey:()=>offlineSurvey(),\n"
     + "  log:()=>LOG,chapters:()=>CHAPTERS,colors:()=>CH_COLORS,pool:()=>POOL,today:()=>todayISO(),progressStats:()=>ProgressStats,persisted:()=>PERSISTED,\n"
     + "  now:()=>Date.now(),nav:()=>navigator,doc:()=>document,storage:()=>localStorage,\n"
@@ -539,6 +539,14 @@ head('the wiring: the way in, the survey, a saved backup confirmed, and reset');
   vm.createContext(ectx);
   vm.runInContext('var pendingBackupSave={at:1}, sessionSummarised=true, offlineJob={busy:false}; var offlineCapable=()=>true;\n' + envSrc, ectx);
   const E = ectx.STATS_ENV || {};
+  const records=new Map([['daily',1],['B.daily',2]]);
+  Object.assign(ectx,{DAILYQ_KEY:'daily',dailyRec:2,DailyQ:{clean:()=>0},
+    localStorage:{removeItem:k=>records.delete(k)},BankSession:{storage:{
+      removeItem:k=>records.delete('B.'+k),getItem:k=>records.get('B.'+k)??null}}});
+  ok('reset clears only the selected daily profile',E.clearDaily()===true &&
+     !records.has('B.daily') && records.get('daily')===1 && ectx.dailyRec===0);
+  ectx.dailyRec=2; ectx.BankSession.storage.removeItem=()=>{throw Error('denied');};
+  ok('reset reports a refused daily clear and preserves the live record',E.clearDaily()===false&&ectx.dailyRec===2);
   const r = f => { try { return f(); } catch (err) { return 'THREW ' + err.message; } };
   ok('state() is the page\'s S; render, top, save, toast and home are its render(), toTop(), save(), toast() and goHome()',
      r(() => E.state()) === ectx.S && (r(() => (E.render(), E.top(), E.save(), E.toast('hi'), E.home())), J(calls) === J(['render', 'toTop', 'save', 'toast:hi', 'goHome'])), J(calls));
@@ -880,6 +888,7 @@ const figures = (async () => {
     }};
     const log = [], st = { busy: !!o.busy, pending: 'untouched', ink: { q: [1] }, notes: { q: ['n'] }, refs: [{ body: 'b1' }, { body: 'b2' }], log: [{ q: 'x' }], chats: { c: 1 }, foreign: { old: 1 } };
     const B = {}; for (const k of Object.keys(st)) Object.defineProperty(B, k, { get() { return st[k]; }, set(v) { log.push('set ' + k); st[k] = v; } });
+    B.setDaily=v=>{st.daily=v;};
     const S = Object.assign({ screen: 'stats', sinceBackup: 4, flagged: new Set(o.flagged || []) }, o.S || {});
     const made = [];
     const doc = { createElement: tag => { const el = { tag, click: () => { log.push('click ' + tag); if (el.onchange && o.files !== undefined) { el.files = o.files; el.onchange(); } } }; made.push(el); return el; } };
@@ -1022,6 +1031,12 @@ const figures = (async () => {
       w.st.busy === false && w.st.pending === 'untouched' && marker['accsap12.restorePending'] === 'notes' &&
       w.log.includes('validate') && w.log.includes('storeReady') && !w.log.some(s => /^(assets.restore|flush|save|mem.replace|render|set (?!busy))/.test(s)));
   }
+  {
+    const daily={day:'2026-11-30',last:'2026-11-30',id:'q1',picked:1,streak:2};
+    let preview='';
+    const w=await load({confirm:m=>{preview=m;return true;},flush:false},J({v:5,daily}));
+    ok('daily-only restore is disclosed and a failed flush does not publish it',/Daily quiz/.test(preview)&&!w.st.daily);
+  }
   { const w = await load({}, J(FULL));
     const order = w.log.filter(l => !l.startsWith('set ') && l !== 'reader' && l !== 'readAsText f.json' && l !== 'click input');
     ok('restore checks storage and images first, commits local records before managed writes and publishes after flush',
@@ -1036,6 +1051,7 @@ const figures = (async () => {
     ok('the record\'s progress goes into the state, and what the schema does not know is kept aside, the old set replaced', w.S.progress === 1 && J(w.st.foreign) === J({ extra: 5, other: 'o' }), J(w.st.foreign));
     ok('it says the annotations are restored, draws again, and is no longer busy', J(w.log.slice(-3)) === J(['toast Annotations restored.', 'render', 'set busy']) && w.st.busy === false, J(w.log.slice(-3))); }
   { const w = await load({}, J(Object.assign({}, FULL, { daily: { day: '2026-11-30', id: 'q1', picked: 1, last: '2026-11-30', streak: 2 } })));
+    ok('daily state is live before the next launch',w.st.daily?.streak===2&&w.st.daily.picked===1);
     ok('a backup that holds the question of the day writes it back', w.log.includes('saveJSON accsap12.dailyq {"day":"2026-11-30","id":"q1","picked":1,"last":"2026-11-30","streak":2}'), J(w.log.filter(l => l.includes('dailyq')))); }
   { const w = await load({}, J(FULL));
     ok('a file chosen is read as text, and a reader that fails says so', w.log.includes('reader') && w.log.includes('readAsText f.json') && (w.reader().onerror(), w.log[w.log.length - 1] === 'toast That file could not be read.'), J(w.log.slice(0, 4))); }
@@ -1138,6 +1154,8 @@ const figures = (async () => {
     const venv = { noteReviews: () => ({ valid: s => s === undefined || s === 'ok' }), fsrs: () => 'FSRS', refAssets: () => ({ validateBackup: a => seen.push('assets ' + J(a)) }),
       fromBackup: st => ({ from: st }) };
     const V = d => r(() => M.validate(d, venv));
+    ok('malformed daily data cannot reach a restore',
+       [22,[],{streak:-1},{streak:2,picked:1}].every(daily=>V({v:5,daily})==='THREW Invalid daily record.'));
     ok('the check refuses what is not a backup: no record, a version outside 1 to 6, a key that would reach a prototype',
        [V(null), V([]), V({ v: 0 }), V({ v: 7 }), V({ v: 2.5 }), V(JSON.parse('{"ink":{"__proto__":{"x":1}}}'))].join(' | ')
          === ['THREW Invalid backup.', 'THREW Invalid backup.', 'THREW Invalid backup.', 'THREW Invalid backup.', 'THREW Invalid backup.', 'THREW Unsafe backup key.'].join(' | '),

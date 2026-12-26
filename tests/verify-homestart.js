@@ -226,6 +226,27 @@ const J = x => JSON.stringify(x);
     ok('and seen again it is drawn for today: the day, and what is due', fresh.day && fresh.door === fresh.due && fresh.due === String(dueNow), J(fresh));
     await page.evaluate(() => { delete document.visibilityState; todayISO = __real; });
 
+    head('a daily answer stands across tabs');
+    const ctx=await browser.newContext();
+    const launchCard=async()=>{
+      const p=await ctx.newPage();
+      await p.goto(URL,{timeout:200000});await booted(p);await p.evaluate(()=>Store.ready());
+      await p.evaluate(()=>{if(document.querySelector('#homeHello'))dismissHello();});
+      await quiet(p);
+      return p;
+    };
+    const a=await launchCard(),b=await launchCard();
+    const answer=(p,i)=>p.evaluate(async index=>{
+      await dailyAnswer(index,dailyNow().id);
+      flushLog(); await Store.flush();
+    },i);
+    await Promise.all([answer(a,0),answer(b,1)]);
+    const c=await launchCard();
+    const total=await c.evaluate(()=>({reviews:LOG.filter(row=>row.q===dailyNow().id).length,
+      score:S.sessionTotal,picked:dailyRec.picked}));
+    ok('two competing daily choices produce one durable grade',total.reviews===1&&total.score===1&&
+      [0,1].includes(total.picked),J(total));
+    await ctx.close();
     head('hygiene');
     ok('the page threw nothing', errors.length === 0, errors.slice(0, 3).join(' | '));
   } catch (err) {

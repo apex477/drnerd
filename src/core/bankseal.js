@@ -4,7 +4,7 @@
 (function(root){
 'use strict';
 const KEY='systole.bankProfiles';
-const scoped=/^accsap12\.(v2|ink|notes|chat|log|mock|mocklast|dailyq|restorePending|store\.fellback(?:\.whole)?)$/;
+const scoped=/^accsap12\.(v2|ink|notes|chat|log|log\.base|(?:ink|notes|chat)\.base|backupToken|mock|mocklast|dailyq|restorePending|store\.fellback(?:\.whole)?)$/;
 const clean=s=>String(s==null?'':s).trim().replace(/\s+/g,' ');
 function fingerprint(q){
   const text=JSON.stringify([clean(q.s),(q.o||[]).map(o=>clean(typeof o==='string'?o:o.t)),q.ci]);

@@ -61,7 +61,7 @@ function reload(prev, opts) {
        S.MANAGED.length === 4 && S.MANAGED.indexOf(KEY) > -1, S.MANAGED.join(', '));
     await S.ready();
     S.set(KEY, { a: 1 });
-    await settle();
+    ok('the normal write completes',await S.flush());
     ok('a normal write reaches the database', JSON.stringify(web.db.get(KEY)) === '{"a":1}',
        JSON.stringify(web.db.get(KEY)));
     ok('and does NOT stay in localStorage', web.ls.get(KEY) === undefined);
@@ -75,7 +75,7 @@ function reload(prev, opts) {
     const S = loadStore(web);
     await S.ready();
     S.set(KEY, { work: 'an hour of it' });
-    await settle();
+    ok('the refused database write finishes in fallback',await S.flush());
     ok('the value is somewhere durable', web.ls.get(KEY) !== undefined,
        web.ls.get(KEY) === undefined ? 'LOST — neither store has it' : 'localStorage');
     ok('and it is the value that was written',
@@ -128,11 +128,51 @@ function reload(prev, opts) {
   for (const key of ['accsap12.notes', 'accsap12.ink', 'accsap12.chat']) {
     for (const value of [{ keep: [{ text: 'kept' }] }, {}]) {
       const a = makeWeb({ putFails: true, seed: { [key]: { keep: [{ text: 'kept' }], deleted: [{ text: 'removed' }] } } });
-      const A = loadStore(a); await A.ready(); A.set(key, value); await settle();
+      const A = loadStore(a); await A.ready(); A.set(key, value);
+      const saved = await A.flush();
+      ok(key + ' deletion reached the fallback before reload',saved && a.ls.has(key));
       const b = reload(a), B = loadStore(b); await B.ready(); await settle();
       ok(key + ' restores the exact newer snapshot', JSON.stringify(B.get(key)) === JSON.stringify(value));
       ok('the deleted entry is absent from durable storage', !('deleted' in b.db.get(key)));
     }
+  }
+
+  head('a fallback followed by another window saving to IndexedDB');
+  for (const key of ['accsap12.notes','accsap12.ink','accsap12.chat']) {
+    const opts = {serial:true}, w = makeWeb(opts), a = loadStore(w), b = loadStore(w);
+    await Promise.all([a.ready(),b.ready()]);
+    opts.putFails=true; a.set(key,{x:[{id:'x'}]});
+    const fallback=await a.flush();
+    opts.putFails=false; b.set(key,{y:[{id:'y'}]});
+    const saved=await b.flush(), peer=!!w.db.get(key).y;
+    const c=loadStore(w); await c.ready();
+    ok(key+' retains both acknowledged edits after recovery',fallback && saved && peer &&
+       c.get(key).x && c.get(key).y && w.db.get(key).y && !w.ls.has(key));
+  }
+
+  {
+    const w=makeWeb({serial:true}), a=loadStore(w), b=loadStore(w);
+    await Promise.all([a.ready(),b.ready()]);
+    w.ls.set('accsap12.ref',JSON.stringify([{id:'n'}]));
+    ok('an older set of references is not confirmable',await a.checkBackup({refs:[]})===null);
+    const current=await a.checkBackup({stats:{},refs:[{id:'n'}],mem:[]});
+    w.ls.set('accsap12.v2',JSON.stringify({flagged:['x']}));
+    ok('a separate progress write invalidates confirmation',!!current&&!a.validBackup(current));
+    const token=await a.checkBackup?.({notes:{}});
+    ok('a complete snapshot is confirmable',a.validBackup?.(token)===true);
+    b.set(KEY,{peer:1}); await b.flush();
+    ok('a peer edit invalidates confirmation',a.validBackup?.(token)===false);
+    ok('a stale export cannot renew confirmation',await a.checkBackup?.({notes:{}})===null);
+    ok('a current export can be confirmed',a.validBackup?.(await a.checkBackup?.({notes:{peer:1}}))===true);
+  }
+  for(const restore of [false,true]){
+    const opts={serial:true}, w=makeWeb(opts), a=loadStore(w), b=loadStore(w);
+    await Promise.all([a.ready(),b.ready()]);
+    opts.putFails=true;a.set(KEY,{x:1});await a.flush();
+    opts.putFails=false;b.set(KEY,restore?b.replacing({}):{x:2});await b.flush();
+    const c=loadStore(w); await c.ready();
+    ok('ambiguous fallback stays recoverable beside '+(restore?'a restore':'a conflicting edit'),
+      JSON.parse(w.ls.get(KEY)||'{}').x===1 && w.db.get(KEY).x===(restore?undefined:2));
   }
 
   head('an interrupted migration still lets the database win');
@@ -150,6 +190,19 @@ function reload(prev, opts) {
     ok('and the leftover local copy is cleared', web.ls.get(KEY) === undefined);
   }
 
+  head('a peer replaces the fallback metadata while retaining identical rows');
+  {
+    const opts={serial:true,putFails:true,seed:{[LOG]:[],reviewClock:{revision:1,generation:1,length:0}}};
+    const web=makeWeb(opts), S=loadStore(web);
+    await S.ready();
+    S.set(LOG,[{q:'same'}]);await S.flush();
+    const other=JSON.stringify({id:'replacement'});
+    web.ls.set(LOG+'.base',other);
+    opts.putFails=false;
+    S.set(LOG,[{q:'same'},{q:'new'}]);await S.flush();
+    ok('cleanup preserves a different fallback operation even with the same data',
+       web.ls.get(LOG+'.base')===other&&web.ls.has(LOG)&&web.db.get(LOG).length===2);
+  }
   head('review log fallback after an offline session');
   {
     const web=makeWeb({openFails:true});
@@ -472,10 +525,13 @@ function reload(prev, opts) {
                              store: () => ({ isHydrated: () => false }) });
       return rows;
     };
+    const pending=await A.Store.checkBackup({log:r});
     save(A, { q: 'a1', t: 6 });
     await settle(); await A.Store.flush();
+    ok('an additional local review can remain outstanding after confirming',A.Store.validBackup(pending));
     const rowsB = save(B, { q: 'b1', t: 7 });
     await settle(); await B.Store.flush();
+    ok('a review from another window invalidates the pending file',!A.Store.validBackup(pending));
     const want = JSON.stringify([r[2], r[3], r[4], { q: 'a1', t: 6 }, { q: 'b1', t: 7 }]);
     ok('the second window to save at the cap is not blocked', !A.Store.logConflict() && !B.Store.logConflict(),
        JSON.stringify({ A: A.Store.logConflict(), B: B.Store.logConflict() }));
@@ -569,7 +625,7 @@ function reload(prev, opts) {
     ok('(the session was hydrated from the database)', JSON.stringify(A.get(key)) === JSON.stringify(before),
        JSON.stringify(A.get(key)));
     A.set(key, after);
-    await settle();
+    ok('deletion was durably acknowledged before reload',await A.flush() && a.ls.has(key));
     const b = reload(a, {});
     const B = loadStore(b);
     await B.ready();
@@ -1058,6 +1114,17 @@ function reload(prev, opts) {
     ok('the database still has the entry only it held', !!(w.idb.data.get(KEY) || {}).older, JSON.stringify(w.idb.data.get(KEY)));
     ok('and the local copy is kept, stamped, for the next launch', String(w.ls.get(KEY) || '').indexOf('fresh') > -1 &&
        JSON.parse(w.ls.get('accsap12.store.fellback') || '[]').indexOf(KEY) > -1, String(w.ls.get(KEY)));
+  }
+
+  {
+    const db=makeIDB({onRequest:r=>r.kind==='get' && r.key==='accsap12.ink'?'hang':null});
+    const web=makeWeb({}); web.indexedDB=db.indexedDB;
+    const S=loadModule(fs,path,'src/core/store.js',web,{setTimeout:quick}).Store;
+    const boot=S.ready();
+    S.set(KEY,{local:1});
+    const durable=await within(S.flush(),1000,HUNG);
+    ok('a hung read never acknowledges a memory-only write',durable===true && (db.data.get(KEY)||{}).local===1);
+    ok('one stalled key cannot hold readiness open',await within(boot,500,HUNG)!==HUNG && S.isHydrated());
   }
 
   head('a write held open: flush() waits for it to land');

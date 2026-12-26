@@ -124,7 +124,7 @@ function html(q, rec, day, kit){
     let cls='dq-opt';
     if(answered){ if(i===q.ci) cls+=' ok'; else if(i===picked) cls+=' no'; }
     const pct=peers?`<span class="dq-pct">${o.p}%</span>`:'';
-    return `<button class="${cls}" type="button" data-action="dailyAnswer" data-opt="${i}" data-qid="${e(q.id)}"${answered?' disabled':''}
+    return `<button class="${cls}" type="button" data-action="dailyAnswer" data-opt="${i}" data-qid="${e(q.id)}" data-day="${day}"${answered?' disabled':''}
       aria-pressed="${i===picked}"><span class="dq-l">${e(o.l)}</span><span class="dq-t">${e(o.t)}</span>${pct}</button>`;
   }).join('');
   const verdict=answered?`<div class="dq-verdict ${right?'ok':'no'}" role="status">${icon(right?'check-circle':'x-circle','icon-sm')}
@@ -138,7 +138,7 @@ function html(q, rec, day, kit){
       <div class="dq-opts" role="group" aria-label="Options">${opts}</div>
     </div>
     <div class="dq-actions">
-      ${answered?`<button class="dq-open" type="button" data-action="dailyOpen">Read the explanation ${icon('arrow-right','icon-sm')}</button>`:''}
+      ${answered?`<button class="dq-open" type="button" data-action="dailyOpen" data-picked="${picked}" data-day="${day}" data-qid="${e(q.id)}">Read the explanation ${icon('arrow-right','icon-sm')}</button>`:''}
       ${streak?`<span class="dq-streak" title="Days answered in this streak, with one missed day allowed each calendar week">${icon('zap','icon-sm')} ${streak}<span class="sr-only">-day streak</span></span>`:''}
       <button class="dq-another" type="button" data-action="dailyAnother" title="Another question" aria-label="Another question">${icon('rotate-ccw','icon-sm')}</button>
     </div>
@@ -161,11 +161,38 @@ function paint(env){
   const card=document.getElementById('dailyQ'), to=on.map(s=>card.querySelector(s)).find(Boolean);
   if(to) to.focus({preventScroll:true});
 }
-function choose(idx,qid,env){
+function listen(env,warn){
+  const refresh=()=>{try{sync(env);}catch(_){warn();}};
+  root.addEventListener('storage',ev=>{
+    if(ev.key===root.BankSession.key(env.DAILYQ_KEY))refresh();
+  });
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+}
+function sync(env){
+  if(!root.BankSession)return;
+  const next=clean(JSON.parse(root.BankSession.storage.getItem(env.DAILYQ_KEY)));
+  if(JSON.stringify(next)!==JSON.stringify(env.dailyRec)){
+    env.dailyRec=next;env.dailyPaint();
+  }
+}
+function choose(idx,qid,env,shownDay){
+  if(shownDay&&shownDay!==env.todayISO())return env.dailyPaint();
+  if(root.Store&&root.Store.dailyAction){
+    const day=env.todayISO();
+    return root.Store.dailyAction(()=>{
+      sync(env);
+      if(day!==env.todayISO())return env.dailyPaint();
+      grade(idx,qid,env);
+    });
+  }
+  grade(idx,qid,env);
+}
+function grade(idx,qid,env){
   const q=env.dailyNow(), day=env.todayISO(); if(!q) return;
   if(q.id!==qid){ env.dailyPaint(); return; }                                            // the card is another day's
   const next=answer(env.dailyRec,q,idx,day); if(next===env.dailyRec) return;
-  env.dailyRec=next; env.saveJSON(env.DAILYQ_KEY,env.dailyRec);
+  if(env.saveJSON(env.DAILYQ_KEY,next)===false)return;
+  env.dailyRec=next;
   /* How sure and how long are left unsaid: the card does not ask the one and has no start for the other, and what the page
      would give for them (S.answers, S.shownAt) is the last quiz question's. */
   const ok=idx===q.ci;
@@ -174,7 +201,15 @@ function choose(idx,qid,env){
 }
 function swap(env){
   const q=env.dailyNow(), next=another(env.dailyList(),q&&q.id,Math.random); if(!next) return;
-  env.dailyRec=Object.assign({},env.dailyRec,{day:env.todayISO(),id:next.id,picked:null}); env.saveJSON(env.DAILYQ_KEY,env.dailyRec); env.dailyPaint();
+  const change=()=>{
+    sync(env);
+    if(env.dailyNow().id!==q.id)return;
+    const rec=Object.assign({},env.dailyRec,{day:env.todayISO(),id:next.id,picked:null});
+    if(env.saveJSON(env.DAILYQ_KEY,rec)===false)return;
+    env.dailyRec=rec;env.dailyPaint();
+  };
+  if(root.Store&&root.Store.dailyAction)return root.Store.dailyAction(change);
+  change();
 }
 function show(v,env){
   env.duoView=v==='q'?'q':'p';
@@ -183,11 +218,14 @@ function show(v,env){
   d.querySelectorAll('.duo-tab').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===env.duoView)));
 }
 /* Opened as it was answered, so it is read and not asked again. */
-function open(env){
+function open(env,shown){
   const q=env.dailyNow(), rec=env.dailyRec; if(!q) return;
+  if(shown&&(shown.day!==env.todayISO()||shown.qid!==q.id||rec.day!==shown.day||rec.id!==q.id||rec.picked==null||String(rec.picked)!==shown.picked)){
+    env.dailyPaint();return;
+  }
   env.jumpTo(q.id, rec.day===env.todayISO()&&rec.id===q.id?rec.picked:null);
 }
 
-root.DailyQ = { eligible, pick, another, prevDay, clean, answer, streakNow, current, html, paint, choose, swap, show, open };
+root.DailyQ = { listen, eligible, pick, another, prevDay, clean, answer, streakNow, current, html, paint, choose, swap, show, open };
 
 })(typeof window !== 'undefined' ? window : this);

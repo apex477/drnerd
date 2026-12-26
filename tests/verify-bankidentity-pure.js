@@ -78,6 +78,16 @@ function openBank({ seed, onTransaction, onRequest, confirm, adopted = false, se
 const identityTx = t => t.mode === 'readwrite' && t.n === 0;
 
 (async () => {
+  {
+    const w=makeWeb({}), seal=loadSeal(w.localStorage,()=>true);
+    const a=seal.start({id:'A'},qs(33,'a')), b=seal.start({id:'B'},qs(33,'b'));
+    for(const key of ['log.base','ink.base','chat.base','notes.base','backupToken']){
+      const k='accsap12.'+key;
+      a.storage.setItem(k,'A'); b.storage.setItem(k,'B');
+      b.storage.removeItem(k);
+      ok('bank-local recovery metadata '+key,a.storage.getItem(k)==='A'&&b.storage.getItem(k)===null);
+    }
+  }
   head('a healthy identity check');
   {
     const L = openBank({});

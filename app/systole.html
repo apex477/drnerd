@@ -519,10 +519,10 @@ function setInert(el,on){ Page.inert(el,on); }
 function requestBackupPassphrase(encrypt,trigger){ return StatsScreen.passphrase(encrypt,trigger,BACKUP_ENV); }
 /* Export and import are src/app/stats.js, as the page wrote them, handed BACKUP_ENV: what they read and write stays
    here, lent through BACKUP_STATE, and so do the passphrase dialog above and the check below. */
-const BACKUP_STATE={get busy(){ return backupBusy; },set busy(v){ backupBusy=v; },get restoring(){ return backupRestoring; },set restoring(v){ backupRestoring=v; },set pending(v){ pendingBackupSave=v; },
+const BACKUP_STATE={setDaily:v=>{ dailyRec=DailyQ.clean(v); },get busy(){ return backupBusy; },set busy(v){ backupBusy=v; },get restoring(){ return backupRestoring; },set restoring(v){ backupRestoring=v; },set pending(v){ pendingBackupSave=v; },
   get ink(){ return INK; },set ink(v){ INK=v; },get notes(){ return NOTES; },set notes(v){ NOTES=v; },get refs(){ return REF; },set refs(v){ REF=v; },
   get log(){ return LOG; },set log(v){ LOG=v; },get chats(){ return CHATS; },set chats(v){ CHATS=v; },get foreign(){ return FOREIGN; },set foreign(v){ FOREIGN=v; }};
-const BACKUP_ENV={bankSession:()=>BankSession,progressEnv:()=>PROGRESS_ENV,backup:()=>BACKUP_STATE,state:()=>S,passphrase:(enc,trigger)=>requestBackupPassphrase(enc,trigger),storeReady:()=>storeReadyOrNull(),
+const BACKUP_ENV={dailyQuestion:id=>ALL_Q.find(q=>q.id===id),bankSession:()=>BankSession,progressEnv:()=>PROGRESS_ENV,backup:()=>BACKUP_STATE,state:()=>S,passphrase:(enc,trigger)=>requestBackupPassphrase(enc,trigger),storeReady:()=>storeReadyOrNull(),
   toast:m=>toast(m),render:()=>render(),flushLog:()=>flushLog(),flushInk:()=>flushInk(),refAssets:()=>RefAssets,memory:()=>Memory,store:()=>Store,
   crypto:()=>BackupCrypto,load:(k,d)=>loadJSON(k,d),usable:raw=>usableStats(raw),validate:d=>validateAnnotationBackup(d),saveInk:()=>saveInkNow(),
   saveJSON:(k,v)=>saveJSON(k,v),invalidate:()=>invalidateIndex(),applyTheme:()=>applyTheme(),noteKey:()=>NOTE_KEY,logKey:()=>LOG_KEY,
@@ -806,7 +806,7 @@ function last30(){ return StatsScreen.last30(STATS_ENV); }
 const STATS_ENV={state:()=>S,render:()=>render(),top:()=>toTop(),save:()=>save(),toast:m=>toast(m),home:()=>goHome(),
   pending:()=>pendingBackupSave,setPending:v=>{ pendingBackupSave=v; },unsummarise:()=>{ sessionSummarised=false; },
   clearMock:()=>{ mockWrite(MOCK_KEY,null); mockWrite(MOCK_LAST_KEY,null); },
-  clearDaily:()=>{ dailyRec=DailyQ.clean(null); try{ localStorage.removeItem(DAILYQ_KEY); }catch(_){} },
+  clearDaily:()=>{ try{ BankSession.storage.removeItem(DAILYQ_KEY); if(BankSession.storage.getItem(DAILYQ_KEY)!==null)return false; dailyRec=DailyQ.clean(null); return true; }catch(_){return false;} },
   capable:()=>typeof offlineCapable==='function'&&offlineCapable(),busy:()=>offlineJob.busy,later:f=>setTimeout(f,0),survey:()=>offlineSurvey(),
   log:()=>LOG,chapters:()=>CHAPTERS,colors:()=>CH_COLORS,pool:()=>POOL,today:()=>todayISO(),progressStats:()=>ProgressStats,persisted:()=>PERSISTED,
   now:()=>Date.now(),nav:()=>navigator,doc:()=>document,storage:()=>localStorage,
@@ -2487,9 +2487,9 @@ const ACTIONS={
   pearlOpen:()=>pearlOpen(),
   /* the question of the day (src/app/dailyq.js): an option, with its place in data-opt (data-idx is the question screen's, which its own listener answers)
      and the question it belongs to in data-qid; Another; and the question opened as it was answered */
-  dailyAnswer:el=>dailyAnswer(Number(el.dataset.opt),el.dataset.qid),
+  dailyAnswer:el=>dailyAnswer(Number(el.dataset.opt),el.dataset.qid,el.dataset.day),
   dailyAnother:()=>dailyAnother(),
-  dailyOpen:()=>dailyOpen(),
+  dailyOpen:el=>dailyOpen(el.dataset),
   /* the iPad mini's switch between the pearl and the question (src/app/home.js) */
   duoShow:el=>duoShow(el.dataset.view),
   dismissHello:()=>dismissHello(),
@@ -3001,13 +3001,14 @@ const DAILYQ_ENV={get dailyRec(){ return dailyRec; },set dailyRec(v){ dailyRec=v
   dailyPaint:()=>dailyPaint(),dailyHtml:()=>dailyHtml(),dailyList:()=>dailyList(),jumpTo:(id,picked)=>jumpTo(id,picked),
   record:(q,ok,mode,extra)=>recordAnswer(q,ok,mode,extra),seed:(q,ok,cf,mode)=>seedFirstCard(q,ok,cf,mode),save:()=>save(),bar:()=>paintBar()};
 function dailyPaint(){ return DailyQ.paint(DAILYQ_ENV); }
-function dailyAnswer(idx,qid){ return DailyQ.choose(idx,qid,DAILYQ_ENV); }
+function dailyAnswer(idx,qid,day){ return DailyQ.choose(idx,qid,DAILYQ_ENV,day); }
 function dailyAnother(){ return DailyQ.swap(DAILYQ_ENV); }
 /* Which of the two the iPad mini's shared card shows: 'p' the pearl, 'q' the question (or the first day's welcome). Kept
    across Home's redraws; on other screens the switch is not drawn and both are shown, whatever it holds. */
 let duoView='p';
 function duoShow(v){ return DailyQ.show(v,DAILYQ_ENV); }
-function dailyOpen(){ return DailyQ.open(DAILYQ_ENV); }
+function dailyOpen(shown){ return DailyQ.open(DAILYQ_ENV,shown); }
+DailyQ.listen(DAILYQ_ENV,warnStorage);
 function homeWallpaper(){ return HomeScreen.wallpaper(HOME_PAGE_ENV); }
 function prefersSteampunk(){ return HomeScreen.prefersSteampunk(HOME_PAGE_ENV); }
 function chooseSteampunk(open){ return HomeScreen.chooseSteampunk(open,HOME_PAGE_ENV); }
