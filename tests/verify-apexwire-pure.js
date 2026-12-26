@@ -475,7 +475,7 @@ head('the page\'s functions are the calls into this');
      W in the one and as env.wire() in the other. */
   const shotSrc = blankComments(fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'oneshot.js'), 'utf8'));
   const ns = text => shotSrc.split(text).length - 1;
-  ok('the one-message requests are built and read by the module', n("plain('hi',16)") === 0 && ns("body:env.wire().gemini.plain('hi',16)});") === 1 && ns('body:W.gemini.plain(prompt,maxTokens)});') === 1 && ns('return W.gemini.text(j);') === 1
+  ok('the one-message requests are built and read by the module', n("plain('hi',16)") === 0 && ns("body:env.wire().gemini.plain('hi',16)});") === 1 && ns('body:W.gemini.plain(prompt,maxTokens)});') === 1 && ns('const text=W.gemini.text(j);') === 1 && ns("return text.trim()?text:'';") === 1
      && ns('const W=env.wire();') === 1 && n('ApexWire.gemini.plain(prompt') === 0);
   ok('the page\'s reading of the stream takes a last line that came without a newline once the stream ends', nw('stream.push(dec.decode());\n    if(stream.flush) stream.flush();') === 1, String(nw('if(stream.flush) stream.flush();')));
   ok('a turn asks with its tier\'s thinking, and caches under the key it was sent with',
