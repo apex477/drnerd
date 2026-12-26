@@ -32,6 +32,19 @@ const C = ctx.Circulation;
 const RUNS = {}, M = {};
 for (const name of Object.keys(C.PRESETS)) { RUNS[name] = C.simulate(name); M[name] = C.measure(RUNS[name]); }
 
+// At the normal sampling rate the programmed R wave falls exactly on a sample.
+for (const name of ['normal', 'ms']) {
+  const r = RUNS[name], m = M[name];
+  const atR = a => {
+    const samples = r.t.map((t, i) => i).filter(i =>
+      Math.abs((r.t[i] - r.p.pr) / r.beat - Math.round((r.t[i] - r.p.pr) / r.beat)) < 1e-8);
+    return samples.reduce((sum, i) => sum + a[i], 0) / samples.length;
+  };
+  ok(name + ': both filling pressures average the programmed R waves despite residual activation',
+     Math.abs(m.lvEdp - atR(r.plv)) < 1e-8 && Math.abs(m.rvEdp - atR(r.prv)) < 1e-8,
+     'LV ' + fmt(m.lvEdp) + ' vs ' + fmt(atR(r.plv)) + ', RV ' + fmt(m.rvEdp) + ' vs ' + fmt(atR(r.prv)));
+}
+
 head('every lesion against the textbook');
 {
   const presets = new Set(C.VALIDATION.map(r => r[0]));

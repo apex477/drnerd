@@ -5,10 +5,9 @@
    retired. cut() returns the text between two anchors — `from` included, `to`
    excluded unless `inclusive` — and refuses unless each anchor occurs exactly
    once, the same rule patch() kept: an anchor that matches twice is not an
-   anchor. Build slots for repository files (@@SLOT[src:…]@@ and
-   @@SLOT[app:…]@@) are filled from the files they name, as scripts/
-   assemble-app.js fills them; a payload slot is left alone, because a payload
-   is the owner's licensed content and no suite reads it. */
+   anchor. The assembler resolves source, stylesheet and asset
+   slots from the repository. Leave payload slots alone because they can
+   contain the owner's licensed content. */
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -22,7 +21,7 @@ function once(src, anchor, where) {
 
 const resolve = repoResolver(null, ROOT);
 function fill(text) {
-  return text.replace(/@@SLOT\[(src|app):([^\]]+)\]@@/g, (m, kind, name) => {
+  return text.replace(/@@SLOT\[(src|app|asset):([^\]]+)\]@@/g, (m, kind, name) => {
     const body = resolve(kind, name);
     if (body === undefined) throw new Error(`no such ${kind} file for a slot: ${name}`);
     return body;

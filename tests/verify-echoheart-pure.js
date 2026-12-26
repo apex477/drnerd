@@ -189,6 +189,22 @@ head('on the scan');
   ok('filling runs toward the probe and ejection away from it, seen from the apex', fill > 0.3 && eject < -0.3, `${fill.toFixed(2)} and ${eject.toFixed(2)} m/s`);
   const [red, , blue] = Scan.ramp(0.3), [r2, , b2] = Scan.ramp(-0.3);
   ok('toward is red and away is blue, as the colour bar says', red > blue + 80 && b2 > r2 + 80, `${Math.round(red)}/${Math.round(blue)} and ${Math.round(r2)}/${Math.round(b2)}`);
+  // Inspect rendered pixels. The velocity field itself can extend across
+  // tissue because the coarse colour cells are interpolated into the image.
+  let painted = 0, spill = 0;
+  for (const [id, view, t] of [['mr', 'a4c', 0.42], ['as', 'plax', 0.4], ['normal', 'a4c', 0.76]]) {
+    scan(id, view, t);
+    const greyFrame = px.slice(), s = scan(id, view, t, { colour: true }), { ox, oy, px: scale, depth } = s.g;
+    px.forEach((pixel, i) => {
+      if (pixel === greyFrame[i]) return;
+      const x = (i % machine.w + 0.5 - ox) / scale, y = (Math.floor(i / machine.w) + 0.5 - oy) / scale;
+      const kind = s.at(x, y);
+      painted++;
+      if ((kind !== K.BLOOD && kind !== K.SMOKE) || Math.hypot(x, y) > depth - 0.5) spill++;
+    });
+  }
+  ok('the rendered colour stays in the blood pool and clear of the sector rim',
+     painted > 100 && spill === 0, spill + ' outside of ' + painted + ' coloured pixels');
   const walls = HEARTS.map(id => { const s = scan(id, 'psax-av', 0.3), pa = s.pose.labels.find(l => l[0] === 'PA'), la = s.pose.labels.find(l => l[0] === 'LA'); let n = 0; for (let k = 0; k <= 1; k += 0.005) { const t = s.at(pa[1] + (la[1] - pa[1]) * k, pa[2] + (la[2] - pa[2]) * k); if (t !== K.BLOOD && t !== K.SMOKE) n++; } return [id, n]; });
   ok('a wall stands between the pulmonary artery and the left atrium in every heart', walls.every(w => w[1] > 5), walls.map(w => w.join(' ')).join(', '));
   const meanOf = (view, t, tissue) => { const s = scan('normal', view, t), g = s.g; let n = 0, sum = 0;

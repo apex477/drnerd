@@ -8,7 +8,7 @@
  *
  * The recipes are EchoHeart.CASES (src/core/echoheart.js): a preset of the engine's own or none, and the changes on it.
  * Each is run to a steady state and one beat kept, or, for the two diagnoses that breathing explains, one breath of five.
- * Twelve channels, 64 samples to a beat, each written as one character for one of 64 levels between the channel's lowest
+ * Fifteen channels, 64 samples to a beat, each written as one character for one of 64 levels between the channel's lowest
  * and highest, which are kept as numbers: a peak read from them is the engine's own.
  *
  * A velocity is what continuous-wave Doppler would read: forward, the flow over the area that is open; backward through
@@ -23,7 +23,7 @@ const { EchoHeart } = require('../src/core/echoheart.js');
 
 const FILE = path.join(__dirname, '..', 'src', 'core', 'echobeats.js');
 const N = 64, SECONDS = 40;
-const CHANNELS = ['vlv', 'vrv', 'vla', 'vra', 'zmv', 'zav', 'ztv', 'zpv', 'umv', 'uav', 'utr', 'upv'];
+const CHANNELS = ['vlv', 'vrv', 'vla', 'vra', 'zmv', 'zav', 'ztv', 'zpv', 'umv', 'uav', 'utr', 'upv', 'plv', 'pao', 'pla'];
 const round = x => +x.toPrecision(5);
 
 function deep(a, b) {
@@ -43,6 +43,7 @@ function run(id) {
   const ch = {}; CHANNELS.forEach(c => { ch[c] = []; });
   for (let i = 0; i < beats * N; i++) {
     ch.vlv.push(r.v.lv[i]); ch.vrv.push(r.v.rv[i]); ch.vla.push(r.v.la[i]); ch.vra.push(r.v.ra[i]);
+    ch.plv.push(r.plv[i]); ch.pao.push(r.pao[i]); ch.pla.push(r.pla[i]);
     ch.zmv.push(r.zmv[i]); ch.zav.push(r.zav[i]); ch.ztv.push(r.ztv[i]); ch.zpv.push(r.zpv[i]);
     ch.umv.push(r.qmv[i] > 0 ? through(r.qmv[i], V.mitral[0], r.zmv[i]) : V.mitral[1] ? -across(r.plv[i], r.pla[i]) : 0);
     ch.uav.push(through(r.qav[i], V.aortic[0], r.zav[i])); ch.utr.push(across(r.prv[i], r.pra[i])); ch.upv.push(through(r.qpv[i], V.pulmonic[0], r.zpv[i]));
@@ -67,7 +68,7 @@ function text(b) {
   return `/* echobeats.js — the beats Echo Studio's live picture is drawn from. Written by tools/echo-bake.js, which runs
    src/core/circulation.js for each recipe in src/core/echoheart.js; not by hand. tests/verify-echoheart-pure.js runs the
    engine again and compares. The channels, for each case in this order: ${b.channels.slice(0, 8).join(' ')}
-   ${b.channels.slice(8).join(' ')}: chamber volumes in mL, how far each valve is open, velocities in m/s. */
+   ${b.channels.slice(8).join(' ')}: chamber volumes in mL, how far each valve is open, velocities in m/s, pressures in mmHg. */
 (function (root) {
 'use strict';
 root.EchoBeats = { n: ${b.n}, channels: ${JSON.stringify(b.channels).replace(/"/g, "'").replace(/,/g, ', ')}, data: {

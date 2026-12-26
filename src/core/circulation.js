@@ -329,23 +329,27 @@ function simulate(preset, o) {
    the highest beat's peak less the lowest's. */
 function measure(run) {
   const n = run.t.length, dt = run.dt, beat = run.beat;
-  const per = Math.round(beat / dt);
+  // Use the same clock as evaluate(). The previous beat's Hill tail can be
+  // positive at atrial onset. Round each event separately so non-integral
+  // samples per beat do not accumulate timing error.
+  const index = t => Math.round((t - run.t[0]) / dt);
   const beats = [];
-  for (let i0 = 0; i0 + per <= n; i0 += per) beats.push([i0, i0 + per]);
+  for (let k = Math.round(run.t[0] / beat); index((k + 1) * beat) <= n; k++) {
+    const start = k * beat;
+    beats.push([Math.max(0, index(start)), index(start + beat), index(start + run.p.pr)]);
+  }
   const mean = (a, i0, i1) => { let s = 0; for (let i = i0; i < i1; i++) s += a[i]; return s / (i1 - i0); };
   const max = (a, i0, i1) => { let m = -Infinity; for (let i = i0; i < i1; i++) m = Math.max(m, a[i]); return m; };
   const min = (a, i0, i1) => { let m = Infinity; for (let i = i0; i < i1; i++) m = Math.min(m, a[i]); return m; };
   const at = (a, i) => a[i];
   const avg = xs => xs.reduce((s, x) => s + x, 0) / xs.length;
 
-  const per1 = beats.map(([i0, i1]) => {
-    let iEd = i0, iEs = i0, iR = -1;
+  const per1 = beats.map(([i0, i1, iR]) => {
+    let iEd = i0, iEs = i0;
     for (let i = i0; i < i1; i++) {
       if (run.v.lv[i] > run.v.lv[iEd]) iEd = i;
       if (run.v.lv[i] < run.v.lv[iEs]) iEs = i;
-      if (iR < 0 && run.eV[i] > 0) iR = i;
     }
-    if (iR < 0) iR = iEd;
     let fwdA = 0, backA = 0, fwdM = 0, backM = 0, avGrad = 0, avN = 0, mvGrad = 0, mvN = 0;
     for (let i = i0; i < i1; i++) {
       const qa = run.qav[i], qm = run.qmv[i];

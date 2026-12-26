@@ -138,3 +138,79 @@ the PWA extracts content-addressed JPEG files and precaches them for first-use
 offline viewing. The split app also strips comments from its application
 handlers to preserve the existing transfer budget without changing source
 documentation or weakening the test.
+
+## R-wave sampling and live probe practice
+
+The source check above describes the earlier implementation. The timing
+error identified in [#803](https://github.com/drfahadkhan477-lab/drnerd/pull/803)
+is corrected in `Circulation.measure`. Both ventricular pressures use the
+sample nearest the programmed ventricular excitation, timed from each
+atrial onset plus the model's PR interval. A small positive tail of the
+preceding beat no longer counts as a new excitation. The breathing
+circulation and the breath-held Echo Studio heart have distinct inputs.
+Compare like presets with the same respiratory settings.
+
+### Acquiring a plane
+
+The trainer uses a synthetic mannequin and a simulated phased-array probe.
+Drag to a ring or choose an acoustic window by name, then adjust rotation
+and tilt. Rotation is relative to the starting view at that site. The tilt
+scale is a teaching control, with neutral and named endpoints. Guided scan
+asks for each available plane in the case and checks contact, rotation and
+tilt together. Choosing a view preset demonstrates the setup and ends the
+exercise.
+
+The drawing uses the nearest supported plane. Missing the centre shades
+one side of the sector, and obliquity attenuates returning echoes with
+depth. Losing contact blanks the image. These effects are qualitative.
+Anatomy, intercostal positions and marker directions are illustrative.
+The model does not reconstruct arbitrary slices or pressure against the
+skin. Gain changes the log signal before clipping. Depth adjusts the
+sector in centimetres relative to that view's preset. Neither changes
+blood flow.
+
+### Reading the signals
+
+Colour is masked to blood after interpolation, with a margin at the rim.
+Spectral Doppler uses the case's teaching trace for the selected valve.
+Weak contact hides that trace. There is no calculated angle correction.
+M-mode samples a steerable line through the same tissue geometry and
+receiver as 2D. Depth is vertical and time runs left to right with the
+ECG. The strip shows a whole model cycle with a moving time cursor.
+
+Open **Pressures** for the LV, aortic and LA pressure curves in mmHg and
+the LV pressure–volume loop. Their markers, the live LV volume and the
+cine slider follow the same clock. The curves cover the stored cycle,
+including a whole breath in the respiratory cases. The values are
+intracavitary or intravascular model pressures from the same engine run,
+sampled and quantized by `tools/echo-bake.js`. Interpolation can smooth a
+peak. Echo imaging itself does not measure these pressures directly.
+
+EDV and ESV are the largest and smallest stored LV samples of the current
+beat, rounded to mL. Total stroke volume and EF use those displayed
+volumes. With regurgitation, total stroke volume includes the regurgitant
+volume. The displays are teaching outputs, unsuitable for clinical use.
+
+### Measuring and reviewing
+
+**Calipers** freezes a 2D or colour frame. Tap twice inside the fan and
+drag the nearest crosshair to adjust it. Enter places or switches the
+active point. Arrow keys nudge it, Shift increases the step, and Escape
+exits. Endpoints use the sector's centimetre scale. Changing depth clears
+the measurement. Display precision is for practising the controls and
+does not establish anatomical accuracy.
+
+**Save frame** keeps the latest pair of captures in memory for comparison
+across planes, phases or cases. Review offers individual PNG downloads
+marked as simulated with case, phase, depth, gain and any distance. Reload
+clears the in-memory pair.
+
+### Regression evidence
+
+The timing check failed on the previous pressure sampler for both the
+normal and mitral stenosis runs. Browser checks failed when acquisition,
+gain and beat readings were disabled. Freezing rotation broke attenuation
+and guide checks. Fixing the beam in place broke the M-mode image check.
+A fixed distance scale, dropping the second capture and holding pressure
+at the start of the beat each failed their respective checks. Removing
+the final blood mask painted tissue in the colour pixel check.
