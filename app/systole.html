@@ -595,6 +595,8 @@ function extractRefImages(body){ return RefImport.images(body); }
 function stem(w){ return Terms.stem(w); }
 function stemWord(w){ return Terms.stemWord(w); }
 function tok(s){ return Terms.tok(s); }
+/* Unambiguous abbreviations, comparators and negation, as tokens beside tok()'s terms. Terms.tok is unchanged. */
+@@SLOT[src:src/core/medicalterms.js]@@
 
 /* The index's slot and state stand above REF's initializer (part 7n). */
 function stubTerms(t){ return Ranker.stubTerms(IDX,()=>VOCAB||(VOCAB=Object.keys(IDX.df).sort()),t); }

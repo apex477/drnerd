@@ -4,7 +4,9 @@
    What the Search screen finds and what Apex is handed from the fellow's notes are ranked here: a question and a
    reference note are each a document, tokenized by src/core/terms.js (Terms.tok), and a query is scored against
    them with BM25, a prefix for a word the index has never seen, a boost for the fellow's own notes and a credit for
-   the query's words in the query's order. These were app/systole.html's indexAdd(), indexStep()'s body, stubTerms()
+   the query's words in the query's order. Clinical tokens from src/core/medicalterms.js, when that module is loaded,
+   sit beside tok()'s terms: an unambiguous abbreviation and its full name, a comparator with its number, and a
+   negated word. Terms.tok itself is unchanged, and phrase pairs stay on tok()'s output. These were app/systole.html's indexAdd(), indexStep()'s body, stubTerms()
    and search(); the page keeps those names as one line each, and keeps the state they read and write (IDX, the index;
    VOCAB, its sorted vocabulary; the jobs that build it a slice at a time), handing it in:
 
@@ -35,6 +37,15 @@
 'use strict';
 
 const tok = s => root.Terms.tok(s);
+/* tok() drops numbers and "not", and leaves an abbreviation apart from its full name. MedicalTerms, loaded by the
+   page after Terms, adds the tokens that keep those distinctions. Absent, ranking is tok() alone. */
+function clinical(s){ return root.MedicalTerms ? root.MedicalTerms.tokens(s) : []; }
+/* The query, plus the other form of an unambiguous alias. A note keeps its own words; the alias token on both
+   sides is what lets the full name and the acronym meet, and the added words lift the shorter note over the weak tail. */
+function queryWords(query){
+  const more=root.MedicalTerms&&root.MedicalTerms.expand?root.MedicalTerms.expand(query):'';
+  return tok(more?String(query||'')+' '+more:query);
+}
 
 function job(qs, refs) {
   return {i:0, qs, refs, docs:[], df:Object.create(null), post:Object.create(null), bgdf:Object.create(null)};
@@ -42,9 +53,10 @@ function job(qs, refs) {
 
 function add(job, key, text, meta) {
   const docs=job.docs, df=job.df, post=job.post, bgdf=job.bgdf;
-  const ts=tok(text); if(!ts.length) return;
+  const ts=tok(text), extra=clinical(text); if(!ts.length&&!extra.length) return;
+  const all=ts.concat(extra);
   const tf=Object.create(null);
-  for(const t of ts) tf[t]=(tf[t]||0)+1;
+  for(const t of all) tf[t]=(tf[t]||0)+1;
   /* POSTINGS. df already needs a pass over the document's distinct terms;
      recording WHICH document, in the same pass, is what lets a prefix be
      scored from the postings of the terms it covers rather than by walking
@@ -52,11 +64,12 @@ function add(job, key, text, meta) {
   const di=docs.length;
   for(const t in tf){ df[t]=(df[t]||0)+1; (post[t]||(post[t]=[])).push(di); }
   /* ADJACENT PAIRS, over tok()'s own output, so a pair is two scored terms
-     side by side. Presence only: order is the evidence, not repetition. */
+     side by side. Presence only: order is the evidence, not repetition.
+     Clinical tokens are not words in that order, so they stay out of the pairs. */
   const bg=Object.create(null);
   for(let i=0;i+1<ts.length;i++) bg[ts[i]+'\u0001'+ts[i+1]]=1;
   for(const k in bg) bgdf[k]=(bgdf[k]||0)+1;
-  docs.push({key,len:ts.length,tf,meta,bg});
+  docs.push({key,len:all.length,tf,meta,bg});
 }
 
 /* Adds documents to the job until the time `until` has passed, or all of them when it is 0. The index when it is whole. */
@@ -106,7 +119,7 @@ function stubTerms(idx, vocab, t) {
 function search(IDX, query, opt, stubTerms) {
   /* As the page's search(query, {exclude=null, limit=5, kind=null}={}) had them: a default only where the option is absent. */
   const o=opt||{}, exclude=o.exclude===undefined?null:o.exclude, limit=o.limit===undefined?5:o.limit, kind=o.kind===undefined?null:o.kind;
-  const qt=tok(query); if(!qt.length) return [];
+  const words=queryWords(query), qt=words.concat(clinical(query)); if(!qt.length) return [];
   const k1=1.5,b=0.75, seen=Object.create(null), stubs=[];
   /* Split what was typed into terms the index knows and stubs it does not. A
      stub with nothing to prefix falls through to seen, where it scores zero —
@@ -140,9 +153,9 @@ function search(IDX, query, opt, stubTerms) {
   /* The query's adjacent pairs of KNOWN terms — a stub is in no document's
      pairs, so a pair with one would only dilute the fraction. */
   const qb=[];
-  for(let i=0;i+1<qt.length;i++){
-    if(!(qt[i] in seen)||!(qt[i+1] in seen)) continue;
-    const k=qt[i]+'\u0001'+qt[i+1]; if(!qb.includes(k)) qb.push(k);
+  for(let i=0;i+1<words.length;i++){
+    if(!(words[i] in seen)||!(words[i+1] in seen)) continue;
+    const k=words[i]+'\u0001'+words[i+1]; if(!qb.includes(k)) qb.push(k);
   }
   /* Each pair weighed by its rarity, as BM25 weighs a term: "heart failure"
      is in hundreds of notes and says little about which one was meant; a
@@ -156,6 +169,8 @@ function search(IDX, query, opt, stubTerms) {
     const d=docs[di];
     if(exclude&&d.key==='q:'+exclude) continue;
     if(kind&&d.meta.kind!==kind) continue;
+    /* STEMI and NSTEMI share words once an acronym query is expanded. A note that names only the other one is not a hit. */
+    if(root.MedicalTerms&&root.MedicalTerms.conflicts&&root.MedicalTerms.conflicts(qt,d.tf)) continue;
     const norm=k1*(1-b+b*d.len/IDX.avg);
     let s=0, covered=0;
     for(const t in seen){
