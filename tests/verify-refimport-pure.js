@@ -11,7 +11,7 @@
  *   - front matter is taken off and never becomes a note; its title, tags and source are read, quoted or not, and
  *     a source written as citation: or ref: is still a source; a file without it comes back as it was;
  *   - a heading inside a fenced code block does not split the note;
- *   - a JSON array of notes is taken as it stands; a Markdown file with several sections is a note per section,
+ *   - a JSON array of notes is taken as it stands, including a string source; a Markdown file with several sections is a note per section,
  *     titled with the front matter's title as a prefix; a file with one section is one note, titled from the front
  *     matter, else its heading, else its description, else its file name;
  *   - tags come from the front matter, else its name, else the file name;
@@ -68,7 +68,13 @@ head('a file becomes notes');
 {
   const json = '[{"title":"T1","body":"B1","tags":"x"},{"body":"B2"}]';
   ok('a JSON array is taken as it stands, an untitled note called Untitled', same(safely(() => R.parse(json, 'n.json')),
-    [{ title: 'T1', body: 'B1', tags: 'x' }, { title: 'Untitled', body: 'B2', tags: '' }]));
+    [{ title: 'T1', body: 'B1', tags: 'x', source: '' }, { title: 'Untitled', body: 'B2', tags: '', source: '' }]));
+  const sourced = '[{"title":"T3","body":"B3","tags":"y","source":"Invented source"}]';
+  ok('a JSON note keeps a string source, so an export can be imported again', same(safely(() => R.parse(sourced, 'n.json')),
+    [{ title: 'T3', body: 'B3', tags: 'y', source: 'Invented source' }]));
+  const badSource = '[{"title":"T4","body":"B4","source":{"page":1}}]';
+  ok('a JSON source that is not a string is dropped, not copied', same(safely(() => R.parse(badSource, 'n.json')),
+    [{ title: 'T4', body: 'B4', tags: '', source: '' }]));
   const multi = '---\ntitle: Valves\ntags: vhd\nsource: Invented Text\n---\n# Aortic stenosis\nGradient.\n## Mitral stenosis\nOpening snap.\n';
   ok('several sections: a note each, titled with the front matter\'s title first, its tags and source on each', same(safely(() => R.parse(multi, 'valves.md')), [
     { title: 'Valves — Aortic stenosis', body: 'Gradient.', tags: 'vhd', source: 'Invented Text' },
