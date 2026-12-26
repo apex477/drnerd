@@ -387,6 +387,8 @@ const SUITES = [
   /* How a text becomes the terms the search scores (docs/ROADMAP.md, E1): the stopwords, the clinical short words, the
      stemmer and the tokenizer, moved to src/core/terms.js. */
   ['terms-pure', 'a text becomes its terms lower-cased, without the words every question says, numbers or short words other than clinical abbreviations, a hyphenated word whole and as its parts; the stemmer makes the forms of a clinical word meet, leaves short words and KEEP alone, refuses a stem under five letters, and makes plurals singular'],
+  /* Alias, comparator and negation tokens beside Terms.tok, which stays the lexical baseline (src/core/medicalterms.js). */
+  ['medicalterms-pure', 'an unambiguous abbreviation and its full name retrieve each other, STEMI stays apart from NSTEMI and HFrEF from HFpEF, AS MS MR PE and RA are not expanded, a comparator keeps its number, a negated word is marked, and Terms.tok is unchanged'],
   /* A figure's width and height from its own header, so a note's figure keeps its room while it loads: without it
      cards grew under a scrolling finger, and a tap went to whatever had moved there (src/core/imagesize.js). */
   ['imagesize-pure', 'a PNG\'s, a GIF\'s, each WebP\'s and a JPEG\'s width and height are read from where the format puts them, past any EXIF, from the header alone; nothing is said for what cannot be read, nor for a size of 0 or past the limit; and the page reads each picture once'],
@@ -696,7 +698,7 @@ const SUITES = [
    from the owner's own built app. It measured the 102 that had been waiting,
    and the split build again: 198. */
 /* The complete Systole family run at 391f7c5 also measured reader-assets-pure. */
-const PENDING_RECORD = ['echoheart-pure', 'echoview', 'echo-kernel-pure', 'echo-cath-pure', 'echo-sound-pure'];
+const PENDING_RECORD = ['echoheart-pure', 'echoview', 'echo-kernel-pure', 'echo-cath-pure', 'echo-sound-pure', 'medicalterms-pure'];
 
 /* ── suites deleted since the record was last written ───────────────────────
    The mirror of PENDING_RECORD. A suite removed from the registry is still in

@@ -62,7 +62,8 @@ function create(env) {
     return { up, down, step };
   }
   function stripOf(w, h) {
-    const key = [now.id, now.trace, w, h].join(); if (strip && strip.key === key) return strip;
+    const beat = H.beat(H.CASES[now.id] ? now.id : 'normal');
+    const key = [now.id, now.trace, w, h, beat && beat.hr, beat && beat.rhythm, beat && beat.beatSec, beat && beat.ch.vlv.hi].join(); if (strip && strip.key === key) return strip;
     const c = doc.createElement('canvas'), g = c.getContext('2d'), T = S.TRACES[now.trace], R = scale(now.trace), n = span(), N = Scan.noise(), clicks = S.clicks(now.id, now.trace, n);
     const cw = c.width = Math.max(1, Math.round(Math.min(720, w * 1.4))), ch = c.height = Math.max(1, Math.round(h * 1.4)), im = g.createImageData(cw, ch), out = new Uint32Array(im.data.buffer), y0 = R.up / (R.up - R.down) * ch, k = ch / (R.up - R.down);
     for (let x = 0; x < cw; x++) {
@@ -161,11 +162,14 @@ function create(env) {
   let lead = null;
   function traces(L) {
     const n = span(), e = L.ecg, low = heart.low, x = e.x + mod(t, n) / n * e.w, mid = e.y + e.h * 0.70, gain = e.h * 0.58;
-    const key = [e.x, e.y, e.w, e.h, n, low].join();
+    const beat = H.beat(H.CASES[now.id] ? now.id : 'normal');
+    const liveLead = !!(beat && beat.ch.eV);
+    const leadAt = f => liveLead ? 0.12 * H.read(beat, 'eA', f) + 1.05 * H.read(beat, 'eV', f) : H.ecg(mod(f, 1), low);
+    const key = [e.x, e.y, e.w, e.h, n, low, liveLead ? beat.hr : 75, liveLead ? beat.rhythm : 'sinus', liveLead ? beat.ch.eV.hi : 0].join();
     if (!lead || lead.key !== key) {                       // each beat sampled at the same moments, or their peaks would differ
-      const path = new win.Path2D(); for (let i = 0, N = n * 160; i <= N; i++) path.lineTo(e.x + i / N * e.w, mid - H.ecg(mod(i / 160, 1), low) * gain); lead = { key, path };
+      const path = new win.Path2D(); for (let i = 0, N = n * 160; i <= N; i++) path.lineTo(e.x + i / N * e.w, mid - leadAt(i / 160) * gain); lead = { key, path };
     }
-    ctx.save(); ctx.strokeStyle = LINE; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.stroke(lead.path); ctx.fillStyle = GROUND; ctx.fillRect(x + 2, e.y - 4, 12, e.h + 10); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, mid - H.ecg(mod(t, 1), low) * gain, 3.4, 0, 7); ctx.fill();
+    ctx.save(); ctx.strokeStyle = LINE; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.stroke(lead.path); ctx.fillStyle = GROUND; ctx.fillRect(x + 2, e.y - 4, 12, e.h + 10); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, mid - leadAt(t) * gain, 3.4, 0, 7); ctx.fill();
     if (split > 0.02) {
       const d = L.dop, k = ease(split), s = stripOf(Math.round(d.w), Math.round(d.h)), R = s.R, Y = v => d.y + (R.up - v) / (R.up - R.down) * d.h, X = at => d.x + mod(at, n) / n * d.w; ctx.globalAlpha = k;
       ctx.drawImage(s.c, d.x, d.y, d.w, d.h); ctx.strokeStyle = FAINT; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(d.x, Y(0)); ctx.lineTo(d.x + d.w, Y(0)); ctx.stroke();
