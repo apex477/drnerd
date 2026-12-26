@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+/*
+ * Clinical tokens beside the lexical tokenizer — src/core/medicalterms.js, used by src/core/ranker.js.
+ *
+ *   node tests/verify-medicalterms-pure.js
+ *
+ * Terms.tok stays the baseline: it still drops numbers and "not", and still keeps STEMI apart from its full name.
+ * Ranking adds tokens from the original text. Invented notes only. Each expected token is written here from the
+ * rule, not read back from the module.
+ *
+ * What is measured:
+ *   - an unambiguous abbreviation and its full name share one alias token, both ways, and the query gains the
+ *     missing form;
+ *   - STEMI is not NSTEMI, including non-STEMI and non-ST-elevation, and HFrEF is not HFpEF;
+ *   - AS, MS, MR, PE and RA are not expanded;
+ *   - a comparator keeps its number, so EF ≥ 40% and EF < 35% are different queries;
+ *   - a negated word is marked, including don't, and an affirmative query is not;
+ *   - on the invented library, each of those queries ranks the matching note first and keeps the other form,
+ *     and does not keep the sibling diagnosis;
+ *   - the page loads the module once, after Terms, and the ranker asks it for tokens.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { blankComments } = require('./_source.js');
+
+let passed = 0, failed = 0;
+const ok = (label, cond, detail = '') => {
+  cond ? passed++ : failed++;
+  console.log((cond ? '  PASS  ' : '  FAIL  ') + label + (detail ? '  → ' + detail : ''));
+};
+const head = t => console.log('\n── ' + t + ' ──');
+const J = v => JSON.stringify(v);
+
+const ROOT = path.join(__dirname, '..');
+const ctx = {};
+vm.createContext(ctx);
+for (const f of ['src/core/terms.js', 'src/core/medicalterms.js', 'src/core/ranker.js']) {
+  vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx);
+}
+const T = ctx.Terms, M = ctx.MedicalTerms, R = ctx.Ranker;
+const tokens = s => M.tokens(s);
+const expand = s => M.expand(s);
+
+head('the lexical tokenizer is unchanged');
+{
+  ok('EF ≥ 40% and EF < 35% are still only the word ef', J(T.tok('EF ≥ 40%')) === J(['ef']) && J(T.tok('EF < 35%')) === J(['ef']), J(T.tok('EF ≥ 40%')) + ' / ' + J(T.tok('EF < 35%')));
+  ok('do not give aspirin and do give aspirin are still the same two words', J(T.tok('do not give aspirin')) === J(['give', 'aspirin']) && J(T.tok('do give aspirin')) === J(['give', 'aspirin']));
+  ok('STEMI is still not the terms of its full name', J(T.tok('STEMI')) === J(['stemi']) && J(T.tok('ST-elevation myocardial infarction')) === J(['st-elevat', 'elevat', 'myocardial', 'infarct']), J(T.tok('ST-elevation myocardial infarction')));
+}
+
+head('alias tokens');
+{
+  ok('STEMI and its full name share one alias token', J(tokens('STEMI')) === J(['~alias~stemi']) && J(tokens('ST-elevation myocardial infarction')) === J(['~alias~stemi']), J(tokens('STEMI')) + ' / ' + J(tokens('ST-elevation myocardial infarction')));
+  ok('and the query gains the form it does not already have', expand('STEMI') === 'st elevation myocardial infarction' && expand('ST-elevation myocardial infarction') === 'stemi', expand('STEMI') + ' / ' + expand('ST-elevation myocardial infarction'));
+  ok('NSTEMI, non-STEMI and the non-ST full name are nstemi, not stemi', ['NSTEMI', 'non-STEMI', 'non-ST-elevation myocardial infarction'].every(s => J(tokens(s)) === J(['~alias~nstemi'])), ['NSTEMI', 'non-STEMI', 'non-ST-elevation myocardial infarction'].map(s => J(tokens(s))).join(' | '));
+  ok('HFrEF is not HFpEF, by acronym or by full name', J(tokens('HFrEF')) === J(['~alias~hfref']) && J(tokens('heart failure with reduced ejection fraction')) === J(['~alias~hfref']) && J(tokens('HFpEF')) === J(['~alias~hfpef']) && J(tokens('heart failure with preserved ejection fraction')) === J(['~alias~hfpef']));
+  ok('AS, MS, MR, PE and RA emit no alias and expand to nothing', ['AS', 'MS', 'MR', 'PE', 'RA', 'aortic stenosis', 'mitral stenosis'].every(s => tokens(s).length === 0 && expand(s) === ''), ['AS', 'PE', 'RA'].map(s => J(tokens(s)) + '/' + expand(s)).join(' | '));
+  ok('the alias list is version 1', M.VERSION === 1, String(M.VERSION));
+}
+
+head('comparators and negation');
+{
+  ok('EF ≥ 40% keeps the greater-or-equal threshold, with the percent', J(tokens('EF ≥ 40%')) === J(['~ge~40pct', '~ef~ge~40pct']), J(tokens('EF ≥ 40%')));
+  ok('EF < 35% keeps the less-than threshold, and the two are not the same tokens', J(tokens('EF < 35%')) === J(['~lt~35pct', '~ef~lt~35pct']) && J(tokens('EF < 35%')) !== J(tokens('EF ≥ 40%')), J(tokens('EF < 35%')));
+  ok('do not give aspirin marks give and aspirin as negated', J(tokens('do not give aspirin')) === J(['~neg~give', '~neg~aspirin']), J(tokens('do not give aspirin')));
+  ok('don\'t give aspirin marks the same words', J(tokens("don't give aspirin")) === J(['~neg~give', '~neg~aspirin']), J(tokens("don't give aspirin")));
+  ok('do give aspirin marks nothing', J(tokens('do give aspirin')) === J([]), J(tokens('do give aspirin')));
+}
+
+const refs = [
+  { id: 'stemi', title: 'STEMI', tags: '', body: 'STEMI pathway and reperfusion.' },
+  { id: 'full', title: 'Infarction', tags: '', body: 'ST-elevation myocardial infarction needs reperfusion.' },
+  { id: 'nstemi', title: 'NSTEMI', tags: '', body: 'NSTEMI follow-up only.' },
+  { id: 'nfull', title: 'NonSTEMI', tags: '', body: 'Non-ST-elevation myocardial infarction follow-up.' },
+  { id: 'hfref', title: 'HFrEF', tags: '', body: 'HFrEF follow-up.' },
+  { id: 'fullhf', title: 'Reduced', tags: '', body: 'Heart failure with reduced ejection fraction.' },
+  { id: 'hfpef', title: 'HFpEF', tags: '', body: 'HFpEF follow-up.' },
+  { id: 'fullpef', title: 'Preserved', tags: '', body: 'Heart failure with preserved ejection fraction.' },
+  { id: 'both', title: 'Both', tags: '', body: 'STEMI and NSTEMI pathways differ.' },
+  { id: 'ge', title: 'Higher', tags: '', body: 'EF ≥ 40% is the cutoff in this invented note.' },
+  { id: 'lt', title: 'Lower', tags: '', body: 'EF < 35% is the cutoff in this invented note.' },
+  { id: 'give', title: 'Give', tags: '', body: 'Do give aspirin after stenting.' },
+  { id: 'deny', title: 'Deny', tags: '', body: 'Do not give aspirin after stenting.' },
+  { id: 'aortic', title: 'Aortic', tags: '', body: 'Aortic stenosis murmur.' },
+];
+const idx = R.step(R.job([], refs), 0, () => 0);
+const stubs = t => R.stubTerms(idx, () => Object.keys(idx.df).sort(), t);
+const ids = q => R.search(idx, q, { kind: 'r', limit: 8 }, stubs).map(h => h.meta.id);
+const has = (q, id) => ids(q).includes(id);
+const first = q => ids(q)[0] || '';
+
+head('ranking on invented notes');
+{
+  ok('STEMI finds the full-name note and the acronym note, full name first or acronym first, and not an NSTEMI-only note',
+     (first('STEMI') === 'full' || first('STEMI') === 'stemi') && has('STEMI', 'full') && has('STEMI', 'stemi') && !has('STEMI', 'nstemi') && !has('STEMI', 'nfull'),
+     ids('STEMI').join(','));
+  ok('the full STEMI name finds the acronym note, and not an NSTEMI-only note',
+     has('ST-elevation myocardial infarction', 'stemi') && has('ST-elevation myocardial infarction', 'full') && !has('ST-elevation myocardial infarction', 'nstemi') && !has('ST-elevation myocardial infarction', 'nfull'),
+     ids('ST-elevation myocardial infarction').join(','));
+  ok('NSTEMI finds its own notes and not a STEMI-only note',
+     (first('NSTEMI') === 'nfull' || first('NSTEMI') === 'nstemi') && has('NSTEMI', 'nfull') && has('NSTEMI', 'nstemi') && !has('NSTEMI', 'stemi') && !has('NSTEMI', 'full'),
+     ids('NSTEMI').join(','));
+  ok('a note that names both STEMI and NSTEMI is still found by STEMI', has('STEMI', 'both'), ids('STEMI').join(','));
+  ok('HFrEF finds the reduced notes and not a preserved note',
+     has('HFrEF', 'hfref') && has('HFrEF', 'fullhf') && !has('HFrEF', 'hfpef') && !has('HFrEF', 'fullpef') && (first('HFrEF') === 'fullhf' || first('HFrEF') === 'hfref'),
+     ids('HFrEF').join(','));
+  ok('the reduced full name finds the HFrEF acronym note and not a preserved note',
+     has('heart failure with reduced ejection fraction', 'hfref') && !has('heart failure with reduced ejection fraction', 'hfpef') && !has('heart failure with reduced ejection fraction', 'fullpef'),
+     ids('heart failure with reduced ejection fraction').join(','));
+  ok('HFpEF finds the preserved notes and not a reduced note',
+     has('HFpEF', 'hfpef') && has('HFpEF', 'fullpef') && !has('HFpEF', 'hfref') && !has('HFpEF', 'fullhf'),
+     ids('HFpEF').join(','));
+  ok('heart failure, with no alias, still finds both reduced and preserved notes',
+     has('heart failure', 'fullhf') && has('heart failure', 'fullpef'), ids('heart failure').join(','));
+  ok('EF ≥ 40% ranks the ≥ 40% note first, and EF < 35% ranks the < 35% note first',
+     first('EF ≥ 40%') === 'ge' && first('EF < 35%') === 'lt', first('EF ≥ 40%') + ' / ' + first('EF < 35%'));
+  ok('do not give aspirin ranks the negated note first, and do give aspirin ranks the affirmative note first',
+     first('do not give aspirin') === 'deny' && first('do give aspirin') === 'give', first('do not give aspirin') + ' / ' + first('do give aspirin'));
+  ok('AS does not retrieve the aortic stenosis note', ids('AS').length === 0, ids('AS').join(',') || '(none)');
+  ok('aortic stenosis still finds that note', first('aortic stenosis') === 'aortic', ids('aortic stenosis').join(','));
+}
+
+head('the page and the ranker');
+{
+  const page = blankComments(fs.readFileSync(path.join(ROOT, 'app', 'systole.html'), 'utf8'));
+  const terms = page.indexOf('@@SLOT[src:src/core/terms.js]@@');
+  const med = page.indexOf('@@SLOT[src:src/core/medicalterms.js]@@');
+  const tok = page.indexOf('function tok(s){ return Terms.tok(s); }');
+  ok('the module is written into the page once, after Terms and after tok()',
+     med >= 0 && page.split('@@SLOT[src:src/core/medicalterms.js]@@').length === 2 && terms >= 0 && med > terms && tok > terms && med > tok,
+     'terms ' + terms + ', tok ' + tok + ', medical ' + med);
+  const src = blankComments(fs.readFileSync(path.join(ROOT, 'src', 'core', 'ranker.js'), 'utf8'));
+  ok('the ranker asks MedicalTerms for tokens, the query expansion and a sibling conflict',
+     src.includes('root.MedicalTerms.tokens') && src.includes('root.MedicalTerms.expand') && src.includes('root.MedicalTerms.conflicts'));
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
