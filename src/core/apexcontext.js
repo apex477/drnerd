@@ -19,6 +19,34 @@
 (function (root) {
 'use strict';
 
+/* A compact revision label for a note and excerpt, never an authenticity
+   check. Store offsets so the reader can recover the exact supplied text. */
+function evidenceId(r,start=0){
+  let a=2166136261, b=5381;
+  const value=JSON.stringify([r.id,r.title,r.source,r.tags,r.body,start]);
+  for(let i=0;i<value.length;i++){
+    const c=value.charCodeAt(i);
+    a=Math.imul(a^c,16777619);
+    b=Math.imul(b,33)^c;
+  }
+  return 'E'+(a>>>0).toString(36)+'x'+(b>>>0).toString(36);
+}
+
+function excerptStart(body,query,env){
+  if(body.length<=4000) return 0;
+  const terms=new Set(env.tok(query));
+  let best=0, score=0, pos=0;
+  for(const para of body.split('\n\n')){
+    const matches=new Set(env.tok(para.toLowerCase()).filter(t=>terms.has(t))).size;
+    if(matches>score){ best=pos; score=matches; }
+    pos+=para.length+2;
+  }
+  if(best<3000) return 0;
+  const floor=Math.min(best-1000,body.length-4000);
+  const boundary=body.indexOf('\n\n',floor);
+  return boundary>=0&&boundary<best?boundary+2:floor;
+}
+
 function grounded(userText,q,limit,budget,env){
   const hits=env.search((userText+' ').repeat(3)+(q?env.clip(q.s,160):''),{kind:'r',limit});
   if(!hits.length){
@@ -28,11 +56,13 @@ function grounded(userText,q,limit,budget,env){
   for(const h of hits){
     const r=env.refs().find(x=>x.id===h.meta.id); if(!r) continue;
     const clipped=String(r.body||'').length>4000;
+    const start=excerptStart(String(r.body||''),userText,env);
+    const evidence=evidenceId(r,start);
     const block=env.fence('NOTE',
-      `title: ${env.safe(r.title||'Untitled')}${r.source?'\n    source: '+env.safe(r.source):''}${r.tags?'\n    tags: '+env.safe(r.tags):''}${clipped?'\n    excerpt: truncated; additional text is not supplied':''}`,
-      env.clip(r.body,4000));
+      `title: ${env.safe(r.title||'Untitled')}${r.source?'\n    source: '+env.safe(r.source):''}${r.tags?'\n    tags: '+env.safe(r.tags):''}${clipped?'\n    excerpt: truncated; additional text is not supplied':''}\n    evidence: [${evidence}]`,
+      env.clip(String(r.body||'').slice(start),4000));
     if(used+block.length>budget){ full=true; break; }
-    used+=block.length; parts.push(block); kept.push({...h.meta,clipped});
+    used+=block.length; parts.push(block); kept.push({...h.meta,clipped,start,evidence});
   }
   return {used,full,
     text:`\n\nTHE FELLOW'S REFERENCE LIBRARY — these notes are the ONLY material you may teach from in this reply. Cite each by title.\n\n`+parts.join('\n\n'),
@@ -121,6 +151,6 @@ function instruction(q,extra,explainOnly,format,env){
   return format?format(prefix,context):prefix+context;
 }
 
-root.ApexContext = { grounded, retrieved, system, ctx, instruction };
+root.ApexContext = { evidenceId, grounded, retrieved, system, ctx, instruction };
 
 })(typeof window !== 'undefined' ? window : this);

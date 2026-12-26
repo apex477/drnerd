@@ -65,10 +65,23 @@ function sections(body){
 }
 /* Raw file text + filename -> [{title,body,tags,source}]. */
 function parse(raw,filename){
-  try{
-    const j=JSON.parse(raw);
-    if(Array.isArray(j)) return j.map(x=>({title:x.title||'Untitled',body:x.body||'',tags:x.tags||''}));
-  }catch(_){}
+  let json;
+  try{ json=JSON.parse(raw); }
+  catch(_){ if(/\.json$/i.test(filename))throw Error('Invalid JSON'); }
+  if(Array.isArray(json)){
+    // Reject a whole restricted batch before the first note is saved. A
+    // parse failure must never turn a review draft into a plain-text note.
+    return json.map(x=>{
+      const review=x?.reviewStatus??x?.quality?.reviewStatus;
+      if(typeof x?.body!=='string'||x.permissions?.providerSharing===false||
+         x.allowProvider===false||x.aiPolicy==='local-only'||x.sourceType==='question-bank'||
+         (review!==undefined&&review!=='reviewed'))throw Error('Restricted reference');
+      return {title:typeof x.title==='string'&&x.title||'Untitled',body:x.body,
+        tags:typeof x.tags==='string'?x.tags:'',
+        ...(typeof x.source==='string'?{source:x.source}:{})};
+    });
+  }
+  if(/\.json$/i.test(filename)||json?.pages||json?.records)throw Error('Use a reviewed chapter');
   const {body,meta}=frontmatter(raw);
   const fmTitle=(meta&&meta.title)||'';
   const source=(meta&&meta.source)||'';

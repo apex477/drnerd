@@ -69,6 +69,14 @@ head('a file becomes notes');
   const json = '[{"title":"T1","body":"B1","tags":"x"},{"body":"B2"}]';
   ok('a JSON array is taken as it stands, an untitled note called Untitled', same(safely(() => R.parse(json, 'n.json')),
     [{ title: 'T1', body: 'B1', tags: 'x' }, { title: 'Untitled', body: 'B2', tags: '' }]));
+  const round = R.parse(JSON.stringify([{title:'Atlas',body:'EF < 35%',source:'Synthetic, PDF 2',permissions:{providerSharing:true}}]),'n.json')[0];
+  ok('JSON preserves a source without accepting grants', round.source==='Synthetic, PDF 2' && !round.permissions);
+  for(const input of [[{title:'Hold',body:'test',permissions:{providerSharing:false}}],
+    [{body:'test',reviewStatus:'pending'}], {sourceId:'draft',pages:[{text:'test'}]}]){
+    let refused=false;
+    try{ R.parse(JSON.stringify(input),'unreviewed.json'); }catch(_){refused=true;}
+    ok('private drafts and local-only records cannot become ordinary Apex notes',refused);
+  }
   const multi = '---\ntitle: Valves\ntags: vhd\nsource: Invented Text\n---\n# Aortic stenosis\nGradient.\n## Mitral stenosis\nOpening snap.\n';
   ok('several sections: a note each, titled with the front matter\'s title first, its tags and source on each', same(safely(() => R.parse(multi, 'valves.md')), [
     { title: 'Valves — Aortic stenosis', body: 'Gradient.', tags: 'vhd', source: 'Invented Text' },

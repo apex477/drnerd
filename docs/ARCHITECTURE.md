@@ -1,5 +1,7 @@
 # Systole — the shape of it, in one page
 
+See [Private chapters and Apex evidence](APEX-RAG.md) for reviewed imports, offline search, citation checks and recovery.
+
 Written 2026-10-27, for the reader who has to change something and wants to know
 what they are standing on. `AGENTS.md` holds the rules; this holds the map.
 

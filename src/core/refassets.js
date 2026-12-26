@@ -381,7 +381,10 @@ function figuresForHits(hits,cap,env){
   for(const h of (hits||[])){
     if(!h||h.kind!=='r') continue;
     const r=env.REF().find(x=>x.id===h.id); if(!r) continue;
-    for(const img of env.extractRefImages(r.body)){
+    // Don't attach an image that belongs to an omitted part of the note.
+    if(h.evidence&&root.ApexContext?.evidenceId(r,h.start)!==h.evidence)continue;
+    const excerpt=Number.isSafeInteger(h.start)?r.body.slice(h.start,h.start+4000):r.body;
+    for(const img of env.extractRefImages(excerpt)){
       if(seen[img.key]) continue;               // two notes may cite one figure
       const dataUrl=env.refImgSrc(img.key);
       if(!dataUrl) continue;

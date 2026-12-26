@@ -1,5 +1,7 @@
 # Writing reference notes Apex can be held to
 
+See [Private chapters and Apex evidence](APEX-RAG.md) for reviewed imports, offline search, citation checks and recovery.
+
 How to write the `.md` files so grounded mode actually works. This is not
 generic markdown advice — it is shaped by exactly what the importer does with
 your file and what retrieval does with the result.

@@ -82,6 +82,37 @@ function tok(s){
   return out;
 }
 
-root.Terms = { STOP, SHORTOK, stemWord, stem, tok };
+/* Additional evidence features only. Keep the bank tokenizer and the original
+   display text intact. A number or a negation is a ranking clue, never proof. */
+const concepts = [
+  ['nstemi', /\b(?:nstemi|non[ -]st[ -]elevation myocardial infarction)\b/i],
+  ['stemi', /\b(?:stemi|st[ -]elevation myocardial infarction)\b/i],
+  ['hfref', /\b(?:hfref|heart failure with reduced (?:ejection fraction|ef))\b/i],
+  ['hfpef', /\b(?:hfpef|heart failure with preserved (?:ejection fraction|ef))\b/i],
+  ['lbbb', /\b(?:lbbb|left bundle branch block)\b/i],
+  ['dapt', /\b(?:dapt|dual antiplatelet therapy)\b/i],
+  ['ffr', /\b(?:ffr|fractional flow reserve)\b/i],
+  ['lvad', /\b(?:lvad|left ventricular assist device)\b/i],
+  ['asvalve', /\baortic stenosis\b/i],
+  ['afib', /\b(?:afib|atrial fibrillation)\b/i]
+];
+function medical(text){
+  const s=String(text||'').replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ');
+  const out=[];
+  for(const [key,re] of concepts){
+    const input=key==='stemi'?s.replace(/\bnon[ -]st[ -]elevation/gi,' '):s;
+    if(re.test(input)) out.push('@'+key);
+  }
+  if(!out.includes('@asvalve')&&/\bAS\b/.test(s)&&/\b(?:valve|gradient|TAVR)\b/i.test(s))
+    out.push('@asvalve');
+  const quantities=/(<=|>=|≤|≥|<|>|=)\s*(\d+(?:\.\d+)?)\s*(%|mg|mmhg|ml|μg|mcg|g)?/gi;
+  let m;
+  while((m=quantities.exec(s))) out.push('#'+m[1].replace('≤','<=').replace('≥','>=')+m[2]+(m[3]||'').toLowerCase());
+  for(const n of s.matchAll(/\b(?:not|never|avoid|without|no) (?:to )?([a-z]{3,})\b/gi))
+    out.push('!'+stem(n[1].toLowerCase()));
+  return [...new Set(out)];
+}
+
+root.Terms = { medical, STOP, SHORTOK, stemWord, stem, tok };
 
 })(typeof window !== 'undefined' ? window : this);

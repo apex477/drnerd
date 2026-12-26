@@ -1,0 +1,2 @@
+# Optional PDF tooling only. Markdown needs just Python 3.10+.
+PyMuPDF==1.26.6

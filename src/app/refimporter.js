@@ -70,6 +70,10 @@ function pick(env){
       try{
         if(/\.zip$/i.test(f.name)){
           const {files,skipped}=await env.ZipRead().read(await env.blobBytes(f));
+          if(files.some(z=>z.name==='knowledge.v1')){
+            env.toast('Use Private chapters to open a reviewed package.');
+            continue;
+          }
           report.skipped+=skipped.length;
           for(const z of files){
             /* Zips from macOS carry a __MACOSX shadow of every file. */

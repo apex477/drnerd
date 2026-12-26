@@ -346,11 +346,11 @@ head('the wiring: the pager, the form, Delete, Export and the way in (docs/ROADM
     'function refExport(){ RefsScreen.exportNotes(document,REFS_ENV); }', 'function goRefs(id){ RefsScreen.go(id,REFS_ENV); }'];
   ok('the page keeps the eight names, each one line that hands the module the page\'s env, below the module\'s slot', LINES.every(l => count(l) === 1 && page.indexOf(l) > page.indexOf(SLOT)), LINES.map(l => count(l)).join(' '));
   const ENV = (page.match(/const REFS_ENV=\{[\s\S]*?\};/) || [''])[0];
-  const LENDS = ['state:()=>REFS_STATE', 'notes:()=>REF', 'page:()=>REF_PAGE', 'card:r=>refCard(r)', 'newest:()=>refsNewestFirst()', 'viewed:()=>refViewed()', 'add:(t,b,g)=>refAdd(t,b,g)',
+  const LENDS = ["copy:(t,b,g,s)=>refAdd(t,b,g,s)","allowed:()=>!apexAway()&&BANK.aiPolicy!=='local-only'",'state:()=>REFS_STATE', 'notes:()=>REF', 'page:()=>REF_PAGE', 'card:r=>refCard(r)', 'newest:()=>refsNewestFirst()', 'viewed:()=>refViewed()', 'add:(t,b,g)=>refAdd(t,b,g)',
     'update:(id,p)=>refUpdate(id,p)', 'del:id=>refDelete(id)', 'more:()=>refMore()', 'observer:()=>window.IntersectionObserver', 'style:el=>getComputedStyle(el)', 'screen:()=>S.screen',
     'show:s=>{ S.screen=s; }', 'render:()=>render()', 'top:()=>toTop()', 'toast:m=>toast(m)'];
   const lent = ENV.replace(/^const REFS_ENV=\{|\};$/g, '').replace(/\s*\n\s*/g, '');
-  ok('the env lends the seventeen names the module asks for, each the page\'s own, asked when used', count('const REFS_ENV={') === 1 && LENDS.every(l => ENV.includes(l)) && lent.length === LENDS.join(',').length, lent.slice(0, 200));
+  ok('the env lends the reference and private chapter actions, each the page\'s own, asked when used', count('const REFS_ENV={') === 1 && LENDS.every(l => ENV.includes(l)) && lent.length === LENDS.join(',').length, lent.slice(0, 200));
   /* REFS_STATE, run over the page's own four declarations: what it reads and writes is the page's variables. */
   const STATE = (page.match(/const REFS_STATE=\{[\s\S]*?\};/) || [''])[0];
   const sctx = {}; vm.createContext(sctx);

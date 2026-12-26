@@ -15,7 +15,7 @@
  * The system prompt, moved from the page (roadmap E1): over the page's own SYSTEM and GROUNDED, built from its own lines, the
  * page's systemPrompt() gives the prompt alone in open mode and the prompt then the grounding rule in grounded mode, nothing
  * added and nothing reordered (the stable head prompt caching depends on, roadmap A2); and both strings are the ones the page
- * gave before the move, by their SHA-256 and length, for the ACCSAP bank's name. An edit to the prompt's text is meant to
+ * reviewed for source attribution, by their SHA-256 and length, for the ACCSAP bank's name. An edit to the prompt's text is meant to
  * change those two lines, on purpose, in the same change.
  */
 'use strict';
@@ -70,6 +70,12 @@ head('grounded: the notes alone');
   ok('the notes are said to be the only material, and each is cited', /ONLY material you may teach from/.test(r.text) && r.hits.map(h => h.id).join(' ') === 'r1 r2' && r.full === false && r.used > 0);
   ok('each grounded result tracks clipping',
     r.hits[0].clipped===true && r.hits[1].clipped===false);
+  ok('each supplied note has an evidence token that changes with the passage',
+    r.hits.every(h=>h.evidence && r.text.includes('['+h.evidence+']')) &&
+    C.evidenceId(NOTES[0])!==C.evidenceId({...NOTES[0],body:'revision'}));
+  const late={...p.env,refs:()=>[{...NOTES[0],body:'Intro. '.repeat(800)+'\n\nReserve measurement. Except when uncertain.'}]};
+  const windowed=C.grounded('reserve measurement',null,6,15600,late);
+  ok('a late match travels with its exception', windowed.text.includes('Reserve measurement. Except when uncertain.'));
   const tight = C.grounded('x', null, 6, 200, page({ env: { grounded: () => true } }).env);
   ok('a budget too small for the first note keeps none and says it was full', tight.hits.length === 0 && tight.full === true && tight.used === 0);
   const one = page({ env: { grounded: () => true } });
@@ -170,9 +176,9 @@ head('the system prompt, moved from the page: the prompt first, the grounding ru
   ok('grounded mode is the prompt first, then the grounding rule, and nothing else', grounded === SYS + GR && grounded.indexOf(SYS) === 0,
      grounded.startsWith(SYS) ? `${grounded.length - SYS.length - GR.length} characters besides` : grounded.slice(0, 40));
   const sha = t => crypto.createHash('sha256').update(t).digest('hex');
-  ok('and both are the strings the page gave before the move (SHA-256 and length, the ACCSAP bank)',
+  ok('and both match the reviewed evidence prompts (SHA-256 and length, the ACCSAP bank)',
      sha(open) === '3ced6251296f0885dfe9f66e5d1c0d6648c0ee06e99ea696f9f9a52b24264488' && open.length === 5518
-     && sha(grounded) === '91cdc7bc6a451a6f7db09a03e32b159db0c8f008bb56fbcf946f2dfc076ea7c8' && grounded.length === 6892,
+     && sha(grounded) === 'a86bdbfb2e6eb68316384e0de9367ab6f0d11880dd6594a3bb45fe4f118ca5a5' && grounded.length === 7174,
      `open ${sha(open).slice(0, 12)}… ${open.length}, grounded ${sha(grounded).slice(0, 12)}… ${grounded.length}`);
   ok('the page keeps systemPrompt() as one line handing over AI_GROUNDED, SYSTEM and GROUNDED, defined once, with no copy of the joining',
      blankComments(raw).split(LINE).length === 2 && blankComments(raw).split('function systemPrompt(').length === 2 && !blankComments(raw).includes('SYSTEM+GROUNDED'), String(blankComments(raw).split(LINE).length - 1));

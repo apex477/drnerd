@@ -1074,6 +1074,7 @@ step('lift the cycle\'s diagrams and the 12-lead out of the app code', () => {
    The lift takes the module only as it is in src/, so a step that edited it
    after its mesh was baked stops the build here. */
 const onDemandModules = {
+  knowledge: ['src/app/knowledge.js'],
   echo: ['src/core/echo.js', 'src/core/echobeats.js', 'src/core/echoheart.js', 'src/core/echoscan.js', 'src/core/echosigns.js',
     'src/ui/echoview.js', 'src/ui/echo.js', 'src/ui/echocontrols.js'],
   claude: ['src/core/apexclaude.js'],
@@ -1086,6 +1087,14 @@ for (const [bundle, modules] of Object.entries(onDemandModules)) {
     const at = appCode.indexOf(block);
     if (at < 0 || appCode.indexOf(block, at + 1) >= 0) throw new Error('expected one ' + bundle + ' module bundle');
     let lean = require('./strip-comments.js').strip(block);
+    // The same content-addressed asset runs as UI or index worker. Only code
+    // enters the precache. The worker receives local documents by postMessage.
+    if (bundle === 'knowledge') {
+      const helpers = ['terms', 'ranker'].map(n => require('./strip-comments.js').strip(
+        fs.readFileSync(path.join(ROOT, 'src/core', n + '.js'), 'utf8'))).join('\n');
+      lean = `if(typeof window==='undefined'){\n${helpers}\n}\n${lean}`;
+      new (require('vm').Script)(lean, { filename: bundle });
+    }
     if (onDemandStyles[bundle]) {
       const css = fs.readFileSync(path.join(ROOT, onDemandStyles[bundle]), 'utf8'), cat = html.indexOf(css);
       if (cat < 0 || html.slice(cat + css.length, cat + css.length + 8) !== '</style>') throw new Error(onDemandStyles[bundle] + ' is not the last sheet in the page');
@@ -1452,6 +1461,7 @@ fs.writeFileSync(path.join(DIST, psw.css), psw.cssBytes);
 fs.copyFileSync(path.join(ROOT, 'docs', 'vendor', 'photoswipe', 'LICENSE'), path.join(DIST, 'vendor', 'photoswipe-LICENSE.txt'));
 fs.writeFileSync(path.join(DIST, psw.pf), psw.pfBytes);
 fs.writeFileSync(path.join(DIST, psw.lab), psw.labBytes);
+fs.writeFileSync(path.join(DIST, psw.knowledge), psw.knowledgeBytes);
 fs.writeFileSync(path.join(DIST, psw.circ), psw.circBytes);
 fs.writeFileSync(path.join(DIST, psw.wig), psw.wigBytes);
 fs.writeFileSync(path.join(DIST, psw.echo), psw.echoBytes);
@@ -1654,7 +1664,7 @@ const CONTENT = 'accsap-content-' + CONTENT_V;
    So: the files the app genuinely cannot start without are precached
    atomically and any failure is a real failure. Everything else is cached
    best-effort, one request at a time, and a miss is shrugged off. */
-const PRECACHE  = ['.', 'index.html', 'app.js', 'manifest.webmanifest', ${JSON.stringify(psw.name)}, ${JSON.stringify(psw.css)}, ${JSON.stringify(psw.pf)}, ${JSON.stringify(psw.lab)}, ${JSON.stringify(psw.circ)}, ${JSON.stringify(psw.wig)}, ${JSON.stringify(psw.echo)}, ${JSON.stringify(psw.claude)}, ${JSON.stringify(psw.heart3d)}, ${JSON.stringify(echoAssets.map(([n]) => 'echo/' + n)).slice(1, -1)}${NO_CONTENT ? '' : ", 'content/questions.json'"}];
+const PRECACHE  = ['.', 'index.html', 'app.js', 'manifest.webmanifest', ${JSON.stringify(psw.name)}, ${JSON.stringify(psw.css)}, ${JSON.stringify(psw.pf)}, ${JSON.stringify(psw.lab)}, ${JSON.stringify(psw.knowledge)}, ${JSON.stringify(psw.circ)}, ${JSON.stringify(psw.wig)}, ${JSON.stringify(psw.echo)}, ${JSON.stringify(psw.claude)}, ${JSON.stringify(psw.heart3d)}, ${JSON.stringify(echoAssets.map(([n]) => 'echo/' + n)).slice(1, -1)}${NO_CONTENT ? '' : ", 'content/questions.json'"}];
 /* Which bucket a precached URL belongs in. questions.json is precached because
    the app cannot start without it, and content-versioned because that is what
    it is — so install writes it to CONTENT while the shell files go to SHELL.
@@ -2034,7 +2044,7 @@ try {
 if (PUBLIC && process.argv.includes('--public-inventory')) {
   const files = ['index.html', 'app.js', 'sw.js', 'manifest.webmanifest', '_headers',
     ...manifest.icons.map(icon => icon.src),
-    psw.name, psw.css, psw.pf, psw.lab, psw.circ, psw.wig, psw.echo, psw.claude, psw.heart3d,
+    psw.name, psw.css, psw.pf, psw.lab, psw.knowledge, psw.circ, psw.wig, psw.echo, psw.claude, psw.heart3d,
     'vendor/photoswipe-LICENSE.txt', 'vendor/perfect-freehand-LICENSE.txt',
     ...SCAN_FILES.map(name => 'heart-scan/' + name),
     ...fontAssets.map(([name]) => 'fonts/' + name),

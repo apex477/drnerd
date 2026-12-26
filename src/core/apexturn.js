@@ -78,13 +78,13 @@ async function run(st, d, q, hist, extra, explainOnly=false){
   // The six live chips are a navigation aid. Keep a separate local record
   // for this reply, including initial hits that a later search displaces.
   // Replace entries instead of editing objects already saved with a message.
-  const sources=new Map();
+  const sources=new Map(), searches=new Set();
   function record(hits){
     for(const h of hits||[]){
       if(!h||!['r','q'].includes(h.kind)||typeof h.id!=='string'||!h.id)continue;
-      const key=h.kind+':'+h.id;
+      const key=JSON.stringify([h.kind,h.id,h.evidence]);
       const label=h.kind==='r'?h.title||'Untitled note':h.ch+' · '+h.n;
-      sources.set(key,{kind:h.kind,id:h.id,label:String(label).slice(0,160),
+      sources.set(key,{kind:h.kind,id:h.id,...(h.evidence?{evidence:h.evidence,start:h.start||0}:{}),label:String(label).slice(0,160),
         clipped:h.clipped===true||sources.get(key)?.clipped===true});
     }
   }
@@ -145,6 +145,14 @@ async function run(st, d, q, hist, extra, explainOnly=false){
       // running another call or sending a follow-up to the provider.
       const results=[];
       for(const c of turn.calls){
+        if(c.name==='search_question_bank'&&d.grounded()&&typeof c.input?.query==='string'){
+          const key=JSON.stringify([c.input.query.trim(),c.input.limit]);
+          if(searches.has(key)){
+            results.push({id:c.id,name:c.name,content:'Already searched. Use the earlier evidence or report insufficient coverage.'});
+            continue;
+          }
+          searches.add(key);
+        }
         const tool=d.runTool(c.name,c.input);
         const out=tool.review?await tool.review({controller,origin,q,hist,seen,id:c.id}):tool;
         if(st.abort!==controller||controller.signal.aborted||(tool.review&&d.away()))return;

@@ -255,6 +255,49 @@ head('grounded retrieval ranks notes before bank results can crowd them out');
     result.result.includes('Alpha is the topic') && !result.result.includes('BANK-ONLY-ANSWER-SENTINEL'));
 }
 
+head('grounded ranking is independent of bank commentary');
+{
+  const w = world({ grounded: true });
+  w.REF.push({ id: 'a', title: 'Alpha', body: 'alpha' },
+             { id: 'b', title: 'Beta', body: 'beta' });
+  for (const ex of ['alpha', 'beta']) {
+    w.ALL_Q = w.POOL = Array.from({ length: 60 }, (_, i) =>
+      ({ ...q, id: 'bank-' + i, s: 'synthetic', o: [{ t: 'test' }], ci: 0, ex }));
+    w.invalidateIndex();
+    w.search('synthetic');
+    const query = 'alpha beta';
+    const ids = w.groundedContext(query, null).hits.map(h => h.id);
+    const tool = w.runTool('search_question_bank', { query, limit: 1 });
+    ok('both tied notes survive with ' + ex + ' commentary', ids.join() === 'a,b');
+    ok('tool limit preserves the same winner with ' + ex, tool.cite?.[0]?.id === 'a');
+  }
+  w.REF.splice(0, 1);
+  w.invalidateIndex();
+  ok('a deleted note leaves the reference index', w.groundedContext('alpha', null).hits.length === 0);
+}
+
+head('medical evidence ranking');
+{
+  const w = world({ grounded: true });
+  const labels = ['ST-elevation myocardial infarction', 'heart failure with reduced ejection fraction',
+    'left bundle branch block', 'dual antiplatelet therapy', 'fractional flow reserve', 'left ventricular assist device'];
+  const abbreviations = ['STEMI','HFrEF','LBBB','DAPT','FFR','LVAD'];
+  const first = query => w.groundedContext(query, null).hits[0]?.id;
+  w.REF.push(...labels.map((title,i)=>({id:abbreviations[i], title, body:'Synthetic'})),
+    {id:'high',title:'EF',body:'EF ≥ 40%'}, {id:'low',title:'EF',body:'EF < 35%'},
+    {id:'yes',body:'give sample drug'}, {id:'no',body:'do not give sample drug'},
+    {id:'other',body:'non-ST-elevation myocardial infarction'});
+  ok('medical acronyms resolve to expanded names', abbreviations.every(x=>first(x)===x));
+  ok('quantitative match respects inequality and number', first('EF < 35%')==='low');
+  ok('an explicit negative phrase prefers the negative statement', first('do not give sample drug')==='no');
+  w.REF.splice(0,labels.length);
+  w.invalidateIndex();
+  ok('non-ST elevation alone never expands to STEMI', !first('STEMI'));
+  w.REF.push({id:'device',body:'LVAD'});
+  w.invalidateIndex();
+  ok('the full device name finds an abbreviation', first(labels[5])==='device');
+}
+
 head('grounded searches in one reply share one budget');
 {
   const w = world({ grounded: true });

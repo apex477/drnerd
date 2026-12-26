@@ -40,7 +40,9 @@ function job(qs, refs) {
 
 function add(job, key, text, meta) {
   const docs=job.docs, df=job.df, post=job.post, bgdf=job.bgdf;
-  const ts=tok(text); if(!ts.length) return;
+  const ts=tok(text);
+  if(job.medical) ts.push(...root.Terms.medical(text));
+  if(!ts.length) return;
   const tf=Object.create(null);
   for(const t of ts) tf[t]=(tf[t]||0)+1;
   /* POSTINGS. df already needs a pass over the document's distinct terms;
@@ -54,7 +56,7 @@ function add(job, key, text, meta) {
   const bg=Object.create(null);
   for(let i=0;i+1<ts.length;i++) bg[ts[i]+'\u0001'+ts[i+1]]=1;
   for(const k in bg) bgdf[k]=(bgdf[k]||0)+1;
-  docs.push({key,len:ts.length,tf,meta,bg});
+  docs.push({key,len:ts.length,tf,meta,bg,...(job.concepts?{vector:vector(text)}:{})});
 }
 
 /* Adds documents to the job until the time `until` has passed, or all of them when it is 0. The index when it is whole. */
@@ -104,13 +106,15 @@ function stubTerms(idx, vocab, t) {
 function search(IDX, query, opt, stubTerms) {
   /* As the page's search(query, {exclude=null, limit=5, kind=null}={}) had them: a default only where the option is absent. */
   const o=opt||{}, exclude=o.exclude===undefined?null:o.exclude, limit=o.limit===undefined?5:o.limit, kind=o.kind===undefined?null:o.kind;
-  const qt=tok(query); if(!qt.length) return [];
+  const qt=tok(query);
+  if(IDX.medical) qt.push(...root.Terms.medical(query));
+  if(!qt.length) return [];
   const k1=1.5,b=0.75, seen=Object.create(null), stubs=[];
   /* Split what was typed into terms the index knows and stubs it does not. A
      stub with nothing to prefix falls through to seen, where it scores zero —
      the same nothing it scored before, and not an error. */
   for(const t of qt){
-    const terms=stubTerms(t);
+    const terms=/^[@#!]/.test(t)?null:stubTerms(t);
     if(terms) stubs.push({terms});
     else seen[t]=(seen[t]||0)+1;
   }
@@ -212,10 +216,70 @@ function warm(env){
   };
   env.indexYield(slice);
 }
+const referenceIndexes=new WeakMap();
 function invalidate(env){
+  referenceIndexes.delete(env);
   env.pearlCache=null; env.IDX=null; env.VOCAB=null; env.IDXJOB=null; }
-function find(query,opts,env){ if(!env.IDX) env.buildIndex(); return search(env.IDX,query,opts,env.stubTerms); }
+function find(query,opts,env){
+  // Filter before computing document frequencies, average length and prefixes.
+  if(opts&&opts.kind==='r'){
+    let entry=referenceIndexes.get(env);
+    if(!entry){
+      const work=job([],env.indexJob().refs);
+      work.medical=true;
+      const idx=step(work,0);
+      idx.medical=true;
+      entry={idx,vocab:null};
+      referenceIndexes.set(env,entry);
+    }
+    const vocab=()=>entry.vocab||(entry.vocab=Object.keys(entry.idx.df).sort());
+    return search(entry.idx,query,opts,t=>stubTerms(entry.idx,vocab,t));
+  }
+  if(!env.IDX) env.buildIndex();
+  return search(env.IDX,query,opts,env.stubTerms);
+}
 
-root.Ranker = { job, add, step, stubTerms, search, PREFIX_MIN, indexStep, build, warm, invalidate, find };
+/* Sparse, curated concepts. Only used by explicit private-library searches.
+   One coordinate per clinical concept and one per related mechanism. */
+function vector(text){
+  const v=root.Terms.medical(text).filter(k=>k[0]==='@');
+  const groups=[
+    /ventricular assist|\blvad\b|mechanical circulatory support/i,
+    /bundle branch block|\blbbb\b|intraventricular conduction delay/i,
+    /fractional flow reserve|\bffr\b|pressure wire/i,
+    /dual antiplatelet|\bdapt\b|platelet inhibition/i,
+    /reduced ejection fraction|\bhfref\b|systolic dysfunction/i,
+    /myocardial infarction|\bn?stemi\b|acute coronary syndrome/i
+  ];
+  groups.forEach((re,i)=>{ if(re.test(text))v.push(i); });
+  return v;
+}
+function related(idx,query){
+  const q=vector(query);
+  if(!q.length)return [];
+  const hits=[];
+  for(const d of idx.docs){
+    const v=d.vector||[], common=v.filter(t=>q.includes(t)).length;
+    if(common) hits.push({meta:d.meta,score:common/Math.sqrt(q.length*v.length)});
+  }
+  return hits.sort((a,b)=>b.score-a.score);
+}
+function lookup(idx,query,mode='lexical',limit=10){
+  let vocab;
+  const lexical=search(idx,query,{kind:'r',limit:Math.max(30,limit)},
+    t=>stubTerms(idx,()=>vocab||(vocab=Object.keys(idx.df).sort()),t));
+  if(mode==='lexical')return lexical.slice(0,limit);
+  const semantic=related(idx,query).slice(0,30);
+  if(mode==='concept')return semantic.slice(0,limit);
+  const ranks=new Map();
+  for(const list of [lexical,semantic])list.forEach(({meta},i)=>{
+    const hit=ranks.get(meta.id)||{meta,score:0};
+    hit.score+=1/(61+i);
+    ranks.set(meta.id,hit);
+  });
+  return [...ranks.values()].sort((a,b)=>b.score-a.score).slice(0,limit);
+}
+
+root.Ranker = { lookup, job, add, step, stubTerms, search, PREFIX_MIN, indexStep, build, warm, invalidate, find };
 
 })(typeof window !== 'undefined' ? window : this);

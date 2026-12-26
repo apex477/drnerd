@@ -610,3 +610,15 @@ html[data-reading-width="full"] #ai{--apex-col:640px}
 .ref-body td{padding:9px 12px;border-bottom:1px solid var(--border);
   color:var(--muted);vertical-align:top}
 .ref-body tbody tr:last-child td{border-bottom:0}
+
+/* A chapter stays collapsed until the reader opens its local catalogue. */
+#knowledgeShelf{font-size:14px;line-height:1.55;overflow-wrap:break-word;overflow-wrap:anywhere}
+#knowledgeShelf summary{padding:12px 0;cursor:pointer;color:var(--teal);font-weight:600}
+#knowledgeShelf select,#knowledgeShelf button{max-width:100%;min-height:44px;white-space:normal;margin:4px 4px 4px 0}
+#knowledgeShelf label{display:flex;align-items:center;min-height:44px}
+#knowledgeShelf input[type=checkbox]{flex:none;width:22px;height:22px;margin:0 10px 0 0}
+#knowledgeShelf table{border-collapse:collapse}
+#knowledgeShelf td{padding:6px;border:1px solid var(--border)}
+#knowledgeShelf [data-k=results]{color:var(--text);font-size:16px}
+#apexStyle{max-width:100%;min-height:44px}
+[data-answer-sources] blockquote{margin:8px 0;white-space:pre-wrap;overflow-wrap:break-word;overflow-wrap:anywhere}

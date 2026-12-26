@@ -185,6 +185,9 @@ head('moved from the page in E1, part 7p: the figures a turn\'s notes carry, and
   const env = (over = {}) => Object.assign({ REF: () => REF, extractRefImages: b => IMGS[b] || [], refImgSrc: k => (k === 'gone' ? '' : 'data:' + k), AI_GROUNDED: () => false,
     refFiguresForHits: (h, c) => { log.push('figures ' + c); return R.figuresForHits(h, c, env(over)); } }, over);
   const hits = [{ kind: 'q', id: 'r1' }, null, { kind: 'r', id: 'missing' }, { kind: 'r', id: 'r1' }, { kind: 'r', id: 'r2' }, { kind: 'r', id: 'r3' }];
+  const limited=R.figuresForHits([{kind:'r',id:'r1',start:0,clipped:true}],4,env({
+    REF:()=>[{id:'r1',body:' '.repeat(4001)+'B1'}],extractRefImages:b=>b.includes('B1')?IMGS.B1:[]}));
+  ok('figures outside the supplied excerpt stay local',limited.length===0);
   const all = R.figuresForHits(hits, 10, env());
   ok('each note\'s figures in order, a figure two notes cite once, one with no bytes left out, and only notes found',
      J(all.map(f => f.key)) === J(['k1', 'k2', 'k3', 'k4', 'k5']) && J(all[0]) === J({ key: 'k1', caption: 'one', dataUrl: 'data:k1', noteTitle: 'Valve note' }) && all[1].noteTitle === 'Valve note', J(all.map(f => f.key)));

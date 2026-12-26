@@ -75,7 +75,7 @@ function results(query, notes, searchFn, max) {
   var byId = Object.create(null);
   (notes || []).forEach(function (n) { if (n && n.id != null) byId[n.id] = n; });
   var hits;
-  try { hits = searchFn(q, { limit: 80 }) || []; } catch (_) { hits = []; }
+  try { hits = searchFn(q, { kind: 'r', limit: 80 }) || []; } catch (_) { hits = []; }
   var seen = Object.create(null), ordered = [];
   hits.forEach(function (h) {
     var m = h && h.meta;

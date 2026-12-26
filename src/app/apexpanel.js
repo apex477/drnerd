@@ -99,6 +99,26 @@ function setupPanelHtml(head, kit){
   return head+apexLocalHtml()+setupHtml()+`<div class="ai-disclaim">Study aid, not clinical advice — Apex can be wrong; check anything that changes care.</div>`;
 }
 
+/* Only a fixed instruction can be selected. The draft alone drives retrieval. */
+let teaching=0;
+const styles=[
+  ['Default',''],
+  ['Basic Concepts','Start with first principles in plain language.'],
+  ['Resident','Connect mechanisms to differential diagnosis and reasoning.'],
+  ['Consultant','Discuss advanced mechanisms, controversy, caveats and applicability.'],
+  ['FCPS Examination','Focus on exam traps, high-yield differentials and viva pearls.'],
+  ['Molecular Mechanisms','Explain relevant receptors, channels and cellular physiology.'],
+  ['Clinical Trial','Report PICO, design, endpoints, rates, effects, confidence intervals and limitations. Identify missing data.'],
+  ['Guideline Comparison','Compare years, populations, recommendation classes and levels of evidence. Flag missing sources.'],
+  ['Textbook Comparison','Attribute each point to Braunwald or Topol only when supplied. Identify gaps and differences.'],
+  ['Sticky Notes','Give short supplementary points with source IDs for study notes.'],
+  ['Viva','Ask one progressive question at a time. Evaluate my last response and explain omissions.']
+];
+function teachingMenu(){
+  return '<select class="chip" id="apexStyle" aria-label="Teaching style">'+styles.map(([name],i)=>
+    '<option value="'+i+'"'+(i===teaching?' selected':'')+'>'+name+'</option>').join('')+'</select>';
+}
+
 function panelHtml(head, q, hist, kit){
   const {CHIPS,aiBusy,lastHits,lastHitsKey,apexChipsOpen,apexFigsOpen,apexFigsFor,refImgAttrs,apexLocalHtml,clip,md,e,icon}=kit;
   /* A reply belongs to the thread it was asked in. Moving to the next question while it is being written used to show
@@ -127,15 +147,29 @@ function panelHtml(head, q, hist, kit){
   // Never guess a historic answer's sources from the current library.
   function sources(m){
     if(m.err||!Array.isArray(m.sources))return '';
-    if(!m.sources.length)return '<small data-answer-sources>No retrieved sources for this reply.</small>';
     const rows=m.sources.filter(h=>h&&['q','r'].includes(h.kind)&&typeof h.id==='string'&&
       typeof h.label==='string'&&typeof h.clipped==='boolean');
     if(rows.length!==m.sources.length)return '<small data-answer-sources>Source details unavailable.</small>';
+    const tokens=[...new Set(String(m.content||'').match(/\[E[a-z0-9_-]+\]/gi)||[])];
+    const unknown=tokens.filter(t=>!rows.some(h=>h.evidence&&'['+h.evidence+']'===t));
+    const flag=unknown.length?'<small role="status">Unknown citation · '+e(unknown.join(', '))+'</small>':'';
+    function detail(h){
+      if(!/^E[a-z0-9]+$/.test(h.evidence||''))return '';
+      const token='['+h.evidence+']';
+      const note=kit.REF?.find(r=>r.id===h.id);
+      const current=note&&root.ApexContext?.evidenceId(note,h.start)===h.evidence;
+      const status=tokens.includes(token)?'ID matched · verify claim':'Supplied only';
+      return ' · '+token+' '+status+(current?
+        '<br>'+e(note.source||'')+'<blockquote>'+e(note.body.slice(h.start||0,(h.start||0)+4000))+'</blockquote>'+
+        '<button class="chip" data-evidence="'+h.evidence+'" data-start="'+(Number.isSafeInteger(h.start)?h.start:0)+'">Open reference</button>':
+        ' · Original changed or unavailable');
+    }
+    if(!rows.length)return flag+'<small data-answer-sources>No retrieved sources for this reply.</small>';
     const title=m.reused?'Matching sources':'Sources supplied';
     const warning=rows.some(h=>h.clipped)?' · Clipped text':'';
-    return `<details data-answer-sources><summary>${title} (${rows.length})${warning}</summary>
+    return flag+`<details data-answer-sources><summary>${title} (${rows.length})${warning}</summary>
       <small>Check claims against the originals. Retrieval alone cannot verify them.</small>
-      <ul>${rows.map(h=>`<li>${h.kind==='q'?'Item':'Note'} · ${e(h.label)} · ${e(h.id)}${h.clipped?' · Clipped':''}</li>`).join('')}</ul>
+      <ul>${rows.map(h=>`<li>${h.kind==='q'?'Item':'Note'} · ${e(h.label)} · ${e(h.id)}${h.clipped?' · Clipped':''}${detail(h)}</li>`).join('')}</ul>
     </details>`;
   }
   const msgs=hist.length
@@ -167,7 +201,7 @@ function panelHtml(head, q, hist, kit){
      ${srcStrip}
      ${figStrip}
      <div class="chips${apexChipsOpen?' open':''}" id="aiChips">${apexLocalHtml(true)}${CHIPS.map((c,i)=>(!c[2]||c[2](q))?`<button class="chip${i<2?' hot':''}" data-chip="${i}">${e(c[0])}</button>`:'').join('')}
-       <button class="chip" data-chip="explain" title="Explain your draft using supplied context, without study tools">Explain draft · no tools</button>
+       ${teachingMenu()}<button class="chip" data-chip="explain" title="Explain your draft using supplied context, without study tools">Explain draft · no tools</button>
        ${hist.length?'<button class="chip" data-chip="clear">Clear thread</button>':''}</div>
      <div class="ai-foot"><div class="ai-input">
        <button class="ai-more${apexChipsOpen?' on':''}" id="aiMore" type="button"
@@ -270,6 +304,14 @@ function bindChat(q,env){
     if(fw) fw.classList.toggle('open',env.apexFigsOpen);
     figsBtn.setAttribute('aria-expanded',env.apexFigsOpen?'true':'false');
   };
+  const menu=document.getElementById('apexStyle');
+  if(menu)menu.onchange=()=>{ teaching=styles[menu.selectedIndex]?menu.selectedIndex:0; };
+  panel.querySelectorAll('[data-evidence]').forEach(b=>b.onclick=()=>{
+    if(env.apexAway())return;
+    const note=env.REF().find(r=>root.ApexContext.evidenceId(r,+b.dataset.start)===b.dataset.evidence);
+    if(note){ env.toggleAI(); env.goRefs(note.id); }
+    else env.toast('Source changed or unavailable.');
+  });
   panel.querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{
     if(b.dataset.chip==='explain'){ const draft=document.getElementById('aiIn'); if(draft&&draft.value.trim()) env.fire(draft.value,true); else if(draft) draft.focus(); return; }
     if(b.dataset.chip==='clear'){ delete env.CHATS()[q?q.id:'_general']; env.saveJSON(env.AI_CHAT(),env.CHATS()); env.buildAI(); return; }
@@ -313,6 +355,7 @@ function sendApproved(text,explainOnly,env){
   env.refFenceRoll();
   let extra={text:'',hits:[]};
   try{ extra=env.retrievedContext(text,q); }catch(_){}
+  if(teaching)extra.text='\nTeaching style within the current evidence rules: '+styles[teaching][1]+'\n'+extra.text;
   env.lastHits=extra.hits; env.lastHitsKey=q?q.id:'_general';
   busyThread={key:q?q.id:'_general', label:q?'Item '+q.n:'your general conversation'};
   env.aiBusy=true; env.buildAI();

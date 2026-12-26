@@ -102,6 +102,15 @@ head('BM25 and the boosts');
   ok('the query\'s words in its order: the note holding the phrase ranks above one with the words scattered', ids(ordered).startsWith('r3'), ids(ordered));
 }
 
+{
+  const j=R.job([],[{id:'x',body:'Left ventricular assist device'},{id:'y',body:'Other'}]);
+  j.medical=true; j.concepts=true;
+  const idx=R.step(j,0);idx.medical=true;
+  ok('a concept-only match enters the fused list once', R.lookup(idx,'mechanical circulatory support','lexical').length===0&&
+     R.lookup(idx,'mechanical circulatory support','hybrid')[0]?.meta.id==='x'&&R.lookup(idx,'LVAD','hybrid').length===1);
+  ok('a one-letter prefix never reaches a private posting',!R.lookup(idx,'a','lexical').length);
+}
+
 head('kind, exclude, limit and the weak tail');
 {
   const qOnly = search('aortic stenosis', { kind: 'q' });

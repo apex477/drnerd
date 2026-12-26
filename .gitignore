@@ -123,3 +123,9 @@ signing.properties
 *.db-wal
 *.db-shm
 *.db-journal
+
+# Private RAG workspaces, exports and local Python tooling.
+SystoleAI/
+*.systole.zip
+__pycache__/
+.venv/

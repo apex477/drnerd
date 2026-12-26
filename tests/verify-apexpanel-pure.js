@@ -94,6 +94,10 @@ head('the thread');
   const body = g1(p, /<div class="ai-body" id="aiBody" role="region" aria-label="Apex conversation" tabindex="0">([\s\S]*?)<\/div>\n/) || '';
   ok('after the head, the conversation as a region the keyboard can reach, and the thread alone in it', p.startsWith('[HEAD]<div class="ai-body" id="aiBody" role="region" aria-label="Apex conversation" tabindex="0"><div class="msg user">'), p.slice(0, 140));
   ok('what was asked, through e(); the reply as markdown', body === '<div class="msg user">E(Why <b>?)</div><div class="msg bot">MD(Because **x**)</div>', body);
+  const cited=panel(Q,[{role:'assistant',content:'Claim [E123abc] [E404]',sources:[
+    {id:'n',kind:'r',label:'Atlas',clipped:false,evidence:'E123abc'}]}]);
+  ok('matches an evidence token and flags an invented one',cited.includes('ID matched')&&cited.includes('Unknown citation')&&cited.includes('E404'));
+  ok('optional teaching styles stay in the prompt tray',p.includes('Teaching style')&&p.includes('FCPS')&&p.includes('Viva'));
   const odd = panel(Q, [{ role: 'assistant', content: 'Old', reused: true }, { role: 'assistant', content: 'Bad <x>', err: true }, { role: 'assistant', content: 'Cut', incomplete: true }]);
   ok('a reply that reused an explanation says so; a failed one is an error through e(), not markdown; one cut short says so', odd.includes('<div class="msg bot"><p class="src-lbl">Reused explanation · matching context</p>MD(Old)</div><div class="msg bot">[icon alert icon-sm] E(Bad <x>)</div><div class="msg bot">MD(Cut)<p class="src-lbl">Response reached its output limit and may be incomplete. Ask Apex to continue.</p></div>'), g1(odd, /tabindex="0">([\s\S]{0,300})/));
   const none = panel(Q, []);

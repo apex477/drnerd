@@ -287,6 +287,20 @@ head('each answer keeps only the sources available when it was written');
      after[6].clipped && after[6].label==='Invented · 7' && !J(after).includes('do not copy') && !J(after).includes('"ci"'));
 }
 
+{
+  const hist=[{role:'user',content:'ask',apexOrigin:{provider:'gemini'}}];
+  const w=world({hist,hits:[{id:'n',title:'Atlas',kind:'r',evidence:'Eabc'}],replies:[{text:'Claim [Eabc]'}]});
+  await w.go();
+  ok('the saved source retains its supplied token',w.hist[1]?.sources?.[0]?.evidence==='Eabc');
+}
+
+{
+  const request={name:'search_question_bank',input:{query:'why'}}
+  const w=world({grounded:true,replies:[{text:'',calls:[request,request]},{text:'Done'}]});
+  await w.go();
+  ok('identical evidence requests consume the retrieval allowance once',w.log.filter(e=>e[0]==='runTool').length===1&&w.log.find(e=>e[0]==='exchange')?.[1].length===2);
+}
+
 head('6. six steps at most');
 {
   const many = world({ replies: Array.from({ length: 9 }, (_, i) => ({ text: 'step ' + (i + 1), calls: calls(1) })) });

@@ -47,6 +47,9 @@ const NOTES = [
   { id: 'n3', title: 'Heart failure — Devices', body: 'An ICD is indicated after MI with EF 30% or less.' },
 ];
 /* search() as the app returns it: questions and notes mixed, best first. */
+let filter;
+N.results('device',[],(q,o)=>{filter=o;return [];});
+ok('offline note search uses the medical reference index',filter?.kind==='r');
 const fakeSearch = order => () => order.map(x => x[0] === 'q' ? { meta: { kind: 'q', id: x } } : { meta: { kind: 'r', id: x } });
 
 head('the module loads and says what it offers');

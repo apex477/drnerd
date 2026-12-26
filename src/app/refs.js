@@ -133,6 +133,17 @@ function screenHtml(REF, kit){
         <button class="btn" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)" data-action="refImportText">⤒ Import .md / .txt / .json</button>
         <button class="btn" style="background:var(--card);border:1.5px solid var(--border);color:var(--muted)" data-action="refExport">⤓ Export notes</button>
       </div>
+      <details id="knowledgeShelf" class="ref-hint">
+        <summary>Private chapters · offline search</summary>
+        <p>Review packages locally. Only explicitly copied notes become available to Apex. Keep your original packages for restore.</p>
+        <input type="file" accept=".zip" aria-label="Import reviewed chapter" data-k="load">
+        <select class="chip" aria-label="Chapter" data-k="sources"></select>
+        <input type="search" aria-label="Search private chapter" data-k="query">
+        <label><input type="checkbox" data-k="hybrid"> Include related concepts (experimental)</label>
+        <button class="chip" type="button" data-k="find">Search chapter</button>
+        <button class="chip" type="button" data-k="remove">Remove chapter</button>
+        <div data-k="status" role="status"></div><div data-k="results"></div>
+      </details>
       <div class="ref-hint">Bold a phrase in a sentence to practise recalling it. Markdown files split on <code>#</code> headings — one note per section. Nothing you write leaves this device except as context on your own API calls.</div>
     </div>
     <div class="section-label">${viewed?'Source note':`${REF.length} note${REF.length===1?'':'s'} indexed`}</div>
@@ -157,6 +168,17 @@ function more(doc,env){
   if(st.watch){ st.watch.unobserve(pager); st.watch.observe(pager); }
 }
 function mountPager(doc,env){
+  const shelf=doc.getElementById('knowledgeShelf');
+  if(shelf&&root.Knowledge)root.Knowledge.mount(shelf,env);
+  else if(shelf&&root.KNOWLEDGE_SRC)shelf.ontoggle=()=>{
+    if(!shelf.open)return;
+    shelf.ontoggle=null;
+    const script=doc.createElement('script');
+    script.src=root.KNOWLEDGE_SRC;
+    script.onload=()=>root.Knowledge.mount(shelf,env);
+    script.onerror=()=>{ shelf.open=false; script.remove(); env.toast('Reopen the shelf to retry.'); mountPager(doc,env); };
+    doc.head.appendChild(script);
+  };
   const st=env.state();
   if(st.watch){ st.watch.disconnect(); st.watch=null; }
   const pager=doc.getElementById('refPager');

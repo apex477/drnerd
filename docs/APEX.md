@@ -1,5 +1,7 @@
 # Apex answer quality and grounding
 
+See [Private chapters and Apex evidence](APEX-RAG.md) for reviewed imports, offline search, citation checks and recovery.
+
 Grounded mode must retrieve the owner's reference notes independently of the
 question bank. Bank answers are outside that mode's evidence, so their search
 scores must not decide which notes survive the relevance cutoff or result

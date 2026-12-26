@@ -1,5 +1,7 @@
 # Getting Systole onto an iPad, in Safari
 
+See [Private chapters and Apex evidence](APEX-RAG.md) for reviewed imports, offline search, citation checks and recovery.
+
 The short version: **iOS and iPadOS Safari cannot open a local HTML file.** Not
 from Files, not from iCloud Drive, not by typing a `file://` URL — Apple removed
 that in iOS 8 and has not put it back. That single restriction is the whole
