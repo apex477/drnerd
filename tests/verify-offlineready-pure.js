@@ -43,7 +43,9 @@ const template = new Function('contentVersion', 'path', 'DIST', 'contentManifest
 const PSW = { name: 'vendor/photoswipe-0123456789ab.js', css: 'vendor/photoswipe-ba9876543210.css', pf: 'vendor/perfect-freehand-0a1b2c3d4e5f.js', lab: 'vendor/lab-5f4e3d2c1b0a.js',
   circ: 'vendor/circ-111111111111.js', wig: 'vendor/wig-222222222222.js', echo: 'vendor/echo-333333333333.js', claude: 'vendor/claude-444444444444.js', heart3d: 'vendor/heart3d-555555555555.js' };
 const BUILD = 'bbbbbbbbbbbbbbbb';
-const swFor = noContent => template(() => '0123456789abcdef', path, '/dist', {}, 'aaaaaaaaaaaaaaaa', BUILD, 'abc123def456', noContent,
+const validBank='[{"id":"fixture"}]';
+const bankPin=require('crypto').createHash('sha256').update(validBank).digest('base64');
+const swFor = noContent => template(() => '0123456789abcdef', path, '/dist', {bankPin}, 'aaaaaaaaaaaaaaaa', BUILD, 'abc123def456', noContent,
   [['face.woff2']], [['loop.webp']], PSW, ['hero.webp']);
 
 /* CacheStorage in memory, keyed by path; match() hands back headers and never needs a body read. */
@@ -83,7 +85,7 @@ function worker(noContent) {
     const u = new URL(req.url).pathname.slice(1) || '.';
     net.fetched.push(u);
     if (net.code === null) throw new Error('no network in this suite');
-    const body = u === 'app.js' ? net.code : (u === '.' || u === 'index.html') ? pin(net.code, net.build || BUILD) : 'x';
+    const body = u === 'content/questions.json' ? validBank : u === 'app.js' ? net.code : (u === '.' || u === 'index.html') ? pin(net.code, net.build || BUILD) : 'x';
     return new Response(body, { status: 200, headers: { 'content-type': typeOf(u) } });
   } };
   const names = vm.runInNewContext(swFor(noContent) + '\n;({ SHELL, CONTENT, PRECACHE, NICE_TO_HAVE, isContent });', {
@@ -96,7 +98,7 @@ function worker(noContent) {
     : /\.(png|webp)$/.test(u) ? 'image/' + u.split('.').pop() : /\.woff2$/.test(u) ? 'font/woff2' : /webmanifest$/.test(u) ? 'application/manifest+json' : 'text/html';
   const bucketOf = u => (names.isContent(u) ? names.CONTENT : names.SHELL);
   /* Every entry install would store, as install would store it. */
-  const fill = () => { for (const u of [...names.PRECACHE, ...names.NICE_TO_HAVE]) st.put(bucketOf(u), u, u === 'app.js' ? 'x' : (u === '.' || u === 'index.html') ? pin('x') : 'x', typeOf(u)); };
+  const fill = () => { for (const u of [...names.PRECACHE, ...names.NICE_TO_HAVE]) st.put(bucketOf(u), u, u === 'content/questions.json' ? validBank : u === 'app.js' ? 'x' : (u === '.' || u === 'index.html') ? pin('x') : 'x', typeOf(u)); };
   /* The report, asked the way Settings asks: a message with a port, answered on the port, the event held open. */
   const ask = (data = { type: 'systole-offline' }) => new Promise(resolve => {
     let held = null;
@@ -155,6 +157,22 @@ const state = f => {
     ok('figures are counted from the content cache\'s keys, and only figures', !!figs.reply && figs.reply.figures === 2, J(figs.reply));
     const other = await w.ask({ type: 'something-else' });
     ok('any other message is left alone', !other.noHandler && other.reply === undefined && other.held === null);
+    {
+      const bank='content/questions.json', fixture=worker(false);
+      fixture.fill();
+      for(const broken of ['{','[]','[{"id":"other"}]']){
+        fixture.st.put(fixture.names.CONTENT,bank,broken,'application/json');
+        const before=await fixture.ask();
+        fixture.net.code='x';fixture.net.fetched.length=0;
+        const fixed=await fixture.ask({type:'systole-offline-repair'});
+        ok('a damaged or different bank is missing until verified repair',!!before.reply&&!!fixed.reply&&before.reply.missing===1 &&
+          fixture.net.fetched.includes(bank)&&fixed.reply.missing===0);
+      }
+      const malformed=worker(false);malformed.net.code='x';
+      const serve=malformed.net.serve;
+      malformed.net.serve=req=>req.url.endsWith(bank)?new Response('{',{headers:{'content-type':'application/json'}}):serve(req);
+      ok('install rejects an invalid bank even with JSON headers',await malformed.install()!=='installed');
+    }
     const caches = new Set(w.st.opened);
     ok('the report opens only this build\'s own two caches', caches.size > 0 && [...caches].every(n => n === w.names.SHELL || n === w.names.CONTENT), J([...caches]));
   }

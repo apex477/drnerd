@@ -53,10 +53,12 @@ function loaderText() {
   return new Function('return `' + body + '`;')();
 }
 const BUILD_ID = '1111111111111111';
+const NORMAL_BANK=[{ id:'ZQ_5',ch:'C',o:['a','b'],ci:0,img:0 }];
+const BANK_PIN=require('crypto').createHash('sha256').update(JSON.stringify(NORMAL_BANK)).digest('base64');
 function page(noContent, pub = false) {
   const mods = noContent ? '<script>\n' + ['zipread.js', 'bankpack.js', 'bankimport.js', 'bankseal.js', 'bankstore.js'].map(f => read('src/core/' + f)).join('\n') + '\n</script>\n' : '';
   return '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="splash"><span class="sp-word"></span><span class="sp-sub"></span></div>' + mods +
-    loaderText().replace('__BUILD_ID__', BUILD_ID).replace('__APP_INTEGRITY__', 'sha256-' + require('crypto').createHash('sha256').update(APP).digest('base64')).replace('__COMMIT__', 'c1').replace('__HEART_MESH__', '').replace('__NO_CONTENT__', noContent ? 'true' : 'false').replace('__PUBLIC_BUILD__', pub ? 'true' : 'false') +
+    loaderText().replace('__BANK_PIN__',noContent?'':BANK_PIN).replace('__BUILD_ID__', BUILD_ID).replace('__APP_INTEGRITY__', 'sha256-' + require('crypto').createHash('sha256').update(APP).digest('base64')).replace('__COMMIT__', 'c1').replace('__HEART_MESH__', '').replace('__NO_CONTENT__', noContent ? 'true' : 'false').replace('__PUBLIC_BUILD__', pub ? 'true' : 'false') +
     '</body></html>';
 }
 /* The stand-in app does what the real one does with the notes: fetches the
@@ -191,11 +193,11 @@ async function checkHost(browser) {
   section = 'public host';
   await checkHost(browser);
   const contentHits = [];
-  async function open(noContent, content, init) {
+  async function open(noContent, content, init, origin='http://bank.test') {
     const ctx = await browser.newContext();
     const pg = watch(await ctx.newPage(), events, noContent ? 'no-content' : 'normal', errors);
     if (init) await pg.addInitScript(init);
-    await pg.route('http://bank.test/**', r => {
+    await pg.route(origin+'/**', r => {
       const u = new URL(r.request().url());
       if (u.pathname.startsWith('/content/')) {
         contentHits.push(u.pathname);
@@ -206,7 +208,7 @@ async function checkHost(browser) {
       if (u.pathname === '/sw.js') return r.fulfill({ status: 404, body: '' });
       return r.fulfill({ status: 200, contentType: 'text/html', body: page(noContent) });
     });
-    await pg.goto('http://bank.test/');
+    await pg.goto(origin+'/');
     return { ctx, pg };
   }
 
@@ -458,18 +460,26 @@ async function checkHost(browser) {
   section = 'normal build';
   head('a normal build\'s loader is exactly as it was');
   contentHits.length = 0;
-  const n1 = await open(false, [{ id: 'ZQ_5', ch: 'C', o: ['a', 'b'], ci: 0, img: 0 }]);
-  await settle(n1.pg, () => window.__appRan || document.getElementById('bankImport'));
-  const norm = await n1.pg.evaluate(() => ({ q: window.__appRan ? window.__appRan.q : 0, split: window.__appRan ? window.__appRan.split : null, dialog: !!document.getElementById('bankImport'), store: typeof BankStore }));
-  ok('it fetches content/questions.json and starts the app on it', norm.q === 1 && contentHits.includes('/content/questions.json'), JSON.stringify(norm));
-  ok('as the split build, with no import screen and no bank store in the page', norm.split === true && !norm.dialog && norm.store === 'undefined');
-  await n1.ctx.close();
-  const n2 = await open(false, null);
-  await settle(n2.pg, () => /Could not load/.test(document.querySelector('.sp-word').textContent) || document.getElementById('bankImport'));
-  const miss = await n2.pg.evaluate(() => ({ word: document.querySelector('.sp-word').textContent, sub: document.querySelector('.sp-sub').textContent, dialog: !!document.getElementById('bankImport') }));
-  ok('and a missing bank is still the "could not load" splash, naming the 404 — not an import screen',
-     miss.word === 'Could not load the question bank' && /404/.test(miss.sub) && !miss.dialog, miss.sub.slice(0, 60));
-  await n2.ctx.close();
+  for(const origin of ['http://bank.test','https://bank.test']){
+    head('Pinned bank on '+origin);
+    const n1 = await open(false, NORMAL_BANK, null, origin);
+    await settle(n1.pg, () => window.__appRan || document.getElementById('bankImport'));
+    const norm = await n1.pg.evaluate(() => ({ q: window.__appRan ? window.__appRan.q : 0, split: window.__appRan ? window.__appRan.split : null, dialog: !!document.getElementById('bankImport'), store: typeof BankStore }));
+    ok('it fetches content/questions.json and starts the app on it', norm.q === 1 && contentHits.includes('/content/questions.json'), JSON.stringify(norm));
+    ok('as the split build, with no import screen and no bank store in the page', norm.split === true && !norm.dialog && norm.store === 'undefined');
+    await n1.ctx.close();
+    const n2 = await open(false, null, null, origin);
+    await settle(n2.pg, () => /Could not load/.test(document.querySelector('.sp-word').textContent) || document.getElementById('bankImport'));
+    const miss = await n2.pg.evaluate(() => ({ word: document.querySelector('.sp-word').textContent, sub: document.querySelector('.sp-sub').textContent, dialog: !!document.getElementById('bankImport') }));
+    ok('and a missing bank is still the "could not load" splash, naming the 404 — not an import screen',
+       miss.word === 'Could not load the question bank' && /404/.test(miss.sub) && !miss.dialog, miss.sub.slice(0, 60));
+    await n2.ctx.close();
+    const swapped=await open(false,[{...NORMAL_BANK[0],id:'other'}],null,origin);
+    await settle(swapped.pg,()=>window.__appRan||/Could not load/.test(document.querySelector('.sp-word').textContent));
+    ok('a different valid JSON bank cannot start this build',await swapped.pg.evaluate(()=>
+      !window.__appRan&&!window.ALL_Q&&/Could not load/.test(document.querySelector('.sp-word').textContent)));
+    await swapped.ctx.close();
+  }
 
   section = 'upgrade and blocked open';
   head('BankStore closes on versionchange, and a blocked or hung IndexedDB open does not hang startup');
@@ -640,6 +650,13 @@ async function checkHost(browser) {
     ok('a bank that cannot be opened offers to import the package again, after Try again',
        offered.offered && /try again/i.test(offered.first), JSON.stringify(offered));
     if (offered.offered) {
+      await slow.pg.keyboard.press('Tab');
+      const reachable=()=>slow.pg.evaluate(()=>document.activeElement.dataset.action==='import');
+      ok('keyboard reaches the second recovery action',await reachable());
+      await slow.pg.keyboard.press('Shift+Tab');
+      ok('reverse Tab returns to Retry',await slow.pg.evaluate(()=>document.activeElement===document.querySelector('#bankRecovery button')));
+      await slow.pg.keyboard.press('Shift+Tab');
+      ok('reverse wrap reaches Import',await reachable());
       await slow.pg.click('#bankRecovery [data-action="import"]');
       await settle(slow.pg, () => document.getElementById('bankImport') && !document.getElementById('bankRecovery'));
       await slow.pg.setInputFiles('#bankFile', { name: 'systole-content-v1.zip', mimeType: 'application/zip', buffer: Buffer.from(ONE) });

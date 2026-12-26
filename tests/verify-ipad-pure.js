@@ -286,8 +286,19 @@ head('and a file is read through the fallbacks, because the list cannot tell a B
   const shellText = blanked(SHELL);
   ok('and the shell\'s blobBytes() and blobText() are one line each into them', shellText.split('function blobBytes(f){ return RefImporter.bytes(f); }').length === 2 &&
      shellText.split('function blobText(f){ return RefImporter.text(f); }').length === 2);
+  // These two reads belong only to the bank fetch and its worker response.
+  const bankReads = [
+    "var bytes=await res.arrayBuffer();",
+    "const digest=await crypto.subtle.digest('SHA-256',await res.clone().arrayBuffer());"
+  ];
+  const build=blanked(path.join(ROOT,'scripts','build-pwa.js'));
+  const bankSites=loader.filter(s=>bankReads.includes(s.line.trim()));
+  ok('the two bank integrity checks read fetch Responses, leaving the package guard intact',
+     bankSites.length===2 && bankReads.every(line=>bankSites.filter(s=>s.line.trim()===line).length===1) &&
+     /try\{res = await fetch\('content\/questions\.json', options\);\}\s*catch\(error\)\{[^]*?throw error;\s*\}\s*stage = 'status';[^{}]*if\(window\.crypto && crypto\.subtle\)\{\s*var bytes=await res\.arrayBuffer\(\);/.test(build) &&
+     /async function verified\(req,res\) \{[^{}]*try\{\s*const digest=await crypto\.subtle\.digest\('SHA-256',await res\.clone\(\)\.arrayBuffer\(\)\);/.test(build));
   ok('the generated loader reads the package only in packageBytes(), where the method is used only if it exists, and calls the others on a Response',
-     loader.filter(s => GUARDED.test(s.line)).length === 1 && loader.every(s => GUARDED.test(s.line) || response(s.line)), show(loader) || 'no site');
+     loader.filter(s => GUARDED.test(s.line)).length === 1 && loader.every(s => GUARDED.test(s.line) || response(s.line) || bankSites.includes(s)), show(loader) || 'no site');
   ok('and nothing else Safari parses calls them on anything but a Response',
      elsewhere.every(s => response(s.line)), show(elsewhere.filter(s => !response(s.line))) || `${elsewhere.length} Response`);
   const fixture = ['const t = await file.text();', 'new Uint8Array(await f.arrayBuffer())', 'var zip = await ZipRead.read(await file.arrayBuffer());',

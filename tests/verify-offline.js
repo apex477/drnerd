@@ -267,7 +267,30 @@ async function untilWorker(pg, b) {
     await pg.goto(url).catch(() => null);
     await booted(pg, { timeout: 30000 }).catch(() => null);
     ok('and it opens offline from what was mended', await pg.evaluate(() => typeof TOTAL_Q !== 'undefined' && TOTAL_Q > 0).catch(() => false));
+    head('keyboard recovery before the app can open Settings');
+    // A cold launch exercises the persisted cache, including WebKit where a
+    // warm reload can reuse the previous script. Stay offline until repair.
+    await shellDo('swap');
+    await ctx.close(); ctx=null;
+    pg=await open();
+    await pg.goto(url).catch(()=>null);
+    const repair=pg.locator('#splash [data-repair]');
+    await repair.waitFor({state:'visible',timeout:30000}).catch(()=>null);
+    const available=await repair.isVisible();
+    ok('the loader exposes repair on a failed integrity check before startup',
+       available&&await pg.evaluate(()=>document.activeElement.hasAttribute('data-repair')&&typeof TOTAL_Q==='undefined'),
+       JSON.stringify(await pg.evaluate(()=>({loaded:typeof TOTAL_Q!=='undefined',control:!!navigator.serviceWorker.controller,
+         button:!!document.querySelector('[data-repair]'),focus:document.activeElement.tagName}))));
+    await server.up();
+    if(available){
+      await repair.press('Enter');
+      await booted(pg,{timeout:30000}).catch(()=>null);
+      ok('keyboard repair restores the exact script and opens the existing bank',
+        await pg.evaluate(()=>typeof TOTAL_Q!=='undefined'&&TOTAL_Q>0)&&
+        await shellDo('read','app.js')===fs.readFileSync(path.join(dist,'app.js'),'utf8'));
+    }
     await ctx.close(); ctx = null;
+    await server.down();
   } finally {
     if (ctx) await ctx.close().catch(() => {});
     fs.rmSync(scratch, { recursive: true, force: true });

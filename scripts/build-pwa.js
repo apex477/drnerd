@@ -343,6 +343,31 @@ const LOADER = `<script>
       var w = sp.querySelector('.sp-word'), s = sp.querySelector('.sp-sub');
       if(w) w.textContent = 'Could not load the question bank';
       if(s) s.textContent = msg;
+      var worker=navigator.serviceWorker&&navigator.serviceWorker.controller;
+      if(!worker||typeof MessageChannel==='undefined'||sp.querySelector('[data-repair]'))return;
+      var repair=document.createElement('button');
+      repair.setAttribute('data-repair','');
+      repair.style.cssText='pointer-events:auto;min-height:44px;padding:12px;margin-top:12px';
+      repair.textContent='Repair offline files';
+      repair.onclick=function(){
+        repair.disabled=true;
+        var channel=new MessageChannel(),done=false;
+        function finish(report){
+          if(done)return;
+          done=true;clearTimeout(timer);channel.port1.close();
+          if(report&&report.build===SHELL_BUILD_ID&&report.paired===true&&report.missing===0){
+            location.reload();return;
+          }
+          if(s)s.textContent='Repair incomplete. Check your connection and sign in again, then retry.';
+          repair.disabled=false;
+        }
+        var timer=setTimeout(function(){finish(null);},15000);
+        channel.port1.onmessage=function(e){finish(e.data);};
+        try{worker.postMessage({type:'systole-offline-repair'},[channel.port2]);}catch(_){finish(null);}
+      };
+      (s&&s.parentNode||sp).appendChild(repair);
+      repair.focus();
+
     }
   }
   /* WHY IT FAILED, RATHER THAN A GUESS AT WHY. This said one sentence for
@@ -462,7 +487,12 @@ const LOADER = `<script>
     // Only this screen is available until reload, including on Safari without inert.
     Array.from(document.body.children).forEach(function(el){ el.style.display = 'none'; });
     box.addEventListener('keydown', function(ev){
-      if(ev.key === 'Tab'){ ev.preventDefault(); box.querySelector('button,input').focus(); }
+      if(ev.key !== 'Tab')return;
+      var controls=Array.from(box.querySelectorAll('button,input')).filter(function(el){return !el.disabled&&el.getClientRects().length;});
+      if(!controls.length)return;
+      var i=controls.indexOf(document.activeElement);
+      ev.preventDefault();
+      controls[(i+(ev.shiftKey?-1:1)+controls.length)%controls.length].focus();
     });
     box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;overflow:auto;gap:14px;padding:calc(24px + max(var(--sat,0px),env(safe-area-inset-top,0px))) calc(24px + max(var(--sar,0px),env(safe-area-inset-right,0px))) calc(24px + max(var(--sab,0px),env(safe-area-inset-bottom,0px))) calc(24px + max(var(--sal,0px),env(safe-area-inset-left,0px)));background:var(--bg,#eff3f8);color:var(--text,#0f172a);font:16px/1.45 system-ui,-apple-system,sans-serif;text-align:center';
     return box;
@@ -543,11 +573,33 @@ const LOADER = `<script>
   }
   var res = null, stage = 'network';
   if(!NO_CONTENT) try{
-    res = await fetch('content/questions.json', {cache:'no-cache'});
+    var bankPin = '__BANK_PIN__', options = {cache:'no-cache'};
+    if(!window.crypto || !crypto.subtle){
+      if(!('integrity' in Request.prototype))throw new Error('Bank integrity is unavailable.');
+      options.integrity='sha256-'+bankPin;
+    }
+    try{res = await fetch('content/questions.json', options);}
+    catch(error){
+      /* On plain HTTP, fetch integrity hides even the status of a missing
+         file. Ask only for headers to diagnose a 404. Never use an unpinned body. */
+      if(options.integrity&&location.protocol==='http:'){
+        var headers=await fetch('content/questions.json',{method:'HEAD',cache:'no-store'});
+        if(headers.status===404){stage='status';res=headers;}
+      }
+      throw error;
+    }
     stage = 'status';
     if(!res.ok) throw new Error('HTTP '+res.status);
     stage = 'parse';
-    var qs = await res.json();
+    var qs;
+    if(window.crypto && crypto.subtle){
+      var bytes=await res.arrayBuffer();
+      var digest=await crypto.subtle.digest('SHA-256',bytes);
+      if(btoa(String.fromCharCode.apply(null,new Uint8Array(digest)))!==bankPin)throw new Error('Different bank build');
+      qs=JSON.parse(new TextDecoder().decode(bytes));
+      bytes=null;
+    }else qs=await res.json();
+    if(!Array.isArray(qs)||!qs.length)throw new Error('Invalid question bank');
     window.ALL_Q = qs;
     /* id → array of figure URLs. Same shape the app already expected, so
        buildFigures() and everything downstream is untouched. */
@@ -1295,6 +1347,15 @@ function showStudyAttribution() {
 }
 if (!PUBLIC) appCode += '\n;(' + showStudyAttribution.toString() + ')();\n';
 
+// Pin exactly the bytes that ship, after corrections. A code-only shell carries no bank pin.
+const { bankOf, shippedFixes } = require('./which-bank.js');
+const finalBank = JSON.parse(fs.readFileSync(path.join(CONTENT,'questions.json'),'utf8'));
+const corrections = shippedFixes(finalBank,bankOf(contentManifest));
+if(!NO_CONTENT&&(!Array.isArray(finalBank)||!finalBank.length))throw new Error('Empty question bank');
+const bankBytes = JSON.stringify(finalBank);
+contentManifest.bankPin = NO_CONTENT ? '' : crypto.createHash('sha256').update(bankBytes).digest('base64');
+if(html.split('__BANK_PIN__').length!==2)throw new Error('Missing unique bank pin');
+html=html.replace('__BANK_PIN__', contentManifest.bankPin);
 const shellDigest = crypto.createHash('sha256')
   .update(html).update(appCode).digest('hex').slice(0, 16);
 const BUILD_ID = crypto.createHash('sha256')
@@ -1416,13 +1477,10 @@ step('copy only the content the app asks for', () => {
 
    BOTH BELONG TO ACCSAP 12 ALONE (scripts/which-bank.js). The bank's manifest says
    which bank it is; for any other, shippedFixes() changes nothing and says so. */
-const { bankOf, shippedFixes } = require('./which-bank.js');
 step('the ACCSAP corrections are present in what ships, if it is the ACCSAP bank', () => {
   const p = path.join(DIST, 'content', 'questions.json');
-  const bank = JSON.parse(fs.readFileSync(p, 'utf8'));
-  const lines = shippedFixes(bank, bankOf(contentManifest));
-  fs.writeFileSync(p, JSON.stringify(bank));
-  lines.forEach(a => console.log('      ✓ ' + a));
+  fs.writeFileSync(p, bankBytes);
+  corrections.forEach(a => console.log('      ✓ ' + a));
 });
 
 /* And the check that makes the class of bug impossible rather than this one
@@ -1624,6 +1682,15 @@ const SW = `/* Systole service worker.
    sake of questions you may never open. iOS can still evict this cache under
    pressure, so every miss falls through to the network rather than assuming
    what was cached once is cached forever. */
+const BANK_PIN = '${NO_CONTENT ? '' : contentManifest.bankPin || ''}';
+async function verified(req,res) {
+  if(!keepable(req,res))return false;
+  if(!BANK_PIN||!new URL(req.url).pathname.endsWith('/content/questions.json'))return true;
+  try{
+    const digest=await crypto.subtle.digest('SHA-256',await res.clone().arrayBuffer());
+    return btoa(String.fromCharCode.apply(null,new Uint8Array(digest)))===BANK_PIN;
+  }catch(_){return false;}
+}
 const CONTENT_V = '${contentVersion(path.join(DIST, 'content'))}';
 const SHELL_V   = '${shellDigest}';
 /* The same stamp index.html and app.js carry, so the three can be compared
@@ -1701,7 +1768,7 @@ self.addEventListener('install', e => {
     const fresh = await Promise.all(PRECACHE.map(async u => {
       const req = new Request(u, { cache: 'reload' });
       let res; try { res = await fetch(req); } catch (_) { return [u, null]; }
-      return [u, keepable(req, res) ? res : null];
+      return [u, await verified(req, res) ? res : null];
     }));
     const bad = fresh.filter(([, res]) => !res).map(([u]) => u);
     if (bad.length) throw new Error('precache refused: ' + bad.join(', '));
@@ -1776,14 +1843,14 @@ async function paired(c) {
    files this worker never stored, so replacing a build is left to a worker that installs it. */
 async function repair() {
   const c = await caches.open(SHELL), cc = await caches.open(CONTENT);
-  const lost = async u => { const req = new Request(u), hit = await (isContent(u) ? cc : c).match(req, { ignoreSearch: true }); return !hit || !keepable(req, hit); };
+  const lost = async u => { const req = new Request(u), hit = await (isContent(u) ? cc : c).match(req, { ignoreSearch: true }); return !hit || !await verified(req, hit); };
   const want = [];
   for (const u of PRECACHE.concat(NICE_TO_HAVE)) if (await lost(u)) want.push(u);
   const together = want.some(u => PAGE_AND_CODE.indexOf(u) > -1) || !(await paired(c));
   if (together) for (const u of PAGE_AND_CODE) if (want.indexOf(u) < 0) want.push(u);
   const got = await Promise.all(want.map(async u => {
     const req = new Request(u, { cache: 'reload' });
-    try { const res = await fetch(req); return keepable(req, res) ? [u, res] : null; } catch (_) { return null; }
+    try { const res = await fetch(req); return await verified(req, res) ? [u, res] : null; } catch (_) { return null; }
   }));
   const pair = got.filter(g => g && PAGE_AND_CODE.indexOf(g[0]) > -1);
   let pairOk = pair.length === PAGE_AND_CODE.length;
@@ -1798,7 +1865,7 @@ async function offlineReport() {
   const c = await caches.open(SHELL), cc = await caches.open(CONTENT);
   const missing = async list => (await Promise.all(list.map(async u => {
     const req = new Request(u), hit = await (isContent(u) ? cc : c).match(req, { ignoreSearch: true });
-    return !hit || !keepable(req, hit);
+    return !hit || !await verified(req, hit);
   }))).filter(Boolean).length;
   const figures = (await cc.keys()).filter(k => k.url.indexOf('/content/figures/') > -1).length;
   return { build: BUILD_ID, required: PRECACHE.length, missing: await missing(PRECACHE),
@@ -1845,6 +1912,8 @@ self.addEventListener('fetch', e => {
       const hit = await c.match(req);
       if (hit) return hit;
       const res = await fetch(req);
+      if(BANK_PIN && url.pathname.endsWith('/content/questions.json') && !await verified(req,res))
+        return new Response(null,{status:503});
       /* A figure is an image or it is not kept. See keepable() below.
          waitUntil, not a bare call: respondWith's promise resolves the
          instant this function returns res, and once it does the browser is
