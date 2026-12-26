@@ -37,6 +37,12 @@ word-boundary clipping stopped, excluding any ellipsis added by Apex.
 The current retriever supplies a prefix of each note, so a later section
 can still be outside that range.
 
+Grounded vision can attach a figure only when its complete Markdown link
+is in that supplied passage. On each request, Apex checks that the note
+still has the same title, figure key and caption. Missing or changed links
+stay out of the request. The local figure strip can still show the rest of
+the note. Open mode keeps note figures local.
+
 The short P marker uses the existing reference fingerprint on that span.
 It helps distinguish revisions of the same note. It can collide and cannot
 authenticate a source or establish that a claim is correct. Identical

@@ -46,7 +46,10 @@ function grounded(userText,q,limit,budget,env){
       `title: ${env.safe(r.title||'Untitled')}${r.source?'\n    source: '+env.safe(r.source):''}${r.tags?'\n    tags: '+env.safe(r.tags):''}${clipped?'\n    excerpt: truncated; additional text is not supplied':''}${passage?'\n    passage: '+passage:''}`,
       excerpt);
     if(used+block.length>budget){ full=true; break; }
-    used+=block.length; parts.push(block); kept.push({...h.meta,clipped,...(passage?{passage}:{})});
+    // A figure can accompany only the excerpt which actually fit. Keep
+    // the cited keys and captions transient, out of the index and history.
+    const figures=root.RefImport?root.RefImport.images(excerpt):[];
+    used+=block.length; parts.push(block); kept.push({...h.meta,clipped,figures,...(passage?{passage}:{})});
   }
   return {used,full,
     text:`\n\nTHE FELLOW'S REFERENCE LIBRARY — these notes are the ONLY material you may teach from in this reply. Cite each by title.\n\n`+parts.join('\n\n'),
