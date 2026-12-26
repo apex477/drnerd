@@ -80,7 +80,12 @@ function physChange(e) {
   const c = e.target; if (!c || !c.getAttribute) return;
   const what = c.getAttribute('data-echo-phys'); if (!what || what === 'gain') return;
   page.env.ui().step(page.env.echo(), what, c.value);
-  applyPhysio().then(() => { if (page.env.screen() === 'echo') page.env.render(); });
+  applyPhysio().then(() => {
+    if (page.env.screen() !== 'echo') return;
+    page.env.render();
+    const again = page.doc.querySelector('[data-echo-phys="' + what + '"]');
+    if (again && again.focus) again.focus();
+  });
 }
 function readyCirc() {
   if (root.Circulation) return Promise.resolve();
