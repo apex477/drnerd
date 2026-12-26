@@ -73,7 +73,7 @@ function channels(run, beats, n, beatSec) {
       vlv: run.v.lv[i], vrv: run.v.rv[i], vla: run.v.la[i], vra: run.v.ra[i],
       zmv: run.zmv[i], zav: run.zav[i], ztv: run.ztv[i], zpv: run.zpv[i],
       umv: run.qmv[i] > 0 ? through(run.qmv[i], V.mitral[0], run.zmv[i]) : V.mitral[1] ? -across(run.plv[i], run.pla[i]) : 0,
-      uav: through(run.qav[i], V.aortic[0], run.zav[i]),
+      uav: run.qav[i] > 0 ? through(run.qav[i], V.aortic[0], run.zav[i]) : V.aortic[1] && run.zav[i] < 0.05 ? -across(run.pao[i], run.plv[i]) : 0,
       utr: across(run.prv[i], run.pra[i]),
       upv: through(run.qpv[i], V.pulmonic[0], run.zpv[i]),
     };
