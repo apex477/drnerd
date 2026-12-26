@@ -1,0 +1,164 @@
+/* ═════════════════════════════════════════════
+   medicalterms.js — clinical query tokens the lexical tokenizer does not keep (Terms.tok stays the baseline).
+
+   Terms.tok drops numbers, drops "not", and keeps an abbreviation apart from its full name. Ranking still needs
+   those distinctions, so this module reads the original text and emits tokens tok() cannot produce. The ranker
+   adds them beside tok()'s terms. Phrase pairs stay on tok()'s output.
+
+     tokens(text)    alias, comparator and negation tokens for a note or a query: [string]
+     expand(text)    the other form of each unambiguous alias the text holds, for the query only
+     conflicts(qt, tf)  true when the query names one alias of a pair and the note names only the other
+     VERSION         the alias list this file ships; a change to the list changes the number
+
+   Unambiguous abbreviations expand both ways, as one token shared by the abbreviation and the full name.
+   AS, MS, MR, PE and RA are not in the list: each names more than one thing, and a blind expansion would
+   retrieve the wrong note. STEMI is not NSTEMI, and HFrEF is not HFpEF: "non" before the ST phrase, and the
+   reduced versus preserved wording, keep those pairs apart. A token is counted once, so the words the fellow
+   typed still decide the rest of the score.
+
+   Pure: no DOM, no clock, no storage. ES2015; Safari 13.4 is the floor (README).
+   tests/verify-medicalterms-pure.js holds the tokens and the ranking they change.
+   ═════════════════════════════════════════════ */
+(function (root) {
+'use strict';
+
+const VERSION = 1;
+
+/* abbr: whole words. phrases: normalized full names. before: a word that, immediately ahead of the phrase or
+   the abbreviation, means this alias is not the one (non-STEMI is NSTEMI). */
+const ALIASES = [
+  { id: 'stemi', abbr: ['stemi'], phrases: ['st elevation myocardial infarction', 'st segment elevation myocardial infarction'], before: ['non'] },
+  { id: 'nstemi', abbr: ['nstemi'], phrases: ['non st elevation myocardial infarction', 'non stemi', 'non st segment elevation myocardial infarction'] },
+  { id: 'hfref', abbr: ['hfref'], phrases: ['heart failure with reduced ejection fraction'] },
+  { id: 'hfpef', abbr: ['hfpef'], phrases: ['heart failure with preserved ejection fraction'] },
+  { id: 'hfmref', abbr: ['hfmref'], phrases: ['heart failure with mildly reduced ejection fraction'] },
+  { id: 'lbbb', abbr: ['lbbb'], phrases: ['left bundle branch block'] },
+  { id: 'rbbb', abbr: ['rbbb'], phrases: ['right bundle branch block'] },
+  { id: 'dapt', abbr: ['dapt'], phrases: ['dual antiplatelet therapy'] },
+  { id: 'ffr', abbr: ['ffr'], phrases: ['fractional flow reserve'] },
+  { id: 'lvad', abbr: ['lvad'], phrases: ['left ventricular assist device'] },
+  { id: 'tavr', abbr: ['tavr', 'tavi'], phrases: ['transcatheter aortic valve replacement', 'transcatheter aortic valve implantation'] },
+  { id: 'gdmt', abbr: ['gdmt'], phrases: ['guideline directed medical therapy', 'guideline-directed medical therapy'] },
+  { id: 'acs', abbr: ['acs'], phrases: ['acute coronary syndrome'] },
+  { id: 'pci', abbr: ['pci'], phrases: ['percutaneous coronary intervention'] },
+  { id: 'cabg', abbr: ['cabg'], phrases: ['coronary artery bypass grafting', 'coronary artery bypass graft'] }
+];
+
+const CMP = { '≥': 'ge', '>=': 'ge', '=>': 'ge', '>': 'gt', '≤': 'le', '<=': 'le', '=<': 'le', '<': 'lt', '=': 'eq' };
+/* "without" is left out: the phrase fixture "without reducing thromboembolism" is a real note sentence, and
+   marking the words after it changed which note won when the phrase credit was off. */
+const CUE = { not: 1, never: 1, no: 1, cannot: 1, cant: 1, dont: 1, doesnt: 1, didnt: 1, nor: 1 };
+/* Aliases in one group name different things. A query that names one of them does not keep a note that names only another. */
+const GROUPS = [['stemi', 'nstemi'], ['hfref', 'hfpef', 'hfmref']];
+
+function norm(s) {
+  return ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+}
+
+function wordsOf(s) {
+  const n = norm(s).trim();
+  return n ? n.split(' ') : [];
+}
+
+function hasPhrase(n, phrase, before) {
+  const needle = ' ' + phrase + ' ';
+  let from = 0;
+  while (from < n.length) {
+    const i = n.indexOf(needle, from);
+    if (i < 0) return false;
+    const prev = n.slice(0, i + 1).trim().split(' ');
+    const word = prev.length ? prev[prev.length - 1] : '';
+    if (!before || before.indexOf(word) < 0) return true;
+    from = i + 1;
+  }
+  return false;
+}
+
+function hasAbbr(words, abbr, before) {
+  for (let i = 0; i < words.length; i++) {
+    if (words[i] !== abbr) continue;
+    const prev = i ? words[i - 1] : '';
+    if (before && before.indexOf(prev) >= 0) continue;
+    return true;
+  }
+  return false;
+}
+
+function stemOf(w) {
+  return root.Terms && root.Terms.stem ? root.Terms.stem(w) : w;
+}
+
+function kept(w) {
+  if (!w || w.length < 3) return root.Terms && root.Terms.SHORTOK && root.Terms.SHORTOK.has(w);
+  if (root.Terms && root.Terms.STOP && root.Terms.STOP.has(w)) return false;
+  return true;
+}
+
+function tokens(text) {
+  const out = [], seen = Object.create(null);
+  function add(t) { if (t && !seen[t]) { seen[t] = 1; out.push(t); } }
+  const raw = String(text || '');
+  const n = norm(raw);
+  const words = wordsOf(raw);
+  for (let a = 0; a < ALIASES.length; a++) {
+    const al = ALIASES[a];
+    let hit = false;
+    for (let i = 0; i < al.abbr.length && !hit; i++) if (hasAbbr(words, al.abbr[i], al.before)) hit = true;
+    for (let i = 0; i < al.phrases.length && !hit; i++) if (hasPhrase(n, al.phrases[i].replace(/-/g, ' '), al.before)) hit = true;
+    if (hit) add('~alias~' + al.id);
+  }
+  const cmp = /(≥|>=|=>|≤|<=|=<|<|>)\s*(\d+(?:\.\d+)?)\s*(%)?/g;
+  let m;
+  while ((m = cmp.exec(raw))) {
+    const op = CMP[m[1]], num = m[2], pct = m[3] ? 'pct' : '';
+    add('~' + op + '~' + num + pct);
+    const lead = raw.slice(Math.max(0, m.index - 16), m.index).toLowerCase();
+    if (/\b(ef|lvef)\b/.test(lead)) add('~ef~' + op + '~' + num + pct);
+  }
+  /* "don't" is two tokens once the apostrophe splits, so the contraction is read as "not" first. */
+  const spoken = raw.replace(/\b(can|don|doesn|didn|isn|wasn|won|couldn|shouldn)['’]t\b/gi, ' not ');
+  const polar = wordsOf(spoken);
+  let neg = 0;
+  for (let i = 0; i < polar.length; i++) {
+    const w = polar[i];
+    if (CUE[w]) { neg = 3; continue; }
+    if (neg > 0 && kept(w)) { add('~neg~' + stemOf(w)); neg--; }
+  }
+  return out;
+}
+
+/* Query side only. The index keeps each note's own words and adds the alias token; the query gains the missing
+   form so an acronym note can match a full-name query, and the reverse. Documents are not expanded: writing the
+   full name into an NSTEMI note would blur it with STEMI. */
+function expand(text) {
+  const raw = String(text || '');
+  const n = norm(raw);
+  const words = wordsOf(raw);
+  const extra = [];
+  for (let a = 0; a < ALIASES.length; a++) {
+    const al = ALIASES[a];
+    let abbr = false, phrase = false;
+    for (let i = 0; i < al.abbr.length && !abbr; i++) if (hasAbbr(words, al.abbr[i], al.before)) abbr = true;
+    for (let i = 0; i < al.phrases.length && !phrase; i++) if (hasPhrase(n, al.phrases[i].replace(/-/g, ' '), al.before)) phrase = true;
+    if (abbr && !phrase) extra.push(al.phrases[0]);
+    if (phrase && !abbr) extra.push(al.abbr[0]);
+  }
+  return extra.join(' ');
+}
+
+function conflicts(queryTokens, docTf) {
+  const q = Object.create(null), d = docTf || {};
+  for (let i = 0; i < queryTokens.length; i++) q[queryTokens[i]] = 1;
+  for (let g = 0; g < GROUPS.length; g++) {
+    const group = GROUPS[g];
+    let named = 0, want = '';
+    for (let i = 0; i < group.length; i++) if (q['~alias~' + group[i]]) { named++; want = group[i]; }
+    if (named !== 1 || d['~alias~' + want]) continue;
+    for (let i = 0; i < group.length; i++) if (group[i] !== want && d['~alias~' + group[i]]) return true;
+  }
+  return false;
+}
+
+root.MedicalTerms = { VERSION: VERSION, ALIASES: ALIASES, tokens: tokens, expand: expand, conflicts: conflicts };
+
+})(typeof window !== 'undefined' ? window : this);
