@@ -119,7 +119,9 @@ function read(id, name, E) {
       let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
       for (let f = e.t + 0.02; f < 1.0; f += 1 / 128) { const v = T.v(id, H.state(id, f), f), x = f - e.t; n++; sx += x; sy += v; sxx += x * x; sxy += x * v; }
       const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx), top = (sy - slope * sx) / n, ms = Math.round(top * (1 - Math.SQRT1_2) / -slope * 80) * 10;
-      return { marks: out, slope: { t: e.t, v: top, per: slope }, ms, note: 'The gradient halves in ' + ms + ' ms: ' + E.mvaByPht(ms).toFixed(1) + ' cm² by pressure half-time.' };
+      const area = E.mvaByPht(ms);
+      if (!(ms > 0) || area == null) return { marks: out, note: 'Pressure half-time could not be read from this beat.' };
+      return { marks: out, slope: { t: e.t, v: top, per: slope }, ms, note: 'The gradient halves in ' + ms + ' ms: ' + area.toFixed(1) + ' cm² by pressure half-time.' };
     }
     if ((H.CASES[id] || {}).beats) {
       const all = [0, 1, 2, 3, 4].map(n => peak(id, name, n, 0.66, 0.95)), hi = all.reduce((x, y) => y.v > x.v ? y : x), lo = all.reduce((x, y) => y.v < x.v ? y : x);
