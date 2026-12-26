@@ -86,6 +86,8 @@ head('the documented dry run, and the command line');
     const stale = FIX.cases.find(c => c.name === 'a stale commit');
     const skip = FIX.cases.find(c => c.name === 'a required stage skipped');
     const w = c => ['--target', c.want.target, '--project', c.want.project, '--sha', c.want.sha];
+    const priv=FIX.cases.find(c=>c.name==='a complete private record');
+    ok('an unreported private input exits 1',cli([write('missing.json',{...priv.evidence,inputs:undefined}),...w(priv)]).status===1);
     const good = cli([write('good.json', pub.evidence), ...w(pub)]);
     ok('a complete record exits 0 and prints CERTIFIED and its checklist', good.status === 0 && /^CERTIFIED$/m.test(good.stdout) && /Checklist for a public release/.test(good.stdout), 'exit ' + good.status);
     ok('a stale one exits 1', cli([write('stale.json', stale.evidence), ...w(stale)]).status === 1);
@@ -104,6 +106,12 @@ head('it needs nothing private, and rolls back without clearing a device');
   ok('its steps deploy anew and never clear site data, caches or IndexedDB',
     r.rollback.steps.length >= 3 && r.rollback.steps.some(s => /new deployment/.test(s)) && r.rollback.steps.some(s => /^Do not clear/.test(s))
       && !r.rollback.steps.some(s => /^(?!Do not).*\b(clear|delete|wipe)\b/i.test(s)));
+  const record=good.evidence;
+  for(const [label,change] of [
+    ['missing private input', {inputs:undefined}],['absent export',{inputs:{privateExport:false}}],
+    ['overcount',{coverage:{...record.coverage,hashed:record.coverage.listed+1}}],
+    ['invalid package',{schema:{package:-1}}],['invalid rollback',{rollback:{...record.rollback,schema:0}}]
+  ])ok(label+' cannot certify',RE.judge({...record,...change},good.want).verdict!=='CERTIFIED');
   const bumped = JSON.parse(JSON.stringify(good.evidence)); bumped.schema.package = 2;
   ok('a schema bump is recorded as a package the known-good code refuses', /refused by the known-good code/.test(RE.judge(bumped, good.want).rollback.schema));
   ok('each target\'s checklist names its stages', ['public', 'private'].every(t => RE.STAGES[t].every(s => RE.checklist(t).join(' ').includes(s))));

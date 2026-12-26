@@ -45,7 +45,7 @@ const STAGES = {
 };
 const PRIVATE_PROJECT = 'systole';
 const HEX = n => new RegExp('^[0-9a-f]{' + n + '}$');
-const isCount = v => Number.isInteger(v) && v >= 0;
+const isCount = v => Number.isSafeInteger(v) && v >= 0;
 
 function judge(ev, want) {
   const wrong = [], unknown = [];
@@ -98,6 +98,7 @@ function judge(ev, want) {
   if (!c || !isCount(c.listed) || !isCount(c.hashed) || !isCount(c.unlisted)) unknown.push('artifact coverage unknown');
   else {
     if (c.listed === 0) unknown.push('artifact coverage lists no files');
+    if (c.hashed > c.listed) wrong.push('more files hashed than listed');
     if (c.hashed < c.listed) wrong.push((c.listed - c.hashed) + ' shipped file(s) not hashed');
     if (c.unlisted > 0) wrong.push(c.unlisted + ' file(s) found that the build did not list');
   }
@@ -120,6 +121,11 @@ function judge(ev, want) {
     }
   }
 
+  if (w.target === 'private') {
+    if (!e.inputs || typeof e.inputs.privateExport !== 'boolean') unknown.push('private export usage not recorded');
+    else if (!e.inputs.privateExport) wrong.push('private build did not read the export');
+  }
+
   /* What to go back to, and whether it reads what is on the device. */
   const r = e.rollback && typeof e.rollback === 'object' ? e.rollback : null;
   const rollback = { sha: null, build: null, schema: 'unknown', steps: [] };
@@ -129,6 +135,7 @@ function judge(ev, want) {
     if (r.sha === w.sha) unknown.push('the known-good version is the candidate itself');
     const now = e.schema && e.schema.package, then = r.schema;
     if (!Number.isInteger(now) || !Number.isInteger(then)) unknown.push('package schema compatibility unknown');
+    else if (!isCount(now) || !isCount(then) || !now || !then) wrong.push('invalid package schema');
     else rollback.schema = now === then ? 'same package schema (' + now + ')' : 'package schema ' + then + ' then, ' + now + ' now: a package made now is refused by the known-good code';
     rollback.steps = [
       'Check out ' + r.sha.slice(0, 12) + ' in a clean worktree; build it the way this target is built.',
