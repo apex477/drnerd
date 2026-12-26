@@ -28,7 +28,7 @@ const head = t => console.log('\n── ' + t + ' ──');
 const ROOT = path.join(__dirname, '..');
 const ctx = {};
 vm.createContext(ctx);
-for (const f of ['src/core/terms.js', 'src/core/ranker.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx);
+for (const f of ['src/core/terms.js', 'src/core/medicalterms.js', 'src/core/ranker.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx);
 const R = ctx.Ranker;
 
 /* A question as the bank holds it: stem, four options, the key, the commentary. */
