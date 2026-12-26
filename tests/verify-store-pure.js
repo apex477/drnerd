@@ -714,12 +714,10 @@ function reload(prev, opts) {
     const A = loadStore(a);
     await A.ready();
     A.set(KEY, { a: 1, b: 1 });
-    await settle();
-    ok('(the refused write fell back)', a.ls.get(KEY) !== undefined);
+    ok('(the refused write fell back)', await A.flush() && a.ls.get(KEY) !== undefined);
     opts.putFails = false;
     A.set(KEY, { a: 1, b: 1, c: 1 });
-    await settle();
-    ok('the stale local copy is removed once the database has the newer value', a.ls.get(KEY) === undefined,
+    ok('the stale local copy is removed once the database has the newer value', await A.flush() && a.ls.get(KEY) === undefined,
        String(a.ls.get(KEY)));
     ok('and so are its stamps', a.ls.get('accsap12.store.fellback') === undefined &&
        a.ls.get('accsap12.store.fellback.whole') === undefined);
