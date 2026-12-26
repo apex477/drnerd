@@ -191,6 +191,9 @@ head('where the app goes when the reply ends');
   const quiz = (input, over) => { const p = page(over); const r = p.run('start_quiz', input); return p.turn.nav ? p.turn.nav.ids.join(' ') : '∅ ' + r.result; };
   ok('a quiz of named questions keeps the ones the bank has, and never a withdrawn one', quiz({ question_ids: ['qa', 'qbad', 'nope'] }) === 'qa');
   ok('missed only: the missed the bank still has', quiz({ missed_only: true }) === 'qa');
+  ok('a missed-only quiz stays inside chapter and explicit ids',
+    quiz({missed_only:true,chapter:'heart'}).startsWith('∅') &&
+    quiz({missed_only:true,question_ids:['qb']}).startsWith('∅'));
   ok('a chapter is found by its first word', quiz({ chapter: 'heart something' }) === 'qb');
   ok('flagged only, alone: every flagged question; with another filter: only the flagged among it',
      quiz({ flagged_only: true }) === 'qb' && quiz({ flagged_only: true, question_ids: ['qa'] }).startsWith('∅'), `${quiz({ flagged_only: true })} / ${quiz({ flagged_only: true, question_ids: ['qa'] })}`);

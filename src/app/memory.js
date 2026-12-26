@@ -81,12 +81,13 @@ function screenHtml(all, kit){
    tests/verify-ui-pure.js finds these two dialogs where they are and holds them to its list. */
 function forget(id,env){
   if(!confirm('Delete this memory? Apex will stop knowing it.'))return;
-  env.store().remove(id); env.render();
+  if(env.store().remove(id)===null)env.toast('Could not save the deletion. Check storage and retry.');
+  env.render();
 }
 function forgetAll(env){
   if(!env.store().count())return;
   if(!confirm('Forget everything Apex knows about you? This cannot be undone.'))return;
-  env.store().clear(); env.render(); env.toast('Apex has forgotten everything.');
+  const saved=env.store().clear(); env.render(); env.toast(saved===false?'Could not clear memories. Check storage and retry.':'Apex has forgotten everything.');
 }
 function go(env){ env.show('memory'); env.render(); env.top(); }
 

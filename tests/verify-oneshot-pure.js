@@ -50,7 +50,7 @@ process.on('unhandledRejection', err => { failed++; console.log('  FAIL  the sui
 const page = (o = {}) => {
   const w = { claudeAsked: [], fetched: [], relayed: [], checks: [] };
   const conn = Object.assign({ key: 'k-own', model: 'gemini-main', tiers: { small: 'gemini-small' }, models: { small: 'claude-small' } }, o.conn || {});
-  const reply = o.reply || { ok: true, json: () => Promise.resolve({ candidates: [{ content: { parts: [{ text: 'A summary.' }] } }] }) };
+  const reply = o.reply || { ok: true, json: () => Promise.resolve({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'A summary.' }] } }] }) };
   w.env = {
     APEX_SHARING: () => ({ guard: () => () => {} }),
     provider: () => o.provider || 'gemini', cur: () => conn, hosted: () => !!o.hosted,
@@ -99,6 +99,17 @@ head('Gemini');
   const keyedHosted = page({ hosted: true });
   await keyedHosted.ask();
   ok('a reader with a key keeps the connection\'s model even through this site', keyedHosted.fetched[0].u === 'URL:generate:gemini-main:k-own');
+  for(const [reason,thought] of [['SAFETY',false],['MAX_TOKENS',false],[undefined,false],['STOP',true]]){
+    const blocked=page({reply:{ok:true,json:async()=>({candidates:[{finishReason:reason,content:{parts:[{text:'synthetic',thought}]}}]})}});
+    ok('summary excludes incomplete or hidden responses '+reason,await blocked.ask()==='');
+  }
+  for(const [parts,expected] of [
+    [[{text:'internal',thought:true},{text:'visible'}],'visible'],
+    [[{text:'   '}],''],[[{text:'visible',functionCall:{}}],''],[[{text:'visible'},{}],'']
+  ]){
+    const hosted=page({hosted:true,conn:{key:''},reply:{ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts}}]})}});
+    ok('only visible, complete summary text is usable on the relay',await hosted.ask()===expected);
+  }
   const nowhere = page({ hosted: false, conn: { key: '' } });
   ok('no key and not through this site: nothing is asked', (await nowhere.ask()) === '' && nowhere.fetched.length === 0);
   const other = page({ provider: 'other', hosted: true, conn: { key: '' } });

@@ -175,8 +175,9 @@ function save(doc,env){
   if(!b){ env.toast('Write something in the note body first.'); return; }
   /* The note being edited may be gone: the other window of the app deleted it while this one had it open. What was typed is then kept as a
      note of its own, not dropped under a "Saved". */
-  if(st.editing&&env.notes().some(r=>r.id===st.editing)) env.update(st.editing,{title:t,tags:g,body:b});
-  else env.add(t,b,g);
+  const saved=st.editing&&env.notes().some(r=>r.id===st.editing)
+    ?env.update(st.editing,{title:t,tags:g,body:b}):env.add(t,b,g);
+  if(saved===null){ env.toast('Could not save. Keep this draft and retry.'); return; }
   st.editing=null;
   st.viewing=null;
   env.render(); env.toast('Saved — this note is now searchable.');
@@ -223,15 +224,20 @@ function addNote(title,body,tags,source,env){
   noteSeq=(noteSeq+1)%1679616;
   const r={id:'r'+Date.now().toString(36)+noteSeq.toString(36).padStart(4,'0')+Math.random().toString(36).slice(2,6).padEnd(4,'0'),
            title:title||'',body:body||'',tags:tags||'',source:source||'',ts:Date.now()};
-  env.REF.push(r); env.saveJSON(env.REF_KEY,env.REF); env.invalidateIndex(); return r;
+  env.REF.push(r);
+  if(env.saveJSON(env.REF_KEY,env.REF)===false){env.REF.pop();return null;}
+  env.invalidateIndex(); return r;
 }
 function updateNote(id,patch,env){
-  const r=env.REF.find(x=>x.id===id); if(!r)return;
+  const index=env.REF.findIndex(x=>x.id===id); if(index<0)return null;
+  const previous=env.REF[index], r={...previous};
   if(r.recallSchedule&&typeof patch.body==='string'&&patch.body!==r.body){
     const remaining=new Set(env.NoteRecall.keys(env.md(patch.body)));
     r.recallSchedule=Object.fromEntries(Object.entries(r.recallSchedule).filter(([key])=>remaining.has(key)));
   }
-  Object.assign(r,patch); env.saveJSON(env.REF_KEY,env.REF); env.invalidateIndex();
+  env.REF[index]=Object.assign(r,patch);
+  if(env.saveJSON(env.REF_KEY,env.REF)===false){env.REF[index]=previous;return null;}
+  env.invalidateIndex(); return r;
 }
 function deleteNote(id,env){
   env.REF=env.REF.filter(x=>x.id!==id); env.saveJSON(env.REF_KEY,env.REF); env.invalidateIndex();

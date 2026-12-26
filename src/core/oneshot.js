@@ -57,7 +57,12 @@ async function ask(env, prompt, maxTokens){
     env.relayAnswered(r);
     const j=await r.json();
     checkSharing();
-    return W.gemini.text(j);
+    const candidate=j.candidates&&j.candidates[0];
+    if(!candidate||candidate.finishReason!=='STOP'||j.promptFeedback&&j.promptFeedback.blockReason)return '';
+    const parts=candidate.content&&candidate.content.parts;
+    if(!Array.isArray(parts)||parts.some(p=>!p||p.functionCall||typeof p.text!=='string'))return '';
+    const text=W.gemini.text(j);
+    return text.trim()?text:'';
   }catch(_){ return ''; }
 }
 

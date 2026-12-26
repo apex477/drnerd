@@ -61,22 +61,45 @@ const HEADING = {
   session:    'From previous sessions',
 };
 
-let MEM = load();
+let MEM = load(), durable=JSON.stringify(MEM);
 /* Date.now() is not a tiebreak: a tool call and a session summary written in
    the same millisecond would sort arbitrarily, and "newest first" has to mean
    something both in the panel and in the prompt. seq breaks the tie in insert
    order and survives a reload by starting above whatever was loaded. */
 let seq = MEM.reduce((n, m) => Math.max(n, m.seq || 0), 0);
 
-function load() {
-  const raw = (typeof loadJSON === 'function') ? loadJSON(MEM_KEY, []) : [];
-  return Array.isArray(raw) ? raw.filter(m => m && typeof m.text === 'string') : [];
+function load(strict) {
+  let raw;
+  if(strict&&root.BankSession&&root.BankSession.storage){
+    const text=root.BankSession.storage.getItem(MEM_KEY);
+    raw=text===null?[]:JSON.parse(text);
+    if(!Array.isArray(raw))throw new Error('Unreadable memory');
+  }else raw = (typeof loadJSON === 'function') ? loadJSON(MEM_KEY, []) : [];
+  return Array.isArray(raw) ? raw.filter(m => m && typeof m.text === 'string').map(m=>({...m})) : [];
 }
 function order(a, b) {
   return (b.seq || 0) - (a.seq || 0) || (b.created || 0) - (a.created || 0);
 }
+function refresh(){
+  if(typeof loadJSON!=='function')return true;
+  try{
+    const latest=load(true), raw=JSON.stringify(latest);
+    if(raw!==durable){
+      MEM=latest;durable=raw;
+      seq=MEM.reduce((n,m)=>Math.max(n,m.seq||0),seq);
+    }
+    return true;
+  }catch(_){return false;}
+}
 function persist() {
-  if (typeof saveJSON === 'function') return saveJSON(MEM_KEY, MEM);
+  const wanted=JSON.stringify(MEM);
+  try{
+    if(typeof saveJSON!=='function'||(JSON.stringify(load(true))===durable&&saveJSON(MEM_KEY,JSON.parse(wanted))!==false&&
+       JSON.stringify(load(true))===wanted)){
+      durable=wanted;return true;
+    }
+  }catch(_){}
+  MEM=JSON.parse(durable);refresh();return false;
 }
 
 /* Compared for duplicates, not displayed: case, punctuation and spacing all
@@ -125,6 +148,7 @@ function prune() {
    existed is honestly empty, and inventing a provenance for it would be the
    only thing here worse than not having one. */
 function add(text, kind, meta) {
+  if(!refresh())return null;
   const t = String(text == null ? '' : text).trim().replace(/\s+/g, ' ');
   if (!t) return null;
   const k = KINDS.indexOf(kind) > -1 ? kind : 'fact';
@@ -137,31 +161,31 @@ function add(text, kind, meta) {
     /* Saying it twice is not two memories — but the fellow confirming
        something Apex had merely inferred IS new information, and it only ever
        moves one way. Inference never overwrites a statement. */
-    if (said && !dupe.said) { dupe.said = true; persist(); }
+    if (said && !dupe.said) { dupe.said = true; if(!persist())return null; }
     return dupe;
   }
   const rec = { id: newId(), text: t, kind: k, src, said, created: Date.now(), seq: ++seq };
   MEM.push(rec);
   prune();
-  persist();
-  return rec;
+  return persist()?rec:null;
 }
 
 function remove(id) {
+  if(!refresh())return null;
   const before = MEM.length;
   MEM = MEM.filter(m => m.id !== id);
   if (MEM.length === before) return false;
-  persist();
-  return true;
+  return persist()?true:null;
 }
 
-function clear() { MEM = []; persist(); }
-function all() { return MEM.slice().sort(order); }
-function count() { return MEM.length; }
+function clear() { if(!refresh())return false; MEM = []; return persist(); }
+function all() { return !refresh()?[]:MEM.slice().sort(order); }
+function count() { return refresh()?MEM.length:0; }
 
 /* Replaces the whole store — used by the backup import, which must be able to
    restore an empty store as readily as a full one. */
 function replaceAll(list) {
+  if(!refresh())return false;
   MEM = Array.isArray(list) ? list.filter(m => m && typeof m.text === 'string') : [];
   seq = MEM.reduce((n, m) => Math.max(n, m.seq || 0), 0);
   prune();
@@ -172,7 +196,7 @@ function replaceAll(list) {
    Profile follows: a fresh install must not be told, at length, that it knows
    nothing about someone. */
 function build() {
-  if (!MEM.length) return '';
+  if (!refresh()||!MEM.length) return '';
   const newest = all();
   const lines = [];
   let used = 0;

@@ -28,7 +28,9 @@ async function run(env){
        behind it (scripts/serve.js on a LAN, IPAD.md), the relay is a 404 that
        every sitting would otherwise send, and the browser log. */
     if(!env.key() && !(env.hosted() && env.relayKnown())) return;
-    const answered=env.state().sessionTotal||0;
+    // The current deck supplies the score. The page passes only messages
+    // with the live approval object, which cannot survive a reload.
+    const state=env.state(), answered=state.quizTotal||0, correct=state.quizCorrect||0;
     const threads=Object.values(env.chats()||{});
     const turns=threads.reduce((n,t)=>n+(t?t.length:0),0);
     if(answered<5 && turns<4) return;
@@ -39,7 +41,7 @@ async function run(env){
     const known=env.memory().all().slice(0,20).map(m=>'- '+m.text).join('\n');
     const out=await env.oneShot(
 `You are keeping notes on a cardiology fellow you tutor, for your own use next time.
-This study session: ${env.state().sessionCorrect||0}/${answered} correct${weak?`, weakest ${weak}`:''}.
+This study session: ${correct}/${answered} correct${weak?`. Long-term weakest chapters: ${weak}`:''}.
 
 ${talk?`What was said:\n${talk}`:'There was no conversation this session.'}
 

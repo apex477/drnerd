@@ -82,7 +82,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
       return;
     }
     route.fulfill({ status: 200, headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ candidates: [{ content: { parts: [{ text: SUMMARY }] } }] }) });
+      body: JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: SUMMARY }] } }] }) });
   });
   /* Hosted: a served build with no key typed calls Gemini through this site's
      /api/apex/gemini/ route, where the Worker holds the key. Matched on the
@@ -100,7 +100,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
       return;
     }
     route.fulfill({ status: 200, headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ candidates: [{ content: { parts: [{ text: SUMMARY }] } }] }) });
+      body: JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: SUMMARY }] } }] }) });
   });
 
   await require('./_apex-sharing').approveMockSharing(page);
@@ -344,7 +344,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
     Memory.clear();
     AI.provider = 'gemini'; AI_GROUNDED = false;
     APEX_SHARING.request();
-    S.sessionCorrect = 14; S.sessionTotal = 20;
+    S.sessionCorrect = 40; S.sessionTotal = 51; S.quizCorrect = 14; S.quizTotal = 20;
     sessionSummarised = false;
   });
   gem.length = 0;
@@ -380,16 +380,20 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
 
   const thin = await page.evaluate(async () => {
     Memory.clear();
-    CHATS = {}; saveJSON(AI_CHAT, CHATS);
-    S.sessionCorrect = 1; S.sessionTotal = 2; sessionSummarised = false;
+    // A restored chat with a matching label is outside this live approval.
+    CHATS = {old: Array.from({length: 6}, () => ({role: 'user', content: 'old',
+      apexOrigin: JSON.parse(JSON.stringify(APEX_SHARING.origin()))}))};
+    saveJSON(AI_CHAT, CHATS);
+    S.sessionCorrect = 40; S.sessionTotal = 51; S.quizCorrect = 1; S.quizTotal = 2; sessionSummarised = false;
     await summariseSession();
     return Memory.count();
   });
-  ok('a two-question session is not worth an API call', thin === 0, String(thin));
+  ok('a two-question session is not worth an API call, even with restored chats', thin === 0 &&
+     !gem.some(g => /:generateContent/.test(g.url)), String(thin));
 
   const survivesError = await page.evaluate(async () => {
     Memory.clear();
-    S.sessionCorrect = 9; S.sessionTotal = 12; sessionSummarised = false;
+    S.sessionCorrect = 40; S.sessionTotal = 51; S.quizCorrect = 9; S.quizTotal = 12; sessionSummarised = false;
     /* No key. In the single file nothing can host the call; served, no key
        means hosted, and the hosted route above answers as a lapsed sign-in
        does. Either way there is nothing to keep, which is all this measures.
@@ -468,7 +472,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
     AI.gemini = { key: '', model: 'gemini-9.9-flash' };
     APEX_SHARING.request();
     const listed = await geminiModels('');
-    S.sessionCorrect = 14; S.sessionTotal = 20; sessionSummarised = false;
+    S.sessionCorrect = 40; S.sessionTotal = 51; S.quizCorrect = 14; S.quizTotal = 20; sessionSummarised = false;
     await summariseSession();
     return { lapsed: listed.error === APEX_LAPSED, known: relayKnown(), n: Memory.count() };
   });
@@ -484,7 +488,7 @@ const SUMMARY = 'Sits the boards in October 2026.\n- Confuses constriction with 
   hosted.length = 0; gem.length = 0;
   const hostedRun = await page.evaluate(async () => {
     Memory.clear();
-    S.sessionCorrect = 14; S.sessionTotal = 20; sessionSummarised = false;
+    S.sessionCorrect = 40; S.sessionTotal = 51; S.quizCorrect = 14; S.quizTotal = 20; sessionSummarised = false;
     const wasHosted = apexHosted();
     await summariseSession();
     return { wasHosted, n: Memory.count() };

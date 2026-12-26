@@ -440,6 +440,11 @@ head('the notes written: added, changed, deleted, taken from another window, and
     try { return new Set(Array.from({ length: 40 }, () => W.addNote('', '', '', '', mk([]).env).id)); } finally { Date.now = now; Math.random = rnd; } })();
   ok('and forty added in one tick have forty ids', ids.size === 40, String(ids.size));
   const b = mk([{ id: 'x', body: 'a [k1] [k2]', recallSchedule: { k1: 1, k2: 2 } }]);
+  const denied=mk([{id:'x',body:'old'}]);
+  denied.env.saveJSON=()=>false;
+  ok('a refused add or edit leaves the saved reference intact',
+    W.addNote('new','text','','',denied.env)===null&&W.updateNote('x',{body:'changed'},denied.env)===null&&
+    J(denied.env.REF)===J([{id:'x',body:'old'}]));
   W.updateNote('x', { body: 'a [k2]', title: 'new' }, b.env);
   ok('update: the patch applied, the recall schedule keeps only the keys the new body still has, saved and re-indexed',
      J(b.env.REF[0]) === J({ id: 'x', body: 'a [k2]', recallSchedule: { k2: 2 }, title: 'new' }) && J(b.calls) === J([['save', 'k.ref', 1], ['invalidate']]), J(b.env.REF[0]));

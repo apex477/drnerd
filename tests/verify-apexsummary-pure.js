@@ -38,7 +38,7 @@ function page(over = {}) {
     summarised: () => done, setSummarised: v => { done = v; },
     memory: () => ({ all: () => Array.from({ length: 25 }, (_, i) => ({ text: 'known ' + i })), add: (t, k, o) => kept.push([t, k, o]) }),
     key: () => 'k', hosted: () => false, relayKnown: () => false,
-    state: () => ({ sessionTotal: 10, sessionCorrect: 7 }), chats: () => chats,
+    state: () => ({ quizTotal: 10, quizCorrect: 7 }), chats: () => chats,
     profile: () => ({ weakChapters: () => [{ ch: 'Valves', pct: 40 }, { ch: 'Failure', pct: 55 }] }),
     oneShot: async (p, n) => { asked.push([p, n]); return over.reply !== undefined ? over.reply : '- Confuses MR with AR murmurs.\n* Wants to sit the boards in March.\nok\n3. Prefers tables over prose.\nA fourth line that should not be kept.'; },
   }, over.env || {});
@@ -57,9 +57,15 @@ function page(over = {}) {
     const hu = page({ env: { key: () => '', hosted: () => true, relayKnown: () => false } }); await hu.run();
     const hk = page({ env: { key: () => '', hosted: () => true, relayKnown: () => true } }); await hk.run();
     ok('hosted, it waits until the relay has answered once', hu.asked.length === 0 && hk.asked.length === 1);
-    const small = page({ env: { state: () => ({ sessionTotal: 4, sessionCorrect: 2 }) }, chats: { a: [{}, {}, {}] } }); await small.run();
-    const five = page({ env: { state: () => ({ sessionTotal: 5, sessionCorrect: 2 }) }, chats: {} }); await five.run();
-    const four = page({ env: { state: () => ({ sessionTotal: 0 }) }, chats: { a: [{}, {}], b: [{}, {}] } }); await four.run();
+    const cumulative=page({env:{state:()=>({sessionTotal:51,sessionCorrect:40,quizTotal:1,quizCorrect:0})},chats:{a:[{},{}]}});
+    await cumulative.run();
+    ok('old answers cannot trigger a summary',cumulative.asked.length===0);
+    const legacy=page({env:{state:()=>({sessionTotal:90,sessionCorrect:72})},chats:{}});
+    await legacy.run();
+    ok('without a current quiz a lifetime score is never attributed to this sitting',legacy.asked.length===0);
+    const small = page({ env: { state: () => ({ quizTotal: 4, quizCorrect: 2 }) }, chats: { a: [{}, {}, {}] } }); await small.run();
+    const five = page({ env: { state: () => ({ quizTotal: 5, quizCorrect: 2 }) }, chats: {} }); await five.run();
+    const four = page({ env: { state: () => ({ quizTotal: 0 }) }, chats: { a: [{}, {}], b: [{}, {}] } }); await four.run();
     ok('a sitting of fewer than five answers and four turns says too little; five answers or four turns is enough',
        small.asked.length === 0 && five.asked.length === 1 && four.asked.length === 1);
   }
@@ -68,7 +74,7 @@ function page(over = {}) {
   {
     const p = page(); await p.run();
     const [prompt, n] = p.asked[0];
-    ok('the score and the weakest chapters', prompt.includes('This study session: 7/10 correct, weakest Valves 40%, Failure 55%.'));
+    ok('the score and the weakest chapters', prompt.includes('This study session: 7/10 correct. Long-term weakest chapters: Valves 40%, Failure 55%.'));
     ok('the last fourteen turns, each named and clipped to 320 characters', prompt.includes('FELLOW: turn 6 ') && !prompt.includes('turn 5 ') && prompt.includes('YOU: turn 19 ')
        && !prompt.includes('w'.repeat(320)) && prompt.includes('w'.repeat(310)));
     ok('what Apex already knows, twenty at most, not to be repeated', prompt.includes('You already know, and must NOT repeat:\n- known 0') && prompt.includes('- known 19') && !prompt.includes('- known 20'));

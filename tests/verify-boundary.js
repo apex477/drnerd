@@ -411,7 +411,7 @@ Recovery is usually complete within weeks.
     let calls = 0;
     window.fetch = async () => {
       calls++;
-      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'mock' }] } }] }));
+      return new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'mock' }] } }] }));
     };
     try {
       const sent = await oneShot('invented summary', 20);
@@ -465,7 +465,7 @@ Recovery is usually complete within weeks.
         { type: 'message_stop' }
       ]);
       if (String(url).includes(':generateContent')) return new Response(JSON.stringify({
-        candidates: [{ content: { parts: [{ text: 'NOTHING' }] } }]
+        candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'NOTHING' }] } }]
       }));
       const step = action;
       action = null;
@@ -492,7 +492,7 @@ Recovery is usually complete within weeks.
         const same = await ask('sameQuestion', 'sameAnswer');
         toggleGrounded();
         const grounded = await ask('groundedQuestion', 'groundedAnswer', 'tool');
-        S.sessionTotal = 5; sessionSummarised = false;
+        S.sessionTotal = 51; S.quizTotal = 5; sessionSummarised = false;
         const n = calls.length;
         await summariseSession();
         const summary = calls.slice(n);

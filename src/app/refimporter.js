@@ -90,7 +90,7 @@ function pick(env){
     for(const t of texts){
       try{
         for(const n of env.parseImportText(t.raw, t.name)){
-          env.refAdd(n.title, absorb(n.body, byPath, byName, report, env), n.tags, n.source);
+          if(env.refAdd(n.title, absorb(n.body, byPath, byName, report, env), n.tags, n.source)===null){failed++;continue;}
           notes++;
         }
       }catch(_){ failed++; }

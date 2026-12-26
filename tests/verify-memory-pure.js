@@ -55,6 +55,24 @@ function fresh(seed) {
   return { M: root.Memory, dump: () => store };
 }
 
+{
+  let raw='[]',refuse=false;
+  function windowStore(){
+    const ctx={};
+    new Function('loadJSON','saveJSON',SRC).call(ctx,()=>JSON.parse(raw),(_,v)=>{
+      if(refuse)return false;raw=JSON.stringify(v);return true;
+    });
+    return ctx.Memory;
+  }
+  const a=windowStore(), rec=a.add('synthetic marker','fact'), b=windowStore();
+  refuse=true;
+  ok('a refused deletion remains visible for retry',!a.remove(rec.id)&&a.count()===1);
+  refuse=false;
+  const c=windowStore(); c.remove(rec.id);
+  ok('a peer forget takes effect in the next prompt',!b.build().includes('synthetic marker'));
+  b.add('other item','fact');
+  ok('a stale writer cannot resurrect a forgotten memory',!raw.includes('synthetic marker'));
+}
 head('duplicate detection preserves non-ASCII memories');
 {
   const { M, dump } = fresh();

@@ -196,7 +196,7 @@ function geminiPlain(prompt,maxTokens){
 /* And the words of its reply. */
 function geminiText(j){
   const parts=((j.candidates||[])[0]||{}).content;
-  return ((parts&&parts.parts)||[]).map(x=>x.text||'').join('');
+  return ((parts&&parts.parts)||[]).filter(x=>!x.thought).map(x=>x.text||'').join('');
 }
 /* Gemini streams whole parts, not token deltas inside a block envelope: a
    text part is the next chunk of prose, a functionCall part arrives

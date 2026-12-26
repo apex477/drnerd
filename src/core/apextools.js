@@ -147,15 +147,19 @@ function run(name, input, env) {
       return {result:`Ready: ${due.length} due card${due.length===1?'':'s'}${qs.length>due.length?` plus ${qs.length-due.length} new (sampled across chapters)`:''} will open as soon as this reply finishes.`};
     }
     if(name==='start_quiz'){
-      let ids=Array.isArray(input.question_ids)?input.question_ids.filter(id=>ALL_Q.some(q=>q.id===id&&!q.bad)):[];
-      if(input.missed_only) ids=[...S.missed].filter(id=>ALL_Q.some(q=>q.id===id&&!q.bad));
-      const narrowed=ids.length>0||!!input.missed_only||!!input.chapter||(Array.isArray(input.question_ids)&&input.question_ids.length>0);
-      if(!ids.length&&input.chapter){
-        const ch=env.chapters().find(c=>c.toLowerCase().includes(String(input.chapter).toLowerCase().split(' ')[0]));
-        if(ch) ids=env.pool().filter(q=>q.ch===ch).map(q=>q.id);
+      const named=Array.isArray(input.question_ids)&&input.question_ids.length;
+      let ids=named?input.question_ids.filter(id=>ALL_Q.some(q=>q.id===id&&!q.bad)):null;
+      function restrict(values){
+        const allowed=new Set(values);
+        ids=ids===null?[...allowed]:ids.filter(id=>allowed.has(id));
       }
-      /* Restricts whatever else was asked for (ids, missed, a chapter) to the flagged; asked alone, it is every flagged question. */
-      if(input.flagged_only){ const f=env.flagged().map(q=>q.id); ids=narrowed?ids.filter(id=>f.includes(id)):f; }
+      if(input.missed_only)restrict([...S.missed].filter(id=>ALL_Q.some(q=>q.id===id&&!q.bad)));
+      if(input.chapter){
+        const ch=env.chapters().find(c=>c.toLowerCase().includes(String(input.chapter).toLowerCase().split(' ')[0]));
+        restrict(ch?env.pool().filter(q=>q.ch===ch&&!q.bad).map(q=>q.id):[]);
+      }
+      if(input.flagged_only)restrict(env.flagged().map(q=>q.id));
+      if(!ids)ids=[];
       if(!ids.length) return {result:'No questions matched — nothing was launched.'};
       turn.nav={kind:'quiz',ids};
       return {result:`Ready: a ${ids.length}-question quiz will open as soon as this reply finishes.`};
@@ -175,6 +179,7 @@ function run(name, input, env) {
       const said=input.said===true;
       return propose(env,turn,{name,text,kind,said},()=>{
         const r=Memory.add(text,kind,{src:'tool',said});
+        if(!r)return {result:'Memory was not saved. Check storage and retry.'};
         turn.trace.push({kind:'mem',text:r.text});
         return {result:`Kept as [${r.id}]. You will see this at the top of every future conversation, so do not repeat it back to them now.`};
       });
@@ -192,7 +197,9 @@ function run(name, input, env) {
       const text=item.text;
       return propose(env,turn,{name,id,text},()=>{
         if(target()!==item||item.text!==text)return {result:'Memory changed. Nothing was removed.'};
-        return {result:Memory.remove(id)
+        const removed=Memory.remove(id);
+        if(removed===null)return {result:'Could not save the deletion. Retry when storage is available.'};
+        return {result:removed
           ? 'Forgotten. It will not appear in future conversations.'
           : 'No memory has that id — it may already be gone.'};
       });
@@ -201,6 +208,7 @@ function run(name, input, env) {
       const title=String(input.title||'Note'), body=String(input.body||''), tags=String(input.tags||'');
       return propose(env,turn,{name,title,body,tags},source=>{
         const r=env.refAdd(title,body,tags,source);
+        if(!r)return {result:'Note was not saved. Check storage and retry.'};
         turn.trace.push({kind:'note',title:r.title});
         return {result:`Saved to the reference library as "${r.title}". It is now searchable and will be handed to you as context in future questions.`};
       });
