@@ -19,11 +19,19 @@
 (function (root) {
 'use strict';
 
-const Circulation = root.Circulation || (typeof require === 'function' ? require('./circulation.js').Circulation : null);
 const EchoHeart = root.EchoHeart || (typeof require === 'function' ? require('./echoheart.js').EchoHeart : null);
 
 const N = 64, SECONDS = 40, DT = 0.0005;
-const CHANNELS = ['vlv', 'vrv', 'vla', 'vra', 'zmv', 'zav', 'ztv', 'zpv', 'umv', 'uav', 'utr', 'upv'];
+const CHANNELS = ['vlv', 'vrv', 'vla', 'vra', 'zmv', 'zav', 'ztv', 'zpv', 'umv', 'uav', 'utr', 'upv', 'eA', 'eV'];
+/* The split build loads this file before Circulation. Read the engine when a
+   solve asks for it, not when the module first runs. */
+function engine() {
+  if (root.Circulation) return root.Circulation;
+  if (typeof require === 'function') {
+    try { return require('./circulation.js').Circulation; } catch (_) { return null; }
+  }
+  return null;
+}
 const REST = { hr: 75, preload: 1, afterload: 1, contractility: 1, rhythm: 'sinus', seed: 1 };
 
 function deep(a, b) {
@@ -32,6 +40,8 @@ function deep(a, b) {
   return o;
 }
 function recipe(id) {
+  const Circulation = engine();
+  if (!Circulation) throw new Error('Circulation is not loaded');
   const c = EchoHeart.CASES[id] || EchoHeart.CASES.normal;
   const p = deep(deep(EchoHeart.BASE, c.from ? Circulation.PRESETS[c.from] : {}), c.engine);
   return c.beats ? p : deep(p, { resp: { depth: 0 } });
@@ -54,6 +64,8 @@ function changed(over) {
   return o.hr !== REST.hr || o.preload !== REST.preload || o.afterload !== REST.afterload || o.contractility !== REST.contractility || o.rhythm !== REST.rhythm;
 }
 function settings(id, over) {
+  const Circulation = engine();
+  if (!Circulation) throw new Error('Circulation is not loaded');
   const o = clean(over), base = recipe(id), p = deep(base, {});
   p.hr = o.hr;
   p.stressed = (base.stressed || Circulation.NORMAL.stressed) * o.preload;
@@ -63,19 +75,40 @@ function settings(id, over) {
   p.seed = o.seed;
   return p;
 }
+function sample(run, name, i) {
+  if (name === 'vlv') return run.v.lv[i];
+  if (name === 'vrv') return run.v.rv[i];
+  if (name === 'vla') return run.v.la[i];
+  if (name === 'vra') return run.v.ra[i];
+  return run[name][i];
+}
+function atTime(run, name, t) {
+  const ts = run.t;
+  if (t <= ts[0]) return sample(run, name, 0);
+  if (t >= ts[ts.length - 1]) return sample(run, name, ts.length - 1);
+  let lo = 0, hi = ts.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ts[mid] <= t) lo = mid; else hi = mid; }
+  const f = (t - ts[lo]) / Math.max(1e-12, ts[hi] - ts[lo]);
+  return sample(run, name, lo) * (1 - f) + sample(run, name, hi) * f;
+}
 function channels(run, beats, n, beatSec) {
   const V = run.p.valves, through = (q, area, z) => q > 0 ? q / (area * Math.max(0.3, z)) / 100 : 0, across = (up, down) => Math.sqrt(Math.max(0, up - down) / 4);
   const ch = {};
   CHANNELS.forEach(name => { ch[name] = { a: new Float32Array(beats * n), lo: Infinity, hi: -Infinity }; });
-  const take = Math.min(run.t.length, beats * n);
-  for (let i = 0; i < take; i++) {
+  const t0 = run.t[0];
+  for (let i = 0; i < beats * n; i++) {
+    const t = t0 + i * beatSec / n;
+    const qmv = atTime(run, 'qmv', t), qav = atTime(run, 'qav', t), qpv = atTime(run, 'qpv', t);
+    const zav = atTime(run, 'zav', t), zpv = atTime(run, 'zpv', t);
     const row = {
-      vlv: run.v.lv[i], vrv: run.v.rv[i], vla: run.v.la[i], vra: run.v.ra[i],
-      zmv: run.zmv[i], zav: run.zav[i], ztv: run.ztv[i], zpv: run.zpv[i],
-      umv: run.qmv[i] > 0 ? through(run.qmv[i], V.mitral[0], run.zmv[i]) : V.mitral[1] ? -across(run.plv[i], run.pla[i]) : 0,
-      uav: run.qav[i] > 0 ? through(run.qav[i], V.aortic[0], run.zav[i]) : V.aortic[1] && run.zav[i] < 0.05 ? -across(run.pao[i], run.plv[i]) : 0,
-      utr: across(run.prv[i], run.pra[i]),
-      upv: through(run.qpv[i], V.pulmonic[0], run.zpv[i]),
+      vlv: atTime(run, 'vlv', t), vrv: atTime(run, 'vrv', t), vla: atTime(run, 'vla', t), vra: atTime(run, 'vra', t),
+      zmv: atTime(run, 'zmv', t), zav: zav, ztv: atTime(run, 'ztv', t), zpv: zpv,
+      umv: qmv > 0 ? through(qmv, V.mitral[0], atTime(run, 'zmv', t)) : V.mitral[1] ? -across(atTime(run, 'plv', t), atTime(run, 'pla', t)) : 0,
+      uav: qav > 0 ? through(qav, V.aortic[0], zav) : V.aortic[1] && zav < 0.05 ? -across(atTime(run, 'pao', t), atTime(run, 'plv', t)) : 0,
+      utr: across(atTime(run, 'prv', t), atTime(run, 'pra', t)),
+      upv: through(qpv, V.pulmonic[0], zpv),
+      eA: atTime(run, 'eA', t),
+      eV: atTime(run, 'eV', t),
     };
     CHANNELS.forEach(name => {
       ch[name].a[i] = row[name];
@@ -86,12 +119,15 @@ function channels(run, beats, n, beatSec) {
   return { n: beats * n, beats, beatSec, hr: 60 / beatSec, rhythm: run.rhythm || 'sinus', ch };
 }
 function solve(id, over) {
+  const Circulation = engine();
   if (!Circulation) throw new Error('Circulation is not loaded');
   const beats = ((EchoHeart.CASES[id] || {}).beats) || (clean(over).rhythm === 'afib' ? 5 : 1);
   const p = settings(id, over), beatSec = 60 / p.hr;
-  const every = Math.max(1, Math.round(beatSec / N / DT));
+  /* Keep a denser window than the 64-point beat, then read that beat on its own clock.
+     A rounded stride can otherwise leave 63 samples and the live solve throws. */
+  const every = Math.max(1, Math.floor(beatSec / N / DT / 2));
   const run = Circulation.simulate(p, { seconds: SECONDS, dt: DT, keep: beats * beatSec, every });
-  if (run.t.length < beats * N) throw new Error(id + ': the engine gave ' + run.t.length + ' samples');
+  if (run.t.length < 2) throw new Error(id + ': the engine gave ' + run.t.length + ' samples');
   return channels(run, beats, N, beatSec);
 }
 function apply(id, over) {

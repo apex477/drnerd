@@ -86,6 +86,25 @@ head('circulation driver and hybrid Echo beats');
   ok('AF leaves no organised atrial activation', af1.eA.every(x => x === 0));
   const sinus = C.simulate('normal', { seconds: 4, keep: 1.6, every: 8 });
   ok('sinus still has atrial activation', sinus.eA.some(x => x > 0.2));
+
+  let fast = null, fastErr = '';
+  try { fast = L.solve('normal', { hr: 96, preload: 1, afterload: 1, contractility: 1, rhythm: 'sinus' }); } catch (e) { fastErr = e.message; }
+  ok('96 a minute still packs 64 samples on the beat clock', !!(fast && fast.n === 64 && fast.ch.vlv.a.length === 64), fastErr || String(fast && fast.n));
+  const afLive = L.solve('normal', { hr: 90, preload: 1, afterload: 1, contractility: 1, rhythm: 'afib', seed: 7 });
+  ok('a live AF beat carries ventricular activation and no atrial activation',
+     afLive.ch.eV.hi > 0.2 && afLive.ch.eA.a.every(x => x === 0), afLive.ch.eV.hi.toFixed(2));
+}
+{
+  const late = {}; late.window = late; vm.createContext(late);
+  for (const rel of ['core/echo', 'core/echobeats', 'core/echoheart', 'core/echolive'])
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'src', rel + '.js'), 'utf8'), late, { filename: rel });
+  let before = '';
+  try { late.EchoLive.solve('normal', { hr: 90 }); } catch (e) { before = e.message; }
+  ok('EchoLive loaded before Circulation refuses to solve', /Circulation is not loaded/.test(before), before || 'solved');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/core/circulation.js'), 'utf8'), late, { filename: 'circulation' });
+  let after = null;
+  try { after = late.EchoLive.solve('normal', { hr: 90, preload: 1, afterload: 1, contractility: 1, rhythm: 'sinus' }); } catch (e) { after = e.message; }
+  ok('the same module solves once Circulation is on the page', after && after.n === 64, String(after && after.n || after));
 }
 
 head('gain is not physiology');
